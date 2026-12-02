@@ -92,7 +92,7 @@ async def test_energy_from_the_house_meter(
 
 async def test_energy_from_the_energy_dashboard(recorder_mock, hass: HomeAssistant, house) -> None:
     """The grid import of the Energy dashboard, rather than the house meter."""
-    entry = await setup_planner(hass)
+    entry = await setup_planner(hass, car_energy_entity="sensor.car_energy")
     assert await async_setup_component(hass, "energy", {})
     from homeassistant.components.energy.data import async_get_manager
 
@@ -126,12 +126,13 @@ async def test_energy_from_the_energy_dashboard(recorder_mock, hass: HomeAssista
     import_hours(hass, {21: 0.25}, statistic_id="sensor.solar", hours=range(10, 14))
     import_hours(hass, {21: 0.5}, statistic_id="sensor.battery_in", hours=range(2, 4))
     import_hours(hass, {21: 0.25}, statistic_id="sensor.battery_out", hours=range(18, 20))
+    import_hours(hass, {21: 0.25}, statistic_id="sensor.car_energy", hours=range(22, 24))
     await async_wait_recording_done(hass)
 
     result = await async_energy_history(hass, entry.runtime_data)
     assert result["source"] == "grid"
     assert result["entities"] == ["sensor.grid_import"]
-    assert (result["solar"], result["battery"]) == (True, True)
+    assert (result["solar"], result["battery"], result["car"]) == (True, True, True)
     days = by_day(result)
     assert days["2026-11-21"]["peak_kwh"] == 8
     # The 21st's noon solar, all to the house; the battery's evening.
@@ -139,6 +140,8 @@ async def test_energy_from_the_energy_dashboard(recorder_mock, hass: HomeAssista
     assert days["2026-11-21"]["peak_battery_kwh"] == 0.5
     # Charged from the grid the night before, at the 20th's off-peak hours.
     assert days["2026-11-20"]["offpeak_charge_kwh"] == 1
+    # The car from 22:00 on the 21st, the start of its night.
+    assert days["2026-11-21"]["offpeak_car_kwh"] == 0.5
 
 
 async def test_what_the_shedding_saved(
