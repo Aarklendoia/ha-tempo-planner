@@ -248,6 +248,12 @@ Versions follow [Conventional Commits](https://www.conventionalcommits.org/):
 pull request up to date (changelog and `manifest.json` version); merging it tags
 the version and publishes the GitHub release that HACS offers.
 
+Release-please uses the token in the secret `RELEASE_PLEASE_TOKEN` (a personal
+access token with *Contents* and *Pull requests* read and write on this
+repository): its pull requests then run their checks at once. Without it, it uses
+the `GITHUB_TOKEN`, whose pull requests wait for someone to approve their
+workflows.
+
 ## Development
 
 ```sh
