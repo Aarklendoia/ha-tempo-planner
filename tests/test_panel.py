@@ -75,6 +75,8 @@ async def test_subscribe(hass: HomeAssistant, house, hass_ws_client) -> None:
     assert snapshot["offpeak_end"] == "06:00"
     assert snapshot["today_color_entity"] == "sensor.rte_tempo_couleur_actuelle"
     assert snapshot["appliances"] == []
+    # Today's colour remembered, for the calendar.
+    assert list(snapshot["colors"].values())[-1:] == ["blue"]
     # The fixture's battery at 20 %, the car at 50 % and plugged in; no RTE
     # Tempo sensors: the days left counted (today blue, tomorrow white).
     home = snapshot["house"]

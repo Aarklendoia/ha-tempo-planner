@@ -153,6 +153,10 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         """The remembered colour of a past Tempo day; unknown when not remembered."""
         return (self._colors or {}).get(day, Color.UNKNOWN)
 
+    def colors(self) -> dict[str, str]:
+        """The remembered colour of each Tempo day, by ISO day, in day order."""
+        return {d.isoformat(): str(c) for d, c in sorted((self._colors or {}).items())}
+
     def house(self) -> dict[str, Any]:
         """The battery, the car, the dishwasher and the days left, for the panel."""
         inputs = self.read_inputs()

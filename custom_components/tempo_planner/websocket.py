@@ -129,6 +129,8 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
     return {
         "today": str(coordinator.shedder.color()),
         "tomorrow": str(plan.tomorrow) if plan else None,
+        # The past days' colours, for the calendar.
+        "colors": coordinator.colors(),
         "offpeak": not (settings.offpeak_end <= clock < settings.offpeak_start),
         "offpeak_start": settings.offpeak_start.strftime("%H:%M"),
         "offpeak_end": settings.offpeak_end.strftime("%H:%M"),
