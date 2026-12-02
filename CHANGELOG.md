@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.15.1...v0.16.0) (2026-12-02)
+
+
+### Features
+
+* a Home card on the Now tab: battery, car, dishwasher, days left ([#84](https://github.com/Aarklendoia/ha-tempo-planner/issues/84)) ([1f52781](https://github.com/Aarklendoia/ha-tempo-planner/commit/1f527816e603c3091b6fa74408fb525ae3df3f4f)), closes [#83](https://github.com/Aarklendoia/ha-tempo-planner/issues/83)
+* say when the home battery will not last tomorrow's peak hours ([#86](https://github.com/Aarklendoia/ha-tempo-planner/issues/86)) ([172f5f5](https://github.com/Aarklendoia/ha-tempo-planner/commit/172f5f5da02383031aeddf47e947b267ec3e5ca6)), closes [#85](https://github.com/Aarklendoia/ha-tempo-planner/issues/85)
+* the dishwasher starts at the planned time ([#91](https://github.com/Aarklendoia/ha-tempo-planner/issues/91)) ([d4fadcc](https://github.com/Aarklendoia/ha-tempo-planner/commit/d4fadcc0c5366b6e7b3e0b71395cb7662d1a41a6)), closes [#90](https://github.com/Aarklendoia/ha-tempo-planner/issues/90)
+
 ## [0.15.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.15.0...v0.15.1) (2026-12-02)
 
 
