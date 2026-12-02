@@ -140,6 +140,15 @@ SENSORS: tuple[PlanSensorDescription, ...] = (
         },
     ),
     PlanSensorDescription(
+        key="battery_shortfall",
+        translation_key="battery_shortfall",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value=lambda p: p.battery_shortfall_kwh,
+        attributes=lambda p, _: {"cost": p.battery_shortfall_eur, "peak_price": p.peak_price},
+    ),
+    PlanSensorDescription(
         key="battery_charge_start",
         translation_key="battery_charge_start",
         device_class=SensorDeviceClass.TIMESTAMP,

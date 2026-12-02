@@ -27,6 +27,22 @@ def test_red_notification_in_french() -> None:
     )
 
 
+def test_the_battery_will_not_last() -> None:
+    tomorrow = Tomorrow(Color.RED, shortfall_kwh=3.5, shortfall_eur=2.55, **HOURS)
+    _, message = compose(tomorrow, "fr", Channel.NOTIFY)
+    assert message.endswith(
+        " La batterie ne tiendra pas la journée : environ 3,5 kWh du réseau (2,55 €)."
+    )
+    _, message = compose(tomorrow, "en", Channel.VOICE)
+    assert message.endswith(
+        " The home battery will not last the whole day:"
+        " about 4 kilowatt hours will come from the grid."
+    )
+    # A blue day: nothing worth saying.
+    _, message = compose(Tomorrow(Color.BLUE, shortfall_kwh=3.5, **HOURS), "fr", Channel.NOTIFY)
+    assert "batterie" not in message
+
+
 def test_red_voice_in_french() -> None:
     tomorrow = Tomorrow(Color.RED, shed=["Sapin"], **HOURS)
     _, message = compose(tomorrow, "fr-FR", Channel.VOICE)

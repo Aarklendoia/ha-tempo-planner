@@ -22,7 +22,7 @@ from homeassistant.util import dt as dt_util
 from . import const
 from .announcements import AnnouncementSettings, Channel, Tomorrow, car_to_plug, compose
 from .load_shedding import LoadShedder, signal_update
-from .planner import Color, Settings, parse_color, tempo_day
+from .planner import Color, Plan, Settings, parse_color, tempo_day
 from .shedding import Behaviour
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ class Announcer:
         settings: Settings,
         config: dict,
         shedder: LoadShedder,
+        plan: Callable[[], Plan | None] = lambda: None,
     ):
         self.hass = hass
         self.entry_id = entry_id
@@ -50,6 +51,7 @@ class Announcer:
         self._tomorrow_entity: str | None = config.get(const.CONF_TOMORROW_COLOR)
         self._car_entity: str | None = config.get(const.CONF_CAR_SOC)
         self._shedder = shedder
+        self._plan = plan
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.announcements"
         )
@@ -130,6 +132,15 @@ class Announcer:
                 if a.enabled and a.behaviour is not Behaviour.ALERT and color in a.colors
             ],
             car_pct=car_to_plug(color, self._car_pct(), self.settings.car_reminder_pct),
+            # The plan's own estimate, for the colour it was made for.
+            **(
+                {
+                    "shortfall_kwh": plan.battery_shortfall_kwh,
+                    "shortfall_eur": plan.battery_shortfall_eur,
+                }
+                if (plan := self._plan()) is not None and plan.tomorrow is color
+                else {}
+            ),
         )
 
     async def async_announce(self, channel: Channel) -> bool:

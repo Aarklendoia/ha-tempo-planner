@@ -112,6 +112,9 @@ class Tomorrow:
     shed: list[str] = field(default_factory=list)
     # The car's charge (%), when it is to be plugged in tonight.
     car_pct: float | None = None
+    # Peak hours the full home battery will not cover (kWh), and their price.
+    shortfall_kwh: float = 0.0
+    shortfall_eur: float = 0.0
 
 
 def car_to_plug(color: Color, car_pct: float | None, threshold: float | None) -> float | None:
@@ -138,6 +141,10 @@ _TEXTS: dict[str, dict[str, str]] = {
         " Avoid the big loads between {end} and {start}.",
         "voice_shed": " Shed tomorrow: {names}.",
         "voice_car": " The car is at {pct} percent, plug it in tonight.",
+        "notify_shortfall": " The battery will not last the day: about {kwh} kWh from the grid"
+        " ({eur}).",
+        "voice_shortfall": " The home battery will not last the whole day:"
+        " about {kwh} kilowatt hours will come from the grid.",
         "and": "and",
     },
     "fr": {
@@ -157,6 +164,10 @@ _TEXTS: dict[str, dict[str, str]] = {
         " Évitez les gros consommateurs entre {end} et {start}.",
         "voice_shed": " Seront délestés : {names}.",
         "voice_car": " La voiture est à {pct} pour cent, pensez à la brancher cette nuit.",
+        "notify_shortfall": " La batterie ne tiendra pas la journée : environ {kwh} kWh"
+        " du réseau ({eur}).",
+        "voice_shortfall": " La batterie ne tiendra pas toute la journée :"
+        " environ {kwh} kilowattheures viendront du réseau.",
         "and": "et",
     },
 }
@@ -194,4 +205,10 @@ def compose(tomorrow: Tomorrow, language: str, channel: Channel) -> tuple[str, s
         message += texts[f"{prefix}_shed"].format(names=_names(tomorrow.shed, texts["and"]))
     if tomorrow.car_pct is not None:
         message += texts[f"{prefix}_car"].format(pct=round(tomorrow.car_pct))
+    if tomorrow.shortfall_kwh > 0 and color is not Color.BLUE:
+        kwh = f"{round(tomorrow.shortfall_kwh):d}" if voice else f"{tomorrow.shortfall_kwh:.1f}"
+        eur = f"{tomorrow.shortfall_eur:.2f} €"
+        if lang == "fr":
+            kwh, eur = kwh.replace(".", ","), eur.replace(".", ",")
+        message += texts[f"{prefix}_shortfall"].format(kwh=kwh, eur=eur)
     return texts[f"title_{color}"], message

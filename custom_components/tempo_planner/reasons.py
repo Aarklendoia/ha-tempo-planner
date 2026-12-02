@@ -15,6 +15,10 @@ _TEXTS: dict[str, dict[Reason, str]] = {
         Reason.BATTERY_ALREADY_FULL: "The battery already holds enough for peak hours.",
         Reason.BATTERY_CHARGE: "The battery charges in off-peak hours for tomorrow's peak hours.",
         Reason.BATTERY_UNKNOWN_SOC: "Battery level unknown.",
+        Reason.BATTERY_TOO_SMALL: (
+            "Even full, the battery will not cover all of tomorrow's peak hours:"
+            " the rest comes from the grid at the peak price."
+        ),
         Reason.CAR_FULL: "The car is at its target.",
         Reason.CAR_BELOW_MINIMUM: "The car is close to its target: not worth a charge.",
         Reason.CAR_UNKNOWN_SOC: "Car level unknown.",
@@ -49,6 +53,10 @@ _TEXTS: dict[str, dict[Reason, str]] = {
         Reason.BATTERY_ALREADY_FULL: "La batterie a déjà de quoi passer les heures pleines.",
         Reason.BATTERY_CHARGE: "La batterie charge en heures creuses pour les heures pleines.",
         Reason.BATTERY_UNKNOWN_SOC: "Niveau de la batterie inconnu.",
+        Reason.BATTERY_TOO_SMALL: (
+            "Même pleine, la batterie ne couvrira pas toutes les heures pleines de demain :"
+            " le reste viendra du réseau au prix des heures pleines."
+        ),
         Reason.CAR_FULL: "La voiture est à son objectif.",
         Reason.CAR_BELOW_MINIMUM: "La voiture est presque à son objectif : pas de charge.",
         Reason.CAR_UNKNOWN_SOC: "Niveau de la voiture inconnu.",

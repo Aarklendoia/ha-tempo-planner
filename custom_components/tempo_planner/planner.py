@@ -76,6 +76,7 @@ class Reason(StrEnum):
     BATTERY_ALREADY_FULL = "battery_already_full"
     BATTERY_CHARGE = "battery_charge"
     BATTERY_UNKNOWN_SOC = "battery_unknown_soc"
+    BATTERY_TOO_SMALL = "battery_too_small"
     CAR_FULL = "car_full"
     CAR_BELOW_MINIMUM = "car_below_minimum"
     CAR_UNKNOWN_SOC = "car_unknown_soc"
@@ -277,6 +278,9 @@ class Plan:
     battery: Slot | None = None
     # Saving per kWh given back by the battery tomorrow, after its losses.
     battery_gain_eur_kwh: float | None = None
+    # Tomorrow's peak hours the full battery will not cover, and their price.
+    battery_shortfall_kwh: float = 0.0
+    battery_shortfall_eur: float = 0.0
     offpeak_price: float | None = None
     peak_price: float | None = None
     car_energy_kwh: float = 0.0
@@ -361,6 +365,12 @@ def _plan_battery(plan: Plan, inputs: Inputs, settings: Settings) -> None:
         plan.reasons.append(Reason.BATTERY_NOT_WORTH)
     else:
         target = min(100.0, settings.battery_reserve_pct + need_kwh / capacity * 100)
+        # Even full, it gives back what is above its reserve: the rest is drawn.
+        usable_kwh = capacity * (100 - settings.battery_reserve_pct) / 100
+        if (shortfall := need_kwh - usable_kwh) >= 0.5:
+            plan.battery_shortfall_kwh = round(shortfall, 1)
+            plan.battery_shortfall_eur = round(shortfall * plan.peak_price, 2)
+            plan.reasons.append(Reason.BATTERY_TOO_SMALL)
     plan.battery_target_pct = round(target)
 
     if inputs.battery_soc is None:

@@ -410,6 +410,17 @@
           "soft": "Souple",
           "hard": "Dur"
         }
+      },
+      "battery_shortfall": {
+        "name": "Heures pleines au-delà de la batterie",
+        "state_attributes": {
+          "cost": {
+            "name": "Coût"
+          },
+          "peak_price": {
+            "name": "Prix des heures pleines"
+          }
+        }
       }
     },
     "switch": {
