@@ -2,14 +2,28 @@
 
 from datetime import date, datetime
 
-from custom_components.tempo_planner.energy import add_rows, energy_by_day, season_start
+import pytest
+
+from custom_components.tempo_planner.energy import (
+    Battery,
+    Flows,
+    add_flows,
+    energy_by_day,
+    season_start,
+)
 from custom_components.tempo_planner.planner import DEFAULT_PRICES, Color, Settings
 
 from .conftest import PARIS
 
+COLORS = {date(2026, 11, 21): Color.RED, date(2026, 11, 22): Color.BLUE}
+
 
 def at(day: int, hour: int) -> datetime:
     return datetime(2026, 11, day, hour, tzinfo=PARIS)
+
+
+def color_of(day: date) -> Color:
+    return {**COLORS, date(2026, 11, 23): Color.RED}.get(day, Color.UNKNOWN)
 
 
 def test_season_start():
@@ -18,47 +32,76 @@ def test_season_start():
     assert season_start(date(2027, 8, 31)) == date(2026, 9, 1)
 
 
-def test_energy_by_day():
-    colors = {date(2026, 11, 21): Color.RED, date(2026, 11, 22): Color.BLUE}
+def test_grid_by_day_and_period():
     prices = {"red_offpeak": 0.2, "blue_peak": 0.15, "blue_offpeak": 0.1}
     rows = [
-        (at(22, 5), 1.0),  # the end of the red day's night
-        (at(22, 6), 2.0),  # the blue day starts: peak
-        (at(22, 21), 3.0),
-        (at(22, 22), 4.0),  # its night
-        (at(23, 5), 0.5),
-        (at(23, 6), -1.0),  # a meter reset: left out
-        (at(23, 7), 0.0),
+        (at(22, 5), Flows(grid=1.0)),  # the end of the red day's night
+        (at(22, 6), Flows(grid=2.0)),  # the blue day starts: peak
+        (at(22, 21), Flows(grid=3.0)),
+        (at(22, 22), Flows(grid=4.0)),  # its night
+        (at(23, 5), Flows(grid=0.5)),
+        (at(23, 6), Flows(grid=-1.0)),  # a meter reset: left out
     ]
-    days = energy_by_day(rows, lambda d: colors.get(d, Color.UNKNOWN), Settings(), prices)
-    assert [d.to_dict() for d in days] == [
-        {
-            "day": "2026-11-21",
-            "color": "red",
-            "offpeak_kwh": 1.0,
-            "peak_kwh": 0.0,
-            "offpeak_eur": 0.2,
-            "peak_eur": 0.0,
-        },
-        {
-            "day": "2026-11-22",
-            "color": "blue",
-            "offpeak_kwh": 4.5,
-            "peak_kwh": 5.0,
-            "offpeak_eur": 0.45,
-            "peak_eur": 0.75,
-        },
-    ]
+    days = {d.day.day: d for d in energy_by_day(rows, color_of, Settings(), prices)}
+    assert days[21].color is Color.RED
+    assert (days[21].offpeak.kwh, days[21].offpeak.eur) == (1.0, 0.2)
+    assert days[21].peak.kwh == 0
+    assert days[22].offpeak.kwh == 4.5
+    assert days[22].offpeak.eur == pytest.approx(0.45)
+    assert days[22].peak.kwh == 5.0
+    assert days[22].peak.eur == pytest.approx(0.75)
+    assert days[23].peak.kwh == 0
+    assert days[22].to_dict()["offpeak_kwh"] == 4.5
 
 
 def test_unknown_days_are_priced_as_white():
-    days = energy_by_day([(at(22, 12), 2.0)], lambda d: Color.UNKNOWN, Settings(), {})
+    days = energy_by_day([(at(25, 12), Flows(grid=2.0))], color_of, Settings(), {})
     assert days[0].color is Color.UNKNOWN
-    assert days[0].peak_eur == 2.0 * DEFAULT_PRICES["white_peak"]
+    assert days[0].peak.eur == 2.0 * DEFAULT_PRICES["white_peak"]
 
 
-def test_add_rows():
-    assert add_rows([(at(22, 6), 1.0), (at(22, 7), 2.0)], [(at(22, 7), 0.5)]) == [
-        (at(22, 6), 1.0),
-        (at(22, 7), 2.5),
+def test_solar_and_battery():
+    """Solar and a cheap night fill the battery; a red afternoon empties it."""
+    prices = {"blue_peak": 0.15, "blue_offpeak": 0.1, "red_peak": 0.7}
+    settings = Settings(battery_efficiency=0.9, resale_eur_kwh=0.04)
+    rows = [
+        # Noon: 3 kWh of solar, 0.5 sold, 1 into the battery, 1.5 to the house.
+        (at(22, 12), Flows(solar=3.0, export=0.5, charge=1.0)),
+        # The night: 3 kWh drawn, 2 of them into the battery.
+        (at(22, 23), Flows(grid=3.0, charge=2.0)),
+        # A red afternoon: 2 kWh given back.
+        (at(23, 18), Flows(discharge=2.0)),
     ]
+    days = {d.day.day: d for d in energy_by_day(rows, color_of, settings, prices)}
+    blue = days[22]
+    assert blue.peak.solar_kwh == 1.5
+    assert blue.peak.solar_eur == pytest.approx(1.5 * 0.15)
+    assert blue.peak.export_kwh == 0.5
+    assert blue.peak.export_eur == pytest.approx(0.02)
+    assert blue.offpeak.kwh == 3.0
+    assert blue.offpeak.charge_kwh == 2.0
+    assert blue.peak.battery_kwh == 0
+    # In the battery: 0.9 kWh of solar given up at 0.04, 1.8 kWh bought at 0.10
+    # a kWh drawn: 0.24 € for 2.7 kWh. 2 kWh of it replace red peak hours.
+    red = days[23]
+    assert red.peak.battery_kwh == 2.0
+    assert red.peak.battery_eur == pytest.approx(2 * 0.7 - 2 * 0.24 / 2.7)
+
+
+def test_battery_found_full_and_overfilled():
+    settings = Settings(battery_efficiency=0.9, battery_capacity_kwh=1.0)
+    battery = Battery(settings, {"blue_offpeak": 0.09})
+    # Nothing counted in it yet: the cheapest off-peak price, losses included.
+    assert battery.discharge(1.0) == pytest.approx(0.1)
+    # Three times its capacity: kept at the capacity, at the mean cost.
+    battery.charge(1.0, 0.1)
+    battery.charge(2.0, 0.4)
+    assert battery.discharge(1.0) == pytest.approx(0.9 / 2.7)
+
+
+def test_add_flows():
+    flows = add_flows(
+        grid=[[(at(22, 6), 1.0), (at(22, 7), 2.0)], [(at(22, 7), 0.5)]],
+        solar=[[(at(22, 7), 3.0)]],
+    )
+    assert flows == [(at(22, 6), Flows(grid=1.0)), (at(22, 7), Flows(grid=2.5, solar=3.0))]

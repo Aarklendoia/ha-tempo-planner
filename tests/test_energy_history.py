@@ -36,6 +36,7 @@ async def test_energy_from_the_house_meter(
     result = reply["result"]
     assert result["source"] == "house"
     assert result["entities"] == ["sensor.house_energy"]
+    assert (result["solar"], result["battery"]) == (False, False)
     assert result["today"] == "2026-11-23"
     assert result["season_start"] == "2026-09-01"
     # Today is blue (the fixture), in peak hours at 16:00.
@@ -77,15 +78,31 @@ async def test_energy_from_the_energy_dashboard(recorder_mock, hass: HomeAssista
                     "entity_energy_price_export": None,
                     "number_energy_price_export": None,
                     "cost_adjustment_day": 0,
-                }
+                },
+                {"type": "solar", "stat_energy_from": "sensor.solar"},
+                {
+                    "type": "battery",
+                    "stat_energy_from": "sensor.battery_out",
+                    "stat_energy_to": "sensor.battery_in",
+                },
             ]
         }
     )
     import_hours(hass, {21: 0.5, 22: 0.5}, statistic_id="sensor.grid_import")
     import_hours(hass, {21: 1.0, 22: 1.0})
+    import_hours(hass, {21: 0.25}, statistic_id="sensor.solar", hours=range(10, 14))
+    import_hours(hass, {21: 0.5}, statistic_id="sensor.battery_in", hours=range(2, 4))
+    import_hours(hass, {21: 0.25}, statistic_id="sensor.battery_out", hours=range(18, 20))
     await async_wait_recording_done(hass)
 
     result = await async_energy_history(hass, entry.runtime_data)
     assert result["source"] == "grid"
     assert result["entities"] == ["sensor.grid_import"]
-    assert by_day(result)["2026-11-21"]["peak_kwh"] == 8
+    assert (result["solar"], result["battery"]) == (True, True)
+    days = by_day(result)
+    assert days["2026-11-21"]["peak_kwh"] == 8
+    # The 21st's noon solar, all to the house; the battery's evening.
+    assert days["2026-11-21"]["peak_solar_kwh"] == 1
+    assert days["2026-11-21"]["peak_battery_kwh"] == 0.5
+    # Charged from the grid the night before, at the 20th's off-peak hours.
+    assert days["2026-11-20"]["offpeak_charge_kwh"] == 1

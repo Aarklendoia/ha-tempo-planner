@@ -136,6 +136,13 @@ The energy is the grid import of Home Assistant's Energy dashboard, what is
 billed; without it, the house energy meter of the setup. Each hour counts in the
 colour of its Tempo day and in its period, priced at the current prices.
 
+With solar and a battery in the Energy dashboard, the bars and the totals add what
+they supplied, and what it saved: the solar used as it was produced saves the
+purchase at the hour's price; the battery saves the purchase when it gives energy
+back, less what that energy cost when it was charged (the grid's price at that hour,
+or the resale price for solar, the battery's efficiency included). The energy sold
+is counted at the resale price.
+
 At 06:00 the current colour entity of RTE Tempo lags a few seconds behind: the
 colour announced the day before is used until it catches up.
 
@@ -328,7 +335,13 @@ jours de chaque couleur), et un historique en barres empilées par jour (les 31
 derniers) ou par mois. L'énergie est celle soutirée au réseau selon le tableau
 de bord Énergie de Home Assistant (ce qui est facturé), à défaut le compteur de
 la maison de la configuration ; chaque heure compte dans la couleur de son jour
-Tempo et dans sa période, aux prix actuels.
+Tempo et dans sa période, aux prix actuels. Avec le solaire et une batterie dans
+le tableau de bord Énergie, les barres et les totaux ajoutent ce qu'ils ont
+fourni et ce qu'ils ont fait économiser : le solaire consommé directement,
+l'achat évité au prix de l'heure ; la batterie, l'achat évité quand elle se
+décharge, moins ce qu'a coûté cette énergie au moment de la charge (le prix du
+réseau à cette heure-là, ou le prix de revente pour le solaire, rendement
+compris). L'énergie revendue compte au prix de revente.
 
 **Annonces** : l'onglet *Annonces* annonce la couleur de demain, une fois par
 jour et par couleur, avec les appareils délestés ce jour-là et, la veille d'un

@@ -175,6 +175,15 @@ const TEXTS = {
     energy_no_source: "No meter: set the grid in Home Assistant's Energy dashboard.",
     energy_no_data: "No energy recorded yet.",
     energy_summary: "Energy per {period}, stacked by colour and period.",
+    energy_solar: "Solar",
+    energy_battery: "Battery",
+    energy_export: "Sold",
+    energy_savings: "Savings",
+    energy_saved_total: "Total saved",
+    energy_saved: "saved",
+    energy_charged: "of which {kwh} into the battery",
+    energy_savings_help:
+      "Solar: the purchase it avoided, at the price of the hour. Battery: the purchase it avoided, less what its energy cost when it was charged (the grid's price at that hour, or the resale price for solar), losses included.",
     error: "Error: {message}",
   },
   fr: {
@@ -337,6 +346,15 @@ const TEXTS = {
     energy_no_source: "Aucun compteur : renseignez le réseau dans le tableau de bord Énergie de Home Assistant.",
     energy_no_data: "Pas encore de consommation enregistrée.",
     energy_summary: "Énergie par {period}, empilée par couleur et période.",
+    energy_solar: "Solaire",
+    energy_battery: "Batterie",
+    energy_export: "Revendu",
+    energy_savings: "Économies",
+    energy_saved_total: "Total économisé",
+    energy_saved: "économisé",
+    energy_charged: "dont {kwh} dans la batterie",
+    energy_savings_help:
+      "Solaire : l'achat évité, au prix de l'heure. Batterie : l'achat évité, moins ce qu'a coûté son énergie quand elle a été chargée (le prix du réseau à cette heure-là, ou le prix de revente pour le solaire), pertes comprises.",
     error: "Erreur : {message}",
   },
 };
@@ -390,6 +408,12 @@ const TRANCHE_COLORS = {
   unknown_offpeak: "#d6d6d6",
   unknown_peak: "#9e9e9e",
 };
+// What the house got besides the grid, stacked on the energy bars.
+const SAVINGS = ["solar", "battery"];
+const SAVING_COLORS = {
+  light: { solar: "#f2a600", battery: "#00b894" },
+  dark: { solar: "#d28e05", battery: "#00a888" },
+};
 // The power form shares some field names with the appliance form.
 const POWER_LABELS = { power_entity: "field_power_entity_grid", enabled: "field_power_enabled" };
 
@@ -428,18 +452,38 @@ function localDay(iso) {
 }
 
 // kWh and euros of each tranche over some days; the days of each colour too.
+// `saved` holds solar, battery and export by period ("solar_peak"…).
 function sumDays(days) {
-  const totals = Object.fromEntries(TRANCHES.map((k) => [k, { kwh: 0, eur: 0 }]));
+  const zero = () => ({ kwh: 0, eur: 0 });
+  const totals = Object.fromEntries(TRANCHES.map((k) => [k, zero()]));
+  const saved = {};
+  for (const name of [...SAVINGS, "export"]) {
+    for (const period of ["offpeak", "peak"]) saved[`${name}_${period}`] = zero();
+  }
   const count = {};
+  let charge = 0;
   for (const d of days) {
     for (const period of ["offpeak", "peak"]) {
       const t = totals[`${d.color}_${period}`] ?? totals[`unknown_${period}`];
       t.kwh += d[`${period}_kwh`];
       t.eur += d[`${period}_eur`];
+      for (const name of [...SAVINGS, "export"]) {
+        saved[`${name}_${period}`].kwh += d[`${period}_${name}_kwh`] ?? 0;
+        saved[`${name}_${period}`].eur += d[`${period}_${name}_eur`] ?? 0;
+      }
+      charge += d[`${period}_charge_kwh`] ?? 0;
     }
     count[d.color] = (count[d.color] || 0) + 1;
   }
-  return { totals, count };
+  return { totals, saved, count, charge };
+}
+
+// Two amounts added.
+function plus(...items) {
+  return {
+    kwh: items.reduce((s, t) => s + t.kwh, 0),
+    eur: items.reduce((s, t) => s + t.eur, 0),
+  };
 }
 
 // ha-form and its selectors are loaded on demand by the frontend: opening a
@@ -876,7 +920,8 @@ class TempoPlannerPanel extends LitElement {
       return html`<p class="muted">${this._t("chart_no_data")}</p>`;
     }
     const W = Math.max(this._chartWidth || 0, 280);
-    const H = 248;
+    // Taller on a large screen, where there is room.
+    const H = Math.round(Math.min(Math.max(W * 0.3, 248), 440));
     const ml = 44;
     const mr = 12;
     const mt = 10;
@@ -1224,8 +1269,15 @@ class TempoPlannerPanel extends LitElement {
       ${!e.source ? html`<div class="banner warning">${this._t("energy_no_source")}</div>` : nothing}
       <div class="grid">
         ${this._renderPrices(e)}
-        ${this._renderTotals(this._t("energy_today"), this._date(e.today, { weekday: "long", day: "numeric", month: "long" }), sumDays(today), false)}
         ${this._renderTotals(
+          e,
+          this._t("energy_today"),
+          this._date(e.today, { weekday: "long", day: "numeric", month: "long" }),
+          sumDays(today),
+          false,
+        )}
+        ${this._renderTotals(
+          e,
           this._t("energy_season", { date: this._date(e.season_start, { day: "numeric", month: "long", year: "numeric" }) }),
           null,
           sumDays(season),
@@ -1236,6 +1288,9 @@ class TempoPlannerPanel extends LitElement {
       ${e.source
         ? html`<p class="muted note">${this._t(`energy_source_${e.source}`)}
             (${e.entities.map((id) => this._entityName(id)).join(", ")})</p>`
+        : nothing}
+      ${e.solar || e.battery
+        ? html`<p class="muted note">${this._t("energy_savings_help")}</p>`
         : nothing}
     `;
   }
@@ -1274,7 +1329,7 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
   }
 
-  _renderTotals(title, subtitle, { totals, count }, showDays) {
+  _renderTotals(e, title, subtitle, { totals, saved, count }, showDays) {
     // The colours of the days counted: today, only its own.
     const counted = [...COLORS, "unknown"].filter((c) => count[c]);
     const colors = counted.length ? counted : COLORS;
@@ -1282,10 +1337,18 @@ class TempoPlannerPanel extends LitElement {
       <div>${this._kwh(t.kwh)}</div>
       <div class="muted">${this._eur(t.eur)}</div>
     </td>`;
-    const add = (...items) => ({
-      kwh: items.reduce((s, t) => s + t.kwh, 0),
-      eur: items.reduce((s, t) => s + t.eur, 0),
-    });
+    const add = plus;
+    const savings = [
+      ...(e.solar ? ["solar"] : []),
+      ...(e.battery ? ["battery"] : []),
+      ...(saved.export_offpeak.kwh + saved.export_peak.kwh > 0 ? ["export"] : []),
+    ];
+    const gain = (t) => html`<td>
+      <div>${this._kwh(t.kwh)}</div>
+      <div class=${t.eur < -0.005 ? "loss" : "gain"}>${this._eur(t.eur)}</div>
+    </td>`;
+    const savedOffpeak = add(...savings.map((n) => saved[`${n}_offpeak`]));
+    const savedPeak = add(...savings.map((n) => saved[`${n}_peak`]));
     const offpeak = add(...colors.map((c) => totals[`${c}_offpeak`]));
     const peak = add(...colors.map((c) => totals[`${c}_peak`]));
     return html`<div class="card">
@@ -1316,12 +1379,40 @@ class TempoPlannerPanel extends LitElement {
           })}
         </tbody>
         ${colors.length > 1
-          ? html`<tfoot>
-              <tr>
+          ? html`<tbody>
+              <tr class="total">
                 <th>${this._t("energy_total")}</th>
                 ${cell(offpeak)} ${cell(peak)} ${cell(add(offpeak, peak))}
               </tr>
-            </tfoot>`
+            </tbody>`
+          : nothing}
+        ${savings.length
+          ? html`<tbody class="savings">
+              <tr>
+                <th colspan="4" class="section">${this._t("energy_savings")}</th>
+              </tr>
+              ${savings.map((name) => {
+                const o = saved[`${name}_offpeak`];
+                const p = saved[`${name}_peak`];
+                return html`<tr>
+                  <th>
+                    ${name === "export"
+                      ? nothing
+                      : html`<i
+                          class="key"
+                          style="background: ${this._savingColors()[name]}"
+                        ></i>`}${this._t(`energy_${name}`)}
+                  </th>
+                  ${gain(o)} ${gain(p)} ${gain(add(o, p))}
+                </tr>`;
+              })}
+              ${savings.length > 1
+                ? html`<tr class="sum">
+                    <th>${this._t("energy_saved_total")}</th>
+                    ${gain(savedOffpeak)} ${gain(savedPeak)} ${gain(add(savedOffpeak, savedPeak))}
+                  </tr>`
+                : nothing}
+            </tbody>`
           : nothing}
       </table>
     </div>`;
@@ -1379,17 +1470,31 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
   }
 
+  _savingColors() {
+    return this.hass?.themes?.darkMode ? SAVING_COLORS.dark : SAVING_COLORS.light;
+  }
+
   _renderEnergyChart(e) {
     const groups = this._energyGroups(e);
     const unit = this._energyUnit;
-    const value = (t) => t[unit];
+    const savingColors = this._savingColors();
+    // The grid's tranches, then solar and battery on top (a loss is not drawn).
+    const stack = [
+      ...TRANCHES.map((k) => ({ key: k, color: TRANCHE_COLORS[k], of: (g) => g.totals[k] })),
+      ...SAVINGS.filter((n) => e[n]).map((n) => ({
+        key: n,
+        color: savingColors[n],
+        of: (g) => plus(g.saved[`${n}_offpeak`], g.saved[`${n}_peak`]),
+      })),
+    ];
+    const value = (part, g) => Math.max(part.of(g)[unit], 0);
     const format = (v) => (unit === "eur" ? this._eur(v) : this._kwh(v));
-    const totalOf = (g) => TRANCHES.reduce((s, k) => s + value(g.totals[k]), 0);
+    const totalOf = (g) => stack.reduce((s, part) => s + value(part, g), 0);
     if (!groups.length || groups.every((g) => totalOf(g) === 0)) {
       return html`<p class="muted">${this._t("energy_no_data")}</p>`;
     }
     const W = Math.max(this._energyWidth || 0, 280);
-    const H = 240;
+    const H = Math.round(Math.min(Math.max(W * 0.25, 240), 360));
     const ml = 52;
     const mr = 12;
     const mt = 10;
@@ -1405,7 +1510,7 @@ class TempoPlannerPanel extends LitElement {
     for (let v = 0; v <= top + 1e-9; v += tickStep) ticks.push(v);
     // As many labels as fit, about one per 56 px.
     const every = Math.max(1, Math.ceil(56 / band));
-    const used = TRANCHES.filter((k) => groups.some((g) => value(g.totals[k]) > 0));
+    const used = stack.filter((part) => groups.some((g) => value(part, g) > 0));
     const hover = this._energyHover;
     const tick = (v) =>
       unit === "eur"
@@ -1437,8 +1542,8 @@ class TempoPlannerPanel extends LitElement {
             ${hover === i
               ? svg`<rect class="bar-hover" x=${ml + band * i} y=${mt} width=${band} height=${ph}></rect>`
               : nothing}
-            ${TRANCHES.map((k) => {
-              const v = value(g.totals[k]);
+            ${stack.map((part) => {
+              const v = value(part, g);
               if (!(v > 0)) return nothing;
               const y0 = y(base);
               base += v;
@@ -1448,7 +1553,7 @@ class TempoPlannerPanel extends LitElement {
                 y=${y(base)}
                 width=${barW}
                 height=${Math.max(y0 - y(base), 0)}
-                fill=${TRANCHE_COLORS[k]}
+                fill=${part.color}
               ></rect>`;
             })}
             ${i % every === 0
@@ -1457,35 +1562,60 @@ class TempoPlannerPanel extends LitElement {
           `;
         })}
       </svg>
-      ${hover !== null ? this._renderEnergyTooltip(groups[hover], ml + band * (hover + 0.5), W, format) : nothing}
+      ${hover !== null ? this._renderEnergyTooltip(e, groups[hover], ml + band * (hover + 0.5), W) : nothing}
       <div class="legend">
         ${used.map(
-          (k) => html`<span
-            ><i class="key" style="background: ${TRANCHE_COLORS[k]}"></i>${this._t(k.split("_")[0])}
-            · ${this._t(k.split("_")[1])}</span
+          (part) => html`<span
+            ><i class="key" style="background: ${part.color}"></i>${this._partName(part.key)}${SAVINGS.includes(
+              part.key,
+            ) && unit === "eur"
+              ? ` (${this._t("energy_saved")})`
+              : nothing}</span
           >`,
         )}
       </div>
     `;
   }
 
-  _renderEnergyTooltip(g, left, width, format) {
+  _partName(key) {
+    if (SAVINGS.includes(key)) return this._t(`energy_${key}`);
+    const [color, period] = key.split("_");
+    return `${this._t(color)} · ${this._t(period)}`;
+  }
+
+  _renderEnergyTooltip(e, g, left, width) {
     const flip = left > width / 2;
     const rows = TRANCHES.filter((k) => g.totals[k].kwh > 0).reverse();
-    const total = TRANCHES.reduce(
-      (s, k) => ({ kwh: s.kwh + g.totals[k].kwh, eur: s.eur + g.totals[k].eur }),
-      { kwh: 0, eur: 0 },
-    );
+    const grid = plus(...TRANCHES.map((k) => g.totals[k]));
+    const line = (color, name, t) => html`<div>
+      <i class="key" style="background: ${color}"></i>${name}
+      <b>${this._kwh(t.kwh)}</b> · ${this._eur(t.eur)}
+    </div>`;
+    const colors = this._savingColors();
+    const of = (name) => plus(g.saved[`${name}_offpeak`], g.saved[`${name}_peak`]);
+    const exported = of("export");
     return html`<div class="tooltip" style=${flip ? `right: ${width - left + 16}px` : `left: ${left + 16}px`}>
       <div class="tip-time">${g.title}</div>
-      ${rows.map(
-        (k) => html`<div>
-          <i class="key" style="background: ${TRANCHE_COLORS[k]}"></i>${this._t(k.split("_")[0])} ·
-          ${this._t(k.split("_")[1])}
-          <b>${this._kwh(g.totals[k].kwh)}</b> · ${this._eur(g.totals[k].eur)}
-        </div>`,
-      )}
-      <div>${this._t("energy_total")} <b>${this._kwh(total.kwh)}</b> · <b>${this._eur(total.eur)}</b></div>
+      ${rows.map((k) => line(TRANCHE_COLORS[k], this._partName(k), g.totals[k]))}
+      <div>
+        ${this._t("energy_total")} <b>${this._kwh(grid.kwh)}</b> · <b>${this._eur(grid.eur)}</b>
+        ${g.charge > 0.05
+          ? html`<div class="muted">${this._t("energy_charged", { kwh: this._kwh(g.charge) })}</div>`
+          : nothing}
+      </div>
+      ${SAVINGS.filter((n) => e[n] && of(n).kwh > 0).map((n) => {
+        const t = of(n);
+        return html`<div>
+          <i class="key" style="background: ${colors[n]}"></i>${this._t(`energy_${n}`)}
+          <b>${this._kwh(t.kwh)}</b> · <span class="gain">${this._eur(t.eur)}</span>
+        </div>`;
+      })}
+      ${exported.kwh > 0
+        ? html`<div>
+            ${this._t("energy_export")} <b>${this._kwh(exported.kwh)}</b> ·
+            <span class="gain">${this._eur(exported.eur)}</span>
+          </div>`
+        : nothing}
     </div>`;
   }
 
@@ -2516,13 +2646,15 @@ class TempoPlannerPanel extends LitElement {
     }
     table.prices tbody tr + tr,
     table.totals tbody tr + tr,
-    table.totals tfoot tr {
+    table.totals tr.total {
       border-top: 1px solid var(--divider-color);
     }
-    table.totals tfoot {
+    table.totals tr.total {
       font-weight: 500;
     }
     table.totals td .muted,
+    table.totals td .gain,
+    table.totals td .loss,
     table.totals th .muted {
       font-size: 13px;
       font-weight: 400;
@@ -2535,6 +2667,25 @@ class TempoPlannerPanel extends LitElement {
       font-weight: 600;
       box-shadow: inset 0 0 0 2px var(--primary-color);
       border-radius: 6px;
+    }
+    .gain {
+      color: var(--success-color, #43a047);
+    }
+    .loss {
+      color: var(--error-color, #db4437);
+    }
+    table.totals th.section {
+      padding-top: 16px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--secondary-text-color);
+    }
+    table.totals tbody.savings tr.sum {
+      border-top: 1px solid var(--divider-color);
+      font-weight: 500;
+    }
+    table.totals tbody.savings th {
+      font-weight: 400;
     }
     .subtitle {
       margin-top: -8px;

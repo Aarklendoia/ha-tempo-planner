@@ -11,14 +11,13 @@ from homeassistant.util import dt as dt_util
 
 from . import const
 from .coordinator import TempoPlannerCoordinator, entry_config
-from .energy import add_rows, energy_by_day, is_offpeak, season_start
+from .energy import Flows, add_flows, energy_by_day, is_offpeak, season_start
 from .planner import DEFAULT_PRICES, price_key, tempo_day
 
 _LOGGER = logging.getLogger(__name__)
 
 # Days in the history, even early in a Tempo year.
 HISTORY_DAYS = 31
-FIVE_MINUTES = timedelta(minutes=5)
 
 
 async def async_energy_history(
@@ -36,8 +35,8 @@ async def async_energy_history(
     prices = {key: read.get(key, DEFAULT_PRICES[key]) for key in const.PRICE_KEYS}
     today_color = coordinator.shedder.color()
 
-    kind, entity_ids = await _async_sources(hass, coordinator)
-    rows = await _async_rows(hass, entity_ids, start, now) if entity_ids else []
+    kind, meters = await _async_sources(hass, coordinator)
+    rows = await _async_rows(hass, meters, start, now) if meters else []
     days = energy_by_day(
         rows,
         lambda day: today_color if day == today else coordinator.color_of(day),
@@ -46,7 +45,10 @@ async def async_energy_history(
     )
     return {
         "source": kind,
-        "entities": entity_ids,
+        "entities": meters.get("grid", []),
+        # What the house has besides the grid: their series are left out otherwise.
+        "solar": bool(meters.get("solar")),
+        "battery": bool(meters.get("charge") or meters.get("discharge")),
         "prices": prices,
         "default_prices": [key for key in const.PRICE_KEYS if key not in read],
         "current": price_key(today_color, is_offpeak(now, settings)),
@@ -60,46 +62,52 @@ async def async_energy_history(
 
 async def _async_sources(
     hass: HomeAssistant, coordinator: TempoPlannerCoordinator
-) -> tuple[str | None, list[str]]:
-    """What the house draws from the grid, as the Energy dashboard reads it.
+) -> tuple[str | None, dict[str, list[str]]]:
+    """The meters of the Energy dashboard, by field of Flows.
 
-    Else the house meter of the setup.
+    Without a grid there, the house meter of the setup, alone.
     """
     if "energy" in hass.config.components:
         try:
             from homeassistant.components.energy.data import async_get_manager
 
             manager = await async_get_manager(hass)
-            found: list[str] = []
+            found: dict[str, set[str]] = {f: set() for f in ("grid", "export", "solar")}
+            found |= {"charge": set(), "discharge": set()}
+            pairs = {
+                "grid": (("grid", "stat_energy_from"), ("export", "stat_energy_to")),
+                "solar": (("solar", "stat_energy_from"),),
+                "battery": (("discharge", "stat_energy_from"), ("charge", "stat_energy_to")),
+            }
             for source in (manager.data or {}).get("energy_sources", []):
-                if source.get("type") != "grid":
-                    continue
-                if stat := source.get("stat_energy_from"):
-                    found.append(stat)
-                # Older Home Assistant: a list of import meters.
-                found.extend(
-                    stat
-                    for flow in source.get("flow_from", [])
-                    if (stat := flow.get("stat_energy_from"))
-                )
-            if found:
-                return "grid", sorted(set(found))
+                for name, key in pairs.get(source.get("type"), ()):
+                    if stat := source.get(key):
+                        found[name].add(stat)
+                # Older Home Assistant: lists of import and export meters.
+                for name, flows in (("grid", "flow_from"), ("export", "flow_to")):
+                    for flow in source.get(flows, []):
+                        if stat := flow.get(f"stat_energy_{flows.removeprefix('flow_')}"):
+                            found[name].add(stat)
+            if found["grid"]:
+                return "grid", {name: sorted(ids) for name, ids in found.items() if ids}
         except Exception:  # noqa: BLE001 - the house meter will do
-            _LOGGER.debug("Cannot read the Energy dashboard's grid", exc_info=True)
+            _LOGGER.debug("Cannot read the Energy dashboard's meters", exc_info=True)
     if house := entry_config(coordinator.config_entry).get(const.CONF_HOUSE_ENERGY):
-        return "house", [house]
-    return None, []
+        return "house", {"grid": [house]}
+    return None, {}
 
 
 async def _async_rows(
-    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime
-) -> list[tuple[datetime, float]]:
-    """The energy of each hour, then of each 5 minutes the hours don't cover yet."""
+    hass: HomeAssistant, meters: dict[str, list[str]], start: datetime, end: datetime
+) -> list[tuple[datetime, Flows]]:
+    """The flows of each hour, then of each 5 minutes the hours don't cover yet."""
     if "recorder" not in hass.config.components:
         return []
 
     # Imported here: the recorder is only an after-dependency.
     from homeassistant.components.recorder import get_instance, statistics
+
+    entity_ids = sorted({e for ids in meters.values() for e in ids})
 
     async def changes(period: str, since: datetime) -> dict[str, list[tuple[datetime, float]]]:
         try:
@@ -127,14 +135,14 @@ async def _async_rows(
 
     hours = await changes("hour", start)
     # Each meter completed by its 5-minute periods after its last hour.
-    per_meter = []
     since = {
         entity_id: (rows[-1][0] + timedelta(hours=1) if (rows := hours.get(entity_id)) else start)
         for entity_id in entity_ids
     }
     recent = await changes("5minute", min(since.values()))
-    for entity_id in entity_ids:
-        rows = hours.get(entity_id, [])
-        rows += [(at, kwh) for at, kwh in recent.get(entity_id, []) if at >= since[entity_id]]
-        per_meter.append(rows)
-    return add_rows(*per_meter)
+    rows = {
+        entity_id: hours.get(entity_id, [])
+        + [(at, kwh) for at, kwh in recent.get(entity_id, []) if at >= since[entity_id]]
+        for entity_id in entity_ids
+    }
+    return add_flows(**{name: [rows[e] for e in ids] for name, ids in meters.items()})
