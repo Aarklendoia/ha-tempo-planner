@@ -125,7 +125,24 @@ the grid line) and a row per appliance with its shedding periods
 (`tempo_planner/power/history`). With a *house consumption* power sensor in the
 power settings, the chart also draws what the house uses: the gap with the grid
 is what the battery and the solar panels supply, or, when the grid draws more, the
-battery charging.
+battery charging. The off-peak hours are shaded behind the curves, and a band under
+them gives the colour of each Tempo day.
+
+The *Energy* tab recalls the six Tempo prices (the one in force highlighted) and
+totals, in kWh and €, each colour and period over a day, a week, a month or a Tempo
+year (from 1 September, with the number of days of each colour), browsed with
+previous / next; the bars show its hours, days or months, and a click on one opens
+it (`tempo_planner/energy/history`, with `first`, `last` and `hourly`).
+The energy is the grid import of Home Assistant's Energy dashboard, what is
+billed; without it, the house energy meter of the setup. Each hour counts in the
+colour of its Tempo day and in its period, priced at the current prices.
+
+With solar and a battery in the Energy dashboard, the bars and the totals add what
+they supplied, and what it saved: the solar used as it was produced saves the
+purchase at the hour's price; the battery saves the purchase when it gives energy
+back, less what that energy cost when it was charged (the grid's price at that hour,
+or the resale price for solar, the battery's efficiency included). The energy sold
+is counted at the resale price.
 
 At 06:00 the current colour entity of RTE Tempo lags a few seconds behind: the
 colour announced the day before is used until it catches up.
@@ -309,7 +326,23 @@ panneau montre la puissance face aux seuils, l'ordre de délestage et les
 réglages ; l'onglet *Maintenant* trace les 6 ou 24 dernières heures : la
 puissance tirée du réseau, la consommation de la maison (l'écart, c'est la
 batterie : ce qu'elle fournit ou ce qu'elle charge), les seuils, la
-consommation de chaque appareil et ce que le délestage a évité.
+consommation de chaque appareil et ce que le délestage a évité, avec les heures
+creuses grisées et un bandeau de la couleur de chaque jour Tempo.
+
+**Énergie** : l'onglet *Énergie* rappelle les six tarifs Tempo (celui en cours
+mis en avant) et totalise, en kWh et en €, chaque couleur et période sur un
+jour, une semaine, un mois ou une année Tempo (depuis le 1er septembre, avec le
+nombre de jours de chaque couleur), parcourus avec précédent / suivant ; les
+barres montrent ses heures, jours ou mois, et un clic sur l'une l'ouvre. L'énergie est celle soutirée au réseau selon le tableau
+de bord Énergie de Home Assistant (ce qui est facturé), à défaut le compteur de
+la maison de la configuration ; chaque heure compte dans la couleur de son jour
+Tempo et dans sa période, aux prix actuels. Avec le solaire et une batterie dans
+le tableau de bord Énergie, les barres et les totaux ajoutent ce qu'ils ont
+fourni et ce qu'ils ont fait économiser : le solaire consommé directement,
+l'achat évité au prix de l'heure ; la batterie, l'achat évité quand elle se
+décharge, moins ce qu'a coûté cette énergie au moment de la charge (le prix du
+réseau à cette heure-là, ou le prix de revente pour le solaire, rendement
+compris). L'énergie revendue compte au prix de revente.
 
 **Annonces** : l'onglet *Annonces* annonce la couleur de demain, une fois par
 jour et par couleur, avec les appareils délestés ce jour-là et, la veille d'un

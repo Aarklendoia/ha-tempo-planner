@@ -14,6 +14,7 @@ import voluptuous as vol
 from . import const
 from .announcements import AnnouncementSettings, Channel
 from .coordinator import TempoPlannerCoordinator, entry_config
+from .energy_history import async_energy_history
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color
 from .power_history import async_power_history
@@ -101,6 +102,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_power_save)
     websocket_api.async_register_command(hass, ws_power_history)
+    websocket_api.async_register_command(hass, ws_energy_history)
     websocket_api.async_register_command(hass, ws_announcements_save)
     websocket_api.async_register_command(hass, ws_announcements_test)
 
@@ -277,6 +279,33 @@ async def ws_power_history(
         _not_loaded(connection, msg)
         return
     connection.send_result(msg["id"], await async_power_history(hass, coordinator, msg["hours"]))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "tempo_planner/energy/history",
+        vol.Optional("first"): cv.date,
+        vol.Optional("last"): cv.date,
+        vol.Optional("hourly", default=False): cv.boolean,
+    }
+)
+@websocket_api.async_response
+async def ws_energy_history(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The prices, and the energy of each Tempo day of a period (the Tempo year so far)."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    first, last = msg.get("first"), msg.get("last")
+    if first and last and first > last:
+        connection.send_error(msg["id"], "invalid_period", "The first day is after the last")
+        return
+    connection.send_result(
+        msg["id"],
+        await async_energy_history(hass, coordinator, first, last, msg["hourly"]),
+    )
 
 
 @websocket_api.require_admin

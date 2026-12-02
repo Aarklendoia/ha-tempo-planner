@@ -71,12 +71,17 @@ async def async_power_history(
         return merge_means(bucket_means(samples, start, end, STEP)[:count], rows, start, STEP)
 
     soft = []
+    # The colour and the period of each bucket, shown behind the curves.
+    colors = []
+    periods = []
     for index in range(count):
         at = dt_util.as_local(start + STEP * index)
         day = tempo_day(at, settings)
         color = shedder.color() if day == tempo_day(end, settings) else coordinator.color_of(day)
         offpeak = not (settings.offpeak_end <= at.time() < settings.offpeak_start)
         soft.append(shedder.power.soft_for(color, offpeak))
+        colors.append(str(color))
+        periods.append(offpeak)
 
     slots = {appliance_id: index for index, appliance_id in enumerate(shedder.appliances)}
     result = []
@@ -122,6 +127,8 @@ async def async_power_history(
         "grid": series(grid),
         "house": series(house),
         "soft": soft,
+        "colors": colors,
+        "offpeak": periods,
         "hard": shedder.power.hard_limit_kw,
         "appliances": result,
     }
