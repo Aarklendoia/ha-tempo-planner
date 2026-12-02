@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import const
+from .energy import QUOTAS, days_left
 from .planner import (
     Color,
     Inputs,
@@ -40,6 +41,9 @@ from .review import (
     summarize,
 )
 from .solar import hourly_profile
+
+# The RTE Tempo integration's days left, by the end of their unique id.
+RTE_DAYS_LEFT = {Color.RED: "_days_left_red", Color.WHITE: "_days_left_white"}
 
 if TYPE_CHECKING:
     from .announcer import Announcer
@@ -146,6 +150,59 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
     def color_of(self, day: date) -> Color:
         """The remembered colour of a past Tempo day; unknown when not remembered."""
         return (self._colors or {}).get(day, Color.UNKNOWN)
+
+    def house(self) -> dict[str, Any]:
+        """The battery, the car, the dishwasher and the days left, for the panel."""
+        inputs = self.read_inputs()
+        plan = self.data
+        charging = self._state(const.CONF_CAR_CHARGING)
+        return {
+            "battery_soc": inputs.battery_soc,
+            "battery_target_pct": plan.battery_target_pct if plan else None,
+            "battery_charges": bool(plan and plan.battery),
+            "car_soc": inputs.car_soc,
+            "car_plugged": inputs.car_plugged,
+            "car_charging": None
+            if charging is None
+            else self._charging([(dt_util.now(), charging)])[0][1],
+            "car_plug_tonight": plan.car_plug_tonight if plan else None,
+            "dishwasher_start": plan.dishwasher.start.isoformat()
+            if plan and plan.dishwasher
+            else None,
+            "dishwasher_mode": plan.dishwasher_mode if plan else None,
+            **self._days_left(inputs),
+        }
+
+    def _days_left(self, inputs: Inputs) -> dict[str, Any]:
+        """From the RTE Tempo integration's sensors, else counted from the colours."""
+        from homeassistant.helpers import entity_registry as er
+
+        registry = er.async_get(self.hass)
+        color_entity = self._config.get(const.CONF_TODAY_COLOR)
+        entry = registry.async_get(color_entity) if color_entity else None
+        found: dict[Color, int] = {}
+        if entry is not None and entry.config_entry_id:
+            for other in er.async_entries_for_config_entry(registry, entry.config_entry_id):
+                for color, suffix in RTE_DAYS_LEFT.items():
+                    state = self.hass.states.get(other.entity_id)
+                    if other.unique_id.endswith(suffix) and state is not None:
+                        try:
+                            found[color] = int(float(state.state))
+                        except ValueError:
+                            continue
+        if len(found) == len(RTE_DAYS_LEFT):
+            source = "rte"
+        else:
+            source = "count"
+            today = tempo_day(inputs.now, self._settings)
+            found = days_left({**(self._colors or {}), today: inputs.today}, today, inputs.tomorrow)
+        return {
+            "red_left": found[Color.RED],
+            "white_left": found[Color.WHITE],
+            "days_left_source": source,
+            "red_quota": QUOTAS[Color.RED],
+            "white_quota": QUOTAS[Color.WHITE],
+        }
 
     @property
     def settings(self) -> Settings:

@@ -9,6 +9,7 @@ from custom_components.tempo_planner.energy import (
     Flows,
     add_flows,
     avoided_kw,
+    days_left,
     energy_by_day,
     energy_by_hour,
     season_start,
@@ -166,3 +167,17 @@ def test_what_the_car_and_the_battery_took():
     assert night.charge_eur == pytest.approx(0.75)
     assert night.car_kwh == 7.5
     assert night.car_eur == pytest.approx(0.75)
+
+
+def test_days_left():
+    colors = {
+        date(2026, 8, 30): Color.RED,  # the year before
+        date(2026, 11, 20): Color.RED,
+        date(2026, 11, 21): Color.WHITE,
+        date(2026, 11, 22): Color.WHITE,
+    }
+    # Today white, tomorrow red: both used.
+    left = days_left({**colors, date(2026, 11, 23): Color.WHITE}, date(2026, 11, 23), Color.RED)
+    assert left == {Color.RED: 20, Color.WHITE: 40}
+    # The last day of the year: tomorrow is the next one's.
+    assert days_left({}, date(2027, 8, 31), Color.RED) == {Color.RED: 22, Color.WHITE: 43}
