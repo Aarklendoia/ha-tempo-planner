@@ -12,6 +12,34 @@ choose on red days.
 
 *[Français plus bas](#français).*
 
+## The panel
+
+A **Tempo Planner** panel in the sidebar (admins only) shows where the house
+stands and what its energy costs. It follows Home Assistant's theme and language
+(English, French). *Screenshots from sample data.*
+
+![The Now tab: power over the last 24 hours with the off-peak hours shaded, today's energy, the home battery, the car and the days left](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/now.png)
+
+**Now**: the power drawn from the grid over the last 6 or 24 hours, against the
+soft and hard limits, with the off-peak hours shaded and the colour of each Tempo
+day underneath; what the battery and the solar panels supplied, and the battery
+charging. Today's energy in off-peak and peak hours, in kWh and €, and what was
+saved. The home battery, the car, the dishwasher's planned start and the red and
+white days left this Tempo year. What is shed now.
+
+![The Energy tab on a blue day: the car and the battery charging from 22:00, hatched over the off-peak bars](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-day.png)
+
+**Energy**: the six Tempo prices, the one in force highlighted, and the energy of a
+day, a week, a month or a Tempo year, browsed with previous and next. For each
+colour and period: kWh and €, what charged the car and the battery (hatched), and
+the savings of solar, the battery, the shedding (estimated) and the energy sold.
+The bars show the period's hours, days or months; a click opens one.
+
+![The Energy tab over a month: a bar a day, stacked by colour and period, with the car, the battery, solar and the shedding](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-month.png)
+
+**Appliances**, **Power** and **Announcements**: see [Load
+shedding](#load-shedding) and [Announcements](#announcements).
+
 ## What it plans
 
 A Tempo day runs from 06:00 to 06:00 and its off-peak hours (22:00–06:00) are
@@ -277,6 +305,10 @@ quand charger la voiture, quand faire tourner le lave-vaisselle.
 piloter. Comparez-le pendant une ou deux semaines avec ce que vous auriez fait,
 puis servez-vous des capteurs dans vos automatisations. **Le délestage, lui,
 agit**, mais seulement sur les appareils que vous lui confiez.
+
+Le panneau **Tempo Planner** de la barre latérale (administrateurs) montre où en
+est la maison et ce que coûte son énergie ; voir [les captures plus
+haut](#the-panel).
 
 - **Batterie** : elle charge en heures creuses ce que la maison consommera en
   heures pleines, moins le solaire prévu, mais seulement si c'est rentable. La
