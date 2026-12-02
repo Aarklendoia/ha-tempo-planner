@@ -410,6 +410,17 @@
           "soft": "Soft",
           "hard": "Hard"
         }
+      },
+      "battery_shortfall": {
+        "name": "Peak hours beyond the home battery",
+        "state_attributes": {
+          "cost": {
+            "name": "Cost"
+          },
+          "peak_price": {
+            "name": "Peak price"
+          }
+        }
       }
     },
     "switch": {

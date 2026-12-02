@@ -67,6 +67,34 @@ def test_night_before_a_white_day_charges_the_battery_for_peak_hours():
     assert Reason.BATTERY_CHARGE in plan.reasons
 
 
+def test_a_battery_too_small_for_a_red_day():
+    """13 kWh of peak hours, a 10 kWh battery with a 5 % reserve: 3.5 kWh from the grid."""
+    plan = make_plan(
+        Inputs(
+            now=at(29, 16),
+            today=Color.BLUE,
+            tomorrow=Color.RED,
+            solar_tomorrow_kwh=0,
+            battery_soc=20,
+            prices={"red_peak": 0.73},
+        ),
+        Settings(peak_load_kwh=13, battery_capacity_kwh=10, battery_reserve_pct=5),
+    )
+    assert plan.battery_target_pct == 100
+    assert plan.battery_shortfall_kwh == 3.5
+    assert plan.battery_shortfall_eur == pytest.approx(3.5 * 0.73, abs=0.01)
+    assert Reason.BATTERY_TOO_SMALL in plan.reasons
+
+
+def test_a_battery_large_enough_says_nothing():
+    plan = make_plan(
+        Inputs(now=at(29, 16), today=Color.BLUE, tomorrow=Color.RED, battery_soc=20),
+        Settings(peak_load_kwh=9, battery_capacity_kwh=10, battery_reserve_pct=5),
+    )
+    assert plan.battery_shortfall_kwh == 0
+    assert Reason.BATTERY_TOO_SMALL not in plan.reasons
+
+
 @pytest.mark.parametrize(
     ("today", "tomorrow", "charges", "gain"),
     [

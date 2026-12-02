@@ -33,7 +33,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     )
     await coordinator.shedder.async_load()
     coordinator.announcer = Announcer(
-        hass, entry.entry_id, coordinator.settings, entry_config(entry), coordinator.shedder
+        hass,
+        entry.entry_id,
+        coordinator.settings,
+        entry_config(entry),
+        coordinator.shedder,
+        lambda: coordinator.data,
     )
     await coordinator.announcer.async_load()
     entry.runtime_data = coordinator

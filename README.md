@@ -67,6 +67,7 @@ power you allow.
 | Peak-hour consumption | what the house should use during tomorrow's peak hours, kWh; attributes: `source` (`history` or `setting`), the number of `days` behind it and their `color` (`blue`/`white`/`red`, or `all`) |
 | Home battery target | state of charge to reach, % |
 | Home battery grid charge | energy to take from the grid, kWh; attributes: tonight's off-peak price, tomorrow's peak price and the saving per kWh |
+| Peak hours beyond the home battery | what tomorrow's peak hours need beyond a full battery (above its reserve), kWh; attributes: its `cost` at the `peak_price`. When it is not zero, the eve's announcements say so on white and red days |
 | Home battery charge start / end | the battery's slot |
 | Car charge energy | energy to take from the grid, kWh |
 | Car charge start / end | the car's slot |
