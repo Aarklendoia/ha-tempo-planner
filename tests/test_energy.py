@@ -8,9 +8,11 @@ from custom_components.tempo_planner.energy import (
     Battery,
     Flows,
     add_flows,
+    avoided_kw,
     energy_by_day,
     energy_by_hour,
     season_start,
+    spread_by_hour,
 )
 from custom_components.tempo_planner.planner import DEFAULT_PRICES, Color, Settings
 
@@ -120,3 +122,30 @@ def test_five_minutes_add_up_in_their_hour():
         (22, True, 0.5),
     ]
     assert hours[1].to_dict()["eur"] == 0.05
+
+
+def test_avoided_kw():
+    means = {at(22, 15): 2.0, at(22, 16): 0.5, at(22, 17): 0.7}
+    # Switched off: what it drew the hour before.
+    assert avoided_kw(at(22, 16), at(22, 18), means, True, 3.0) == 2.0
+    # A reduced mode: less what it still drew.
+    assert avoided_kw(at(22, 16), at(22, 18), means, False, 3.0) == pytest.approx(1.4)
+    # Nothing measured: its set power; reduced, half of it.
+    assert avoided_kw(at(22, 6), at(22, 8), {}, True, 3.0) == 3.0
+    assert avoided_kw(at(22, 6), at(22, 8), {}, False, 3.0) == 1.5
+    assert avoided_kw(at(22, 6), at(22, 8), {}, True, None) == 0
+
+
+def test_shedding_is_priced_at_its_hours():
+    spells = [(at(23, 21).replace(minute=30), at(23, 23), 2.0)]
+    rows = spread_by_hour(spells)
+    assert rows == [(at(23, 21), 1.0), (at(23, 22), 2.0)]
+    days = energy_by_day(
+        energy_by_hour(
+            add_flows(avoided=[rows]), color_of, Settings(), {"red_peak": 0.7, "red_offpeak": 0.2}
+        )
+    )
+    red = days[0]
+    assert (red.peak.shed_kwh, red.offpeak.shed_kwh) == (1.0, 2.0)
+    assert red.peak.shed_eur == pytest.approx(0.7)
+    assert red.offpeak.shed_eur == pytest.approx(0.4)

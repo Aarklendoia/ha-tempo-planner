@@ -1,14 +1,22 @@
 """The energy tab, read from the recorder's statistics."""
 
+from datetime import datetime
+
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 import pytest
+from pytest_homeassistant_custom_component.common import (
+    async_fire_time_changed,
+    async_mock_service,
+)
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
 from custom_components.tempo_planner.energy_history import async_energy_history
 
+from .conftest import PARIS
 from .test_history import import_hours, setup_planner
 
 
@@ -131,3 +139,39 @@ async def test_energy_from_the_energy_dashboard(recorder_mock, hass: HomeAssista
     assert days["2026-11-21"]["peak_battery_kwh"] == 0.5
     # Charged from the grid the night before, at the 20th's off-peak hours.
     assert days["2026-11-20"]["offpeak_charge_kwh"] == 1
+
+
+async def test_what_the_shedding_saved(
+    recorder_mock, hass: HomeAssistant, house, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    """A heater off over a red day's peak hours, priced at the red peak price."""
+    async_mock_service(hass, "switch", "turn_off")
+    async_mock_service(hass, "switch", "turn_on")
+    hass.states.async_set("sensor.price_red_peak", "0.7")
+    hass.states.async_set("switch.heater", "on")
+    entry = await setup_planner(hass, **{"price_red_peak_entity": "sensor.price_red_peak"})
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {
+            "type": "tempo_planner/appliances/save",
+            "appliance": {"name": "Heater", "entity_id": "switch.heater", "power_kw": 1.5},
+        }
+    )
+    assert (await client.receive_json())["success"]
+    # 16:00, red: shed until 22:00.
+    hass.states.async_set("sensor.rte_tempo_couleur_actuelle", "Rouge")
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    at = datetime(2026, 11, 23, 22, 0, tzinfo=PARIS)
+    freezer.move_to(at)
+    async_fire_time_changed(hass, at)
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+    result = await async_energy_history(hass, entry.runtime_data)
+    today = by_day(result)["2026-11-23"]
+    # Its set power over six hours; the recorder's copy counted once.
+    assert today["color"] == "red"
+    assert today["peak_shed_kwh"] == pytest.approx(9)
+    assert today["peak_shed_eur"] == pytest.approx(9 * 0.7)
+    assert today["offpeak_shed_kwh"] == 0
