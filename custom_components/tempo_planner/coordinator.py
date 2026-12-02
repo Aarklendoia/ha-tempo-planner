@@ -47,6 +47,7 @@ RTE_DAYS_LEFT = {Color.RED: "_days_left_red", Color.WHITE: "_days_left_white"}
 
 if TYPE_CHECKING:
     from .announcer import Announcer
+    from .dishwasher import DishwasherStart
     from .load_shedding import LoadShedder
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,6 +135,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         # Set up right after the coordinator, see async_setup_entry.
         self.shedder: LoadShedder
         self.announcer: Announcer
+        self.dishwasher: DishwasherStart
         # Hourly house consumption, reloaded once a day.
         self._hours: list[tuple[datetime, float]] = []
         self._hours_day: date | None = None

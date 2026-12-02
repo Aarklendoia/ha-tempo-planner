@@ -14,6 +14,7 @@ import voluptuous as vol
 from . import const
 from .announcements import AnnouncementSettings, Channel
 from .coordinator import TempoPlannerCoordinator, entry_config
+from .dishwasher import DishwasherSettings
 from .energy_history import async_energy_history
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color
@@ -105,6 +106,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_energy_history)
     websocket_api.async_register_command(hass, ws_announcements_save)
     websocket_api.async_register_command(hass, ws_announcements_test)
+    websocket_api.async_register_command(hass, ws_dishwasher_save)
 
 
 def _coordinator(hass: HomeAssistant) -> TempoPlannerCoordinator | None:
@@ -141,6 +143,7 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
         },
         "announcements": coordinator.announcer.settings.to_dict(),
         "house": coordinator.house(),
+        "dishwasher": coordinator.dishwasher.to_dict(),
     }
 
 
@@ -349,3 +352,38 @@ async def ws_announcements_test(
         return
     await coordinator.announcer.async_test(Channel(msg["channel"]))
     connection.send_result(msg["id"])
+
+
+_DISHWASHER = vol.Schema(
+    {
+        vol.Optional("enabled", default=False): cv.boolean,
+        vol.Optional("trigger_entity"): vol.Any(None, cv.entity_id),
+        vol.Optional("delay_entity"): vol.Any(
+            None, vol.All(cv.entity_id, cv.entity_domain(["number", "input_number"]))
+        ),
+    }
+)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "tempo_planner/dishwasher/save", vol.Required("dishwasher"): dict}
+)
+@websocket_api.async_response
+async def ws_dishwasher_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The dishwasher's delayed start: when it is prepared, set to the planned time."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    try:
+        data = _DISHWASHER(msg["dishwasher"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    if found := DishwasherSettings.from_dict(data).problems():
+        connection.send_error(msg["id"], "invalid_dishwasher", ", ".join(found))
+        return
+    settings = await coordinator.dishwasher.async_save(data)
+    connection.send_result(msg["id"], {"dishwasher": settings.to_dict()})

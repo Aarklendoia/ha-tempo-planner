@@ -12,6 +12,7 @@ from . import panel, websocket
 from .announcer import Announcer
 from .const import DOMAIN
 from .coordinator import TempoPlannerConfigEntry, TempoPlannerCoordinator, entry_config
+from .dishwasher import DishwasherStart
 from .load_shedding import LoadShedder
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
@@ -41,6 +42,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         lambda: coordinator.data,
     )
     await coordinator.announcer.async_load()
+    coordinator.dishwasher = DishwasherStart(
+        hass, entry.entry_id, coordinator.settings, lambda: coordinator.data
+    )
+    await coordinator.dishwasher.async_load()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # After the platforms: the appliances' entities follow from the start.
@@ -48,6 +53,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     entry.async_on_unload(coordinator.shedder.async_stop)
     await coordinator.announcer.async_start()
     entry.async_on_unload(coordinator.announcer.async_stop)
+    await coordinator.dishwasher.async_start()
+    entry.async_on_unload(coordinator.dishwasher.async_stop)
     integration = await async_get_integration(hass, DOMAIN)
     await panel.async_register_panel(hass, str(integration.version))
     return True
