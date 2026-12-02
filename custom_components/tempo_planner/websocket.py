@@ -140,6 +140,7 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
             "hard_limit_now": hard,
         },
         "announcements": coordinator.announcer.settings.to_dict(),
+        "house": coordinator.house(),
     }
 
 

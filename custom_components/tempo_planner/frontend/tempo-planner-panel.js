@@ -169,6 +169,19 @@ const TEXTS = {
     energy_days: "{n} d",
     energy_history: "History",
     energy_summary_title: "Summary",
+    home_title: "Home",
+    home_battery: "Battery",
+    home_battery_target: "charged to {pct} % tonight",
+    home_car: "Car",
+    home_plugged: "plugged in",
+    home_unplugged: "not plugged in",
+    home_charging: "charging",
+    home_plug_tonight: "plug it in tonight",
+    home_dishwasher: "Dishwasher",
+    home_dishwasher_solar: "starts at {time}, on solar",
+    home_dishwasher_night: "starts at {time}, off-peak",
+    home_days_left: "Days left this Tempo year",
+    home_days_counted: "Counted from the colours known.",
     energy_scale_day: "Day",
     energy_scale_week: "Week",
     energy_scale_month: "Month",
@@ -358,6 +371,19 @@ const TEXTS = {
     energy_days: "{n} j",
     energy_history: "Historique",
     energy_summary_title: "Bilan",
+    home_title: "Maison",
+    home_battery: "Batterie",
+    home_battery_target: "chargée à {pct} % cette nuit",
+    home_car: "Voiture",
+    home_plugged: "branchée",
+    home_unplugged: "débranchée",
+    home_charging: "en charge",
+    home_plug_tonight: "à brancher ce soir",
+    home_dishwasher: "Lave-vaisselle",
+    home_dishwasher_solar: "départ à {time}, au solaire",
+    home_dishwasher_night: "départ à {time}, en heures creuses",
+    home_days_left: "Jours restants de l'année Tempo",
+    home_days_counted: "Compté d'après les couleurs connues.",
     energy_scale_day: "Jour",
     energy_scale_week: "Semaine",
     energy_scale_month: "Mois",
@@ -948,7 +974,7 @@ class TempoPlannerPanel extends LitElement {
           ${period}
         </div>
       </div>
-      ${this._renderTodayEnergy()}
+      ${this._renderTodayEnergy()} ${this._renderHome()}
       <div class="card">
         <h2>${this._t("shed_now")}</h2>
         ${shed.length === 0
@@ -993,6 +1019,77 @@ class TempoPlannerPanel extends LitElement {
       </div>
       </div>
     `;
+  }
+
+  // The battery, the car, the dishwasher and the days left.
+  _renderHome() {
+    const h = this._snapshot.house;
+    if (!h) return nothing;
+    const level = (pct) => html`<div class="gauge small">
+      <div class="fill" style="width: ${Math.max(0, Math.min(100, pct))}%"></div>
+    </div>`;
+    const car = [
+      h.car_plugged === true ? this._t("home_plugged") : h.car_plugged === false ? this._t("home_unplugged") : null,
+      h.car_charging ? this._t("home_charging") : null,
+    ].filter(Boolean);
+    return html`<div class="card">
+      <h2>${this._t("home_title")}</h2>
+      ${h.battery_soc !== null && h.battery_soc !== undefined
+        ? html`<div class="home-row">
+            <ha-icon icon="mdi:home-battery"></ha-icon>
+            <div class="grow">
+              <div class="today-row">
+                <span>${this._t("home_battery")}</span><b>${Math.round(h.battery_soc)} %</b>
+              </div>
+              ${level(h.battery_soc)}
+              ${h.battery_charges
+                ? html`<div class="muted">${this._t("home_battery_target", { pct: h.battery_target_pct })}</div>`
+                : nothing}
+            </div>
+          </div>`
+        : nothing}
+      ${h.car_soc !== null && h.car_soc !== undefined
+        ? html`<div class="home-row">
+            <ha-icon icon=${h.car_charging ? "mdi:car-electric" : "mdi:car"}></ha-icon>
+            <div class="grow">
+              <div class="today-row">
+                <span>${this._t("home_car")}</span><b>${Math.round(h.car_soc)} %</b>
+              </div>
+              ${level(h.car_soc)}
+              <div class="muted">
+                ${car.join(" · ")}
+                ${h.car_plug_tonight
+                  ? html`${car.length ? " · " : ""}<b class="warn">${this._t("home_plug_tonight")}</b>`
+                  : nothing}
+              </div>
+            </div>
+          </div>`
+        : nothing}
+      ${h.dishwasher_start
+        ? html`<div class="home-row">
+            <ha-icon icon="mdi:dishwasher"></ha-icon>
+            <div class="grow today-row">
+              <span>${this._t("home_dishwasher")}</span>
+              <span>${this._t(`home_dishwasher_${h.dishwasher_mode === "solar" ? "solar" : "night"}`, {
+                time: this._time(h.dishwasher_start),
+              })}</span>
+            </div>
+          </div>`
+        : nothing}
+      <div class="home-row">
+        <ha-icon icon="mdi:calendar-alert"></ha-icon>
+        <div class="grow">
+          <div>${this._t("home_days_left")}</div>
+          <div class="days-left">
+            <span>${this._chip("red")} <b>${h.red_left}</b> / ${h.red_quota}</span>
+            <span>${this._chip("white")} <b>${h.white_left}</b> / ${h.white_quota}</span>
+          </div>
+          ${h.days_left_source === "count"
+            ? html`<div class="muted">${this._t("home_days_counted")}</div>`
+            : nothing}
+        </div>
+      </div>
+    </div>`;
   }
 
   // Off-peak and peak hours of the day so far, and what was saved.
@@ -3123,6 +3220,31 @@ class TempoPlannerPanel extends LitElement {
     }
     svg.drill {
       cursor: pointer;
+    }
+    .home-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 8px 0;
+    }
+    .home-row + .home-row {
+      border-top: 1px solid var(--divider-color);
+    }
+    .home-row ha-icon {
+      color: var(--secondary-text-color);
+      margin-top: 4px;
+    }
+    .gauge.small {
+      height: 6px;
+      margin: 4px 0;
+    }
+    .days-left {
+      display: flex;
+      gap: 16px;
+      margin-top: 6px;
+    }
+    .warn {
+      color: var(--warning-color, #ffa600);
     }
     .split {
       display: flex;

@@ -21,6 +21,26 @@ def season_start(day: date) -> date:
     return date(year, SEASON_MONTH, 1)
 
 
+# Days of each colour in a Tempo year; the rest are blue.
+QUOTAS = {Color.RED: 22, Color.WHITE: 43}
+
+
+def days_left(colors: dict[date, Color], today: date, tomorrow: Color) -> dict[Color, int]:
+    """Red and white days left in the Tempo year, counted from the colours known.
+
+    Today counts as used, and tomorrow too once its colour is known.
+    """
+    first = season_start(today)
+    known = {d: c for d, c in colors.items() if first <= d <= today}
+    known[today] = colors.get(today, Color.UNKNOWN)
+    if season_start(next_day := today + timedelta(days=1)) == first:
+        known[next_day] = tomorrow
+    return {
+        color: max(0, quota - sum(1 for c in known.values() if c is color))
+        for color, quota in QUOTAS.items()
+    }
+
+
 def is_offpeak(at: datetime, settings: Settings) -> bool:
     return not (settings.offpeak_end <= at.time() < settings.offpeak_start)
 

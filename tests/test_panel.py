@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tempo_planner import const
@@ -74,6 +75,12 @@ async def test_subscribe(hass: HomeAssistant, house, hass_ws_client) -> None:
     assert snapshot["offpeak_end"] == "06:00"
     assert snapshot["today_color_entity"] == "sensor.rte_tempo_couleur_actuelle"
     assert snapshot["appliances"] == []
+    # The fixture's battery at 20 %, the car at 50 % and plugged in; no RTE
+    # Tempo sensors: the days left counted (today blue, tomorrow white).
+    home = snapshot["house"]
+    assert (home["battery_soc"], home["car_soc"], home["car_plugged"]) == (20, 50, True)
+    assert home["dishwasher_start"] is not None
+    assert (home["red_left"], home["white_left"], home["days_left_source"]) == (22, 42, "count")
 
     # An appliance added: a new snapshot with it.
     await client.send_json_auto_id(
@@ -90,3 +97,34 @@ async def test_subscribe(hass: HomeAssistant, house, hass_ws_client) -> None:
             if names:
                 break
     assert names == ["Tree"]
+
+
+async def test_days_left_from_rte_tempo(hass: HomeAssistant, house, hass_ws_client) -> None:
+    """The RTE Tempo integration's own count, found by the colour entity's integration."""
+    rte = MockConfigEntry(domain="rtetempo")
+    rte.add_to_hass(hass)
+    registry = er.async_get(hass)
+    # Registered under its own id: the fixture's state would take it.
+    color = hass.states.get("sensor.rte_tempo_couleur_actuelle")
+    hass.states.async_remove("sensor.rte_tempo_couleur_actuelle")
+    for key, entity_id in (
+        ("current_color", "sensor.rte_tempo_couleur_actuelle"),
+        ("days_left_red", "sensor.rte_red_left"),
+        ("days_left_white", "sensor.rte_white_left"),
+    ):
+        registry.async_get_or_create(
+            "sensor",
+            "rtetempo",
+            f"rtetempo_{rte.entry_id}_{key}",
+            config_entry=rte,
+            suggested_object_id=entity_id.split(".")[1],
+        )
+    hass.states.async_set("sensor.rte_tempo_couleur_actuelle", color.state)
+    hass.states.async_set("sensor.rte_red_left", "20")
+    hass.states.async_set("sensor.rte_white_left", "34")
+    await setup(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "tempo_planner/subscribe"})
+    assert (await client.receive_json())["success"]
+    home = (await client.receive_json())["event"]["house"]
+    assert (home["red_left"], home["white_left"], home["days_left_source"]) == (20, 34, "rte")
