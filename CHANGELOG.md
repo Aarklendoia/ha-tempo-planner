@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.13.2...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* off-peak hours on the chart, and an Energy tab with prices and totals ([#71](https://github.com/Aarklendoia/ha-tempo-planner/issues/71)) ([8819f41](https://github.com/Aarklendoia/ha-tempo-planner/commit/8819f41d28eb5e415f8ed5e4a5ba8adcdd227ee9))
+
 ## [0.13.2](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.13.1...v0.13.2) (2026-11-26)
 
 
