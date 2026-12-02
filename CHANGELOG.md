@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.15.0...v0.15.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* the Energy tab's day shows all its hours, and no standby ([#81](https://github.com/Aarklendoia/ha-tempo-planner/issues/81)) ([714b97c](https://github.com/Aarklendoia/ha-tempo-planner/commit/714b97cc3e09f4dc2773612d71209a0d17113e38)), closes [#80](https://github.com/Aarklendoia/ha-tempo-planner/issues/80)
+
 ## [0.15.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.14.0...v0.15.0) (2026-12-02)
 
 
