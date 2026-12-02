@@ -77,6 +77,11 @@ and the solar forecast:
   on blue and white days, out of reach on red days.
 - **Dishwasher** — on a blue day with enough sun forecast, run it around the
   solar peak; otherwise start it at night, after the battery.
+  This one can act: in the *Appliances* tab, give the entity that turns on
+  when the dishwasher is prepared (its power switch, say) and its delayed start
+  (a `number`, in s, min or h, as Home Connect has); when it turns on outside
+  off-peak hours, the delayed start is set to the planned time, 3 s later so as
+  to come after the appliance's own app.
 
 Each day it also reviews the day before against what actually happened: the
 peak-hour consumption measured by the house meter, and whether the battery
@@ -343,6 +348,11 @@ haut](#the-panel).
   suivante. L'onduleur hybride plafonne solaire et batterie ensemble.
 - **Lave-vaisselle** : un jour bleu bien ensoleillé, autour du pic solaire ;
   sinon la nuit, après la batterie.
+  Celui-ci peut agir : dans l'onglet *Appareils*, indiquez l'entité qui passe à
+  « on » quand il est préparé (son alimentation, par exemple) et son départ
+  différé (un `number` en s, min ou h, comme chez Home Connect) ; mis en route
+  hors heures creuses, son départ différé est réglé sur l'heure prévue, 3 s plus
+  tard pour passer après l'application du fabricant.
 
 Chaque jour, elle compare aussi la veille à ce qui s'est réellement passé : la
 consommation mesurée en heures pleines face à la prévision, et la charge ou non

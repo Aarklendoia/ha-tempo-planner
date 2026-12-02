@@ -170,6 +170,13 @@ const TEXTS = {
     energy_history: "History",
     energy_summary_title: "Summary",
     home_title: "Home",
+    dishwasher_title: "Dishwasher",
+    dishwasher_help:
+      "When it is prepared (switched on, say), its delayed start is set to the planned time: the solar peak of a sunny blue day, or a slot in the off-peak hours. In off-peak hours, it starts at once.",
+    field_dishwasher_enabled: "Start at the planned time",
+    field_trigger_entity: "When this turns on (its power switch, say)",
+    field_delay_entity: "Its delayed start (a number, in s, min or h)",
+    dishwasher_last: "Last set on {at}: start at {start}.",
     home_battery: "Battery",
     home_battery_target: "charged to {pct} % tonight",
     home_car: "Car",
@@ -372,6 +379,13 @@ const TEXTS = {
     energy_history: "Historique",
     energy_summary_title: "Bilan",
     home_title: "Maison",
+    dishwasher_title: "Lave-vaisselle",
+    dishwasher_help:
+      "Quand il est préparé (mis sous tension, par exemple), son départ différé est réglé sur l'heure prévue : le pic solaire d'un jour bleu ensoleillé, ou un créneau en heures creuses. En heures creuses, il démarre tout de suite.",
+    field_dishwasher_enabled: "Démarrer à l'heure prévue",
+    field_trigger_entity: "Quand ceci passe à « on » (son alimentation, par exemple)",
+    field_delay_entity: "Son départ différé (un nombre, en s, min ou h)",
+    dishwasher_last: "Dernier réglage le {at} : départ à {start}.",
     home_battery: "Batterie",
     home_battery_target: "chargée à {pct} % cette nuit",
     home_car: "Voiture",
@@ -663,6 +677,9 @@ class TempoPlannerPanel extends LitElement {
     _announceDraft: { state: true },
     _announceError: { state: true },
     _announceNote: { state: true },
+    _dishDraft: { state: true },
+    _dishError: { state: true },
+    _dishNote: { state: true },
     _energy: { state: true },
     _energyError: { state: true },
     _energyScale: { state: true },
@@ -2149,7 +2166,82 @@ class TempoPlannerPanel extends LitElement {
         : html`<button class="primary add" @click=${() => this._edit(null)}>
             <ha-icon icon="mdi:plus"></ha-icon>${this._t("add")}
           </button>`}
+      ${this._snapshot.dishwasher ? this._renderDishwasher() : nothing}
     `;
+  }
+
+  // The dishwasher's delayed start, set to the planned time when it is prepared.
+  _renderDishwasher() {
+    if (!this._formsReady) return nothing;
+    const { last, ...saved } = this._snapshot.dishwasher;
+    const draft = this._dishDraft || saved;
+    const change = (values) => {
+      this._dishDraft = { ...draft, ...values };
+      this._dishNote = null;
+    };
+    return html`<div class="card ${draft.enabled ? "" : "disabled"} dishwasher">
+      <div class="section-head">
+        <h2><ha-icon icon="mdi:dishwasher"></ha-icon> ${this._t("dishwasher_title")}</h2>
+        <label class="switch" title=${this._t("field_dishwasher_enabled")}>
+          <input
+            type="checkbox"
+            .checked=${!!draft.enabled}
+            aria-label=${this._t("field_dishwasher_enabled")}
+            @change=${(ev) => change({ enabled: ev.target.checked })}
+          />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p class="muted">${this._t("dishwasher_help")}</p>
+      <ha-form
+        .hass=${this.hass}
+        .data=${draft}
+        .schema=${[
+          { name: "trigger_entity", selector: { entity: {} } },
+          { name: "delay_entity", selector: { entity: { domain: ["number", "input_number"] } } },
+        ]}
+        .computeLabel=${(field) => this._t(`field_${field.name}`)}
+        @value-changed=${(ev) => change(ev.detail.value)}
+      ></ha-form>
+      ${last
+        ? html`<p class="muted">
+            ${this._t("dishwasher_last", { at: this._time(last.at), start: this._time(last.start) })}
+          </p>`
+        : nothing}
+      ${this._dishError
+        ? html`<div class="banner error">${this._t("error", { message: this._dishError })}</div>`
+        : nothing}
+      <div class="actions">
+        ${this._dishNote ? html`<span class="muted">${this._t(this._dishNote)}</span>` : nothing}
+        <button
+          ?disabled=${!this._dishDraft}
+          @click=${() => {
+            this._dishDraft = null;
+            this._dishError = null;
+          }}
+        >
+          ${this._t("cancel")}
+        </button>
+        <button class="primary" ?disabled=${!this._dishDraft} @click=${this._saveDishwasher}>
+          ${this._t("save")}
+        </button>
+      </div>
+    </div>`;
+  }
+
+  async _saveDishwasher() {
+    this._dishError = null;
+    const dishwasher = { ...this._dishDraft };
+    for (const key of ["trigger_entity", "delay_entity"]) {
+      if (!dishwasher[key]) dishwasher[key] = null;
+    }
+    try {
+      await this.hass.callWS({ type: "tempo_planner/dishwasher/save", dishwasher });
+      this._dishDraft = null;
+      this._dishNote = "saved";
+    } catch (err) {
+      this._dishError = err.message || String(err);
+    }
   }
 
   _renderAppliance(a) {
@@ -2473,7 +2565,7 @@ class TempoPlannerPanel extends LitElement {
 
   async _select(tab) {
     this._tab = tab;
-    if ((tab === "power" || tab === "announcements") && !this._formsReady) {
+    if (["appliances", "power", "announcements"].includes(tab) && !this._formsReady) {
       try {
         await loadForms();
         this._formsReady = true;
@@ -3221,6 +3313,13 @@ class TempoPlannerPanel extends LitElement {
     svg.drill {
       cursor: pointer;
     }
+    .card.dishwasher {
+      margin-top: 16px;
+    }
+    .card.dishwasher h2 ha-icon {
+      vertical-align: -3px;
+      color: var(--secondary-text-color);
+    }
     .home-row {
       display: flex;
       gap: 12px;
@@ -3497,7 +3596,8 @@ class TempoPlannerPanel extends LitElement {
     .announce .card p {
       margin: 0;
     }
-    .announce .card.disabled > :not(.section-head) {
+    .announce .card.disabled > :not(.section-head),
+    .card.dishwasher.disabled > :not(.section-head) {
       opacity: 0.55;
     }
     .color-toggles {
