@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.14.0...v0.15.0) (2026-12-02)
+
+
+### Features
+
+* the car's and the battery's charging, hatched in the energy bars ([#77](https://github.com/Aarklendoia/ha-tempo-planner/issues/77)) ([f34f6da](https://github.com/Aarklendoia/ha-tempo-planner/commit/f34f6da83315553aaa9d323c36ebdbc7bcfa578d)), closes [#75](https://github.com/Aarklendoia/ha-tempo-planner/issues/75)
+* today's energy on the Now tab, and what the shedding saved ([#74](https://github.com/Aarklendoia/ha-tempo-planner/issues/74)) ([92abebf](https://github.com/Aarklendoia/ha-tempo-planner/commit/92abebf491897adb3086895e2cb9f98bbd4d9fc2)), closes [#73](https://github.com/Aarklendoia/ha-tempo-planner/issues/73)
+
 ## [0.14.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.13.2...v0.14.0) (2026-12-02)
 
 
