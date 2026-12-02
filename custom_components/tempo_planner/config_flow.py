@@ -4,13 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.config_entries import (
-    ConfigEntry,
-    ConfigFlow,
-    ConfigFlowResult,
-    OptionsFlowWithReload,
-)
-from homeassistant.core import callback
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers import selector
 import voluptuous as vol
 
@@ -45,17 +39,7 @@ _ENTITY_SELECTORS = {
 }
 
 
-def _entities_schema(values: dict[str, Any]) -> vol.Schema:
-    fields: dict[Any, Any] = {}
-    for key, sel in _ENTITY_SELECTORS.items():
-        if key == const.CONF_TOMORROW_COLOR:
-            fields[vol.Required(key, default=values.get(key, vol.UNDEFINED))] = sel
-        else:
-            fields[vol.Optional(key, description={"suggested_value": values.get(key)})] = sel
-    return vol.Schema(fields)
-
-
-def _entities_errors(values: dict[str, Any]) -> dict[str, str]:
+def config_errors(values: dict[str, Any]) -> dict[str, str]:
     """The car's meter is taken out of the house's: the same meter would leave nothing."""
     car = values.get(const.CONF_CAR_ENERGY)
     if car and car == values.get(const.CONF_HOUSE_ENERGY):
@@ -75,9 +59,10 @@ def _num(lo: float, hi: float, step: float, unit: str) -> selector.NumberSelecto
     )
 
 
-def _settings_schema(values: dict[str, Any]) -> vol.Schema:
+def settings_fields() -> dict[str, tuple[Any, Any]]:
+    """The house's settings: their default, as shown, and their selector."""
     d = Settings()
-    defaults: dict[str, tuple[Any, Any]] = {
+    return {
         const.CONF_OFFPEAK_START: (d.offpeak_start.isoformat(), selector.TimeSelector()),
         const.CONF_OFFPEAK_END: (d.offpeak_end.isoformat(), selector.TimeSelector()),
         const.CONF_MAX_POWER: (d.max_power_kw, _num(1, 36, 0.1, "kW")),
@@ -106,75 +91,68 @@ def _settings_schema(values: dict[str, Any]) -> vol.Schema:
         ),
         const.CONF_DISHWASHER_SOLAR: (d.dishwasher_solar_kwh, _num(0, 100, 0.5, "kWh")),
     }
+
+
+def config_schema() -> vol.Schema:
+    """Everything the panel sets: the entities, then the house."""
+    fields: dict[Any, Any] = {
+        (vol.Required if key == const.CONF_TOMORROW_COLOR else vol.Optional)(key): sel
+        for key, sel in _ENTITY_SELECTORS.items()
+    }
+    # Optional: the values sent are completed with the current ones first.
+    fields |= {vol.Optional(key): sel for key, (_, sel) in settings_fields().items()}
+    return vol.Schema(fields)
+
+
+def config_values(config: dict[str, Any]) -> dict[str, Any]:
+    """The setup's values, with the defaults of the settings left unset."""
+    values = {key: default for key, (default, _) in settings_fields().items()}
+    values |= {
+        key: value
+        for key, value in config.items()
+        if key in _ENTITY_SELECTORS or key in values
+        if value is not None and value != ""
+    }
+    return values
+
+
+_COLORS = {const.CONF_TOMORROW_COLOR: True, const.CONF_TODAY_COLOR: False}
+
+
+def _colors_schema(values: dict[str, Any]) -> vol.Schema:
+    """The Tempo colours: all the setup asks, the rest is set in the panel."""
     return vol.Schema(
         {
-            vol.Required(key, default=values.get(key, default)): sel
-            for key, (default, sel) in defaults.items()
+            (
+                vol.Required(key, default=values.get(key, vol.UNDEFINED))
+                if required
+                else vol.Optional(key, description={"suggested_value": values.get(key)})
+            ): _SENSOR
+            for key, required in _COLORS.items()
         }
     )
 
 
 class TempoPlannerConfigFlow(ConfigFlow, domain=const.DOMAIN):
-    """Pick the entities the planner reads."""
+    """Pick the Tempo colours; everything else is set in the panel."""
 
     VERSION = 1
-
-    def __init__(self) -> None:
-        self._entities: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         await self.async_set_unique_id(const.DOMAIN)
         self._abort_if_unique_id_configured()
-        errors: dict[str, str] = {}
-        if user_input is not None and not (errors := _entities_errors(user_input)):
-            self._entities = user_input
-            return await self.async_step_settings()
-        return self.async_show_form(
-            step_id="user", data_schema=_entities_schema(user_input or {}), errors=errors
-        )
+        if user_input is not None:
+            return self.async_create_entry(title="Tempo Planner", data=user_input)
+        return self.async_show_form(step_id="user", data_schema=_colors_schema({}))
 
-    async def async_step_settings(
+    async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """The house, right after the entities."""
+        """The colours again, should the panel not open."""
+        entry = self._get_reconfigure_entry()
         if user_input is not None:
-            return self.async_create_entry(
-                title="Tempo Planner", data=self._entities, options=user_input
-            )
-        return self.async_show_form(step_id="settings", data_schema=_settings_schema({}))
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> TempoPlannerOptionsFlow:
-        return TempoPlannerOptionsFlow()
-
-
-class TempoPlannerOptionsFlow(OptionsFlowWithReload):
-    """Change the entities, then the settings of the house."""
-
-    def __init__(self) -> None:
-        self._entities: dict[str, Any] = {}
-
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None and not (errors := _entities_errors(user_input)):
-            # An optional field left empty is absent: it must also clear the old value.
-            self._entities = {k: user_input.get(k) for k in const.ENTITY_KEYS}
-            return await self.async_step_settings()
+            options = {**entry_config(entry), const.CONF_TODAY_COLOR: None, **user_input}
+            return self.async_update_reload_and_abort(entry, data={}, options=options)
         return self.async_show_form(
-            step_id="init",
-            data_schema=_entities_schema(
-                user_input if user_input is not None else entry_config(self.config_entry)
-            ),
-            errors=errors,
-        )
-
-    async def async_step_settings(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(data={**self._entities, **user_input})
-        return self.async_show_form(
-            step_id="settings",
-            data_schema=_settings_schema(dict(self.config_entry.options)),
+            step_id="reconfigure", data_schema=_colors_schema(entry_config(entry))
         )

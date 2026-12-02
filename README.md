@@ -37,8 +37,14 @@ The bars show the period's hours, days or months; a click opens one.
 
 ![The Energy tab over a month: a bar a day, stacked by colour and period, with the car, the battery, solar and the shedding](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-month.png)
 
-**Appliances**, **Power** and **Announcements**: see [Load
-shedding](#load-shedding) and [Announcements](#announcements).
+**Appliances** and **Announcements**: see [Load shedding](#load-shedding) and
+[Announcements](#announcements).
+
+**Settings**: everything the planner needs, one card per subject — Tempo
+(colours, off-peak hours, prices), house and power (meters, power for the
+planned loads, load shedding thresholds), home battery, car, solar and
+dishwasher. Saving a card reloads the integration in a few seconds; the panel
+stays open. The integration's *Configure* button opens the panel.
 
 ## What it plans
 
@@ -77,7 +83,7 @@ and the solar forecast:
   on blue and white days, out of reach on red days.
 - **Dishwasher** — on a blue day with enough sun forecast, run it around the
   solar peak; otherwise start it at night, after the battery.
-  This one can act: in the *Appliances* tab, give the entity that turns on
+  This one can act: in the *Settings* tab, *Dishwasher* card, give the entity that turns on
   when the dishwasher is prepared (its power switch, say) and its delayed start
   (a `number`, in s, min or h, as Home Connect has); when it turns on outside
   off-peak hours, the delayed start is set to the planned time, 3 s later so as
@@ -151,8 +157,9 @@ the power plus theirs stays a margin under the soft limit for a while (5 min by
 default). Alert-only appliances can't be shed by power; an appliance shed by
 power when a red day starts is taken over by the tariff. Entities: *Power load
 shedding* (switch), *Power headroom* (kW before the soft limit) and *Load
-shedding level* (`none`, `soft`, `hard`). The panel has a *Power* tab: the power
-now against the limits, the shedding order (up/down) and the settings. The *Now*
+shedding level* (`none`, `soft`, `hard`). The panel's *Appliances* tab shows
+the power now against the limits and the shedding order (up/down); the
+thresholds are in the *Settings* tab. The *Now*
 tab charts the last 6 or 24 hours: the power drawn from the grid, the limits,
 each appliance's power stacked, the power avoided by shedding (hatched, above
 the grid line) and a row per appliance with its shedding periods
@@ -246,7 +253,9 @@ category *Integration*. Install **Tempo Planner**, restart Home Assistant, then
 
 ## Configuration
 
-Only tomorrow's colour is required: any sensor that reads `Bleu`/`Blanc`/`Rouge`
+Setting up asks only for the Tempo colours; everything else is set in the
+panel's *Settings* tab (and *Reconfigure* changes the colours should the panel
+not open). Only tomorrow's colour is required: any sensor that reads `Bleu`/`Blanc`/`Rouge`
 or `blue`/`white`/`red`, such as the next colour of the
 [RTE Tempo](https://github.com/hekmon/rtetempo) integration. Optional entities:
 the solar forecast for tomorrow and its peak time (Forecast.Solar, Solcast…),
@@ -272,7 +281,7 @@ statistics) and its consumption is taken out of the house history, hour by hour:
 a charge in the sun during peak hours then no longer counts as house load.
 
 The house itself (capacities, powers, consumption during peak hours, programme
-length…) is set in the integration's options.
+length…) is set in the same tab.
 
 ## Releases
 
@@ -348,7 +357,7 @@ haut](#the-panel).
   suivante. L'onduleur hybride plafonne solaire et batterie ensemble.
 - **Lave-vaisselle** : un jour bleu bien ensoleillé, autour du pic solaire ;
   sinon la nuit, après la batterie.
-  Celui-ci peut agir : dans l'onglet *Appareils*, indiquez l'entité qui passe à
+  Celui-ci peut agir : dans l'onglet *Réglages*, carte *Lave-vaisselle*, indiquez l'entité qui passe à
   « on » quand il est préparé (son alimentation, par exemple) et son départ
   différé (un `number` en s, min ou h, comme chez Home Connect) ; mis en route
   hors heures creuses, son départ différé est réglé sur l'heure prévue, 3 s plus
@@ -380,9 +389,9 @@ réglable par couleur et période) les appareils sont délestés un par un par
 priorité après une temporisation, le mode réduit d'abord ; au-dessus d'un
 **seuil dur** (l'abonnement), autant qu'il faut, en quelques secondes, y compris
 ceux marqués « seuil dur seulement » (la borne de la voiture). Ils reviennent un
-par un, le dernier d'abord, quand il y a la place. L'onglet *Puissance* du
-panneau montre la puissance face aux seuils, l'ordre de délestage et les
-réglages ; l'onglet *Maintenant* trace les 6 ou 24 dernières heures : la
+par un, le dernier d'abord, quand il y a la place. L'onglet *Appareils* du
+panneau montre la puissance face aux seuils et l'ordre de délestage, les seuils
+se règlent dans l'onglet *Réglages* ; l'onglet *Maintenant* trace les 6 ou 24 dernières heures : la
 puissance tirée du réseau, la consommation de la maison (l'écart, c'est la
 batterie : ce qu'elle fournit ou ce qu'elle charge), les seuils, la
 consommation de chaque appareil et ce que le délestage a évité, avec les heures
@@ -420,7 +429,11 @@ ensuite). *Essayer* annonce demain tout de suite.
 
 Installation par HACS (dépôt personnalisé ci-dessus), puis *Paramètres →
 Appareils et services → Ajouter une intégration → Tempo Planner*. Seule la
-couleur de demain est obligatoire ; le reste se règle dans les options.
+couleur de demain est obligatoire. Tout le reste se règle dans l'onglet
+*Réglages* du panneau, une carte par sujet (Tempo, maison et puissance,
+batterie, voiture, solaire, lave-vaisselle) ; enregistrer recharge
+l'intégration en quelques secondes, sans fermer le panneau. Le bouton
+*Configurer* de l'intégration ouvre le panneau.
 
 ## Licence
 

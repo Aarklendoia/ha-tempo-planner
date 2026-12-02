@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -13,7 +14,7 @@ from .announcer import Announcer
 from .const import DOMAIN
 from .coordinator import TempoPlannerConfigEntry, TempoPlannerCoordinator, entry_config
 from .dishwasher import DishwasherStart
-from .load_shedding import LoadShedder
+from .load_shedding import LoadShedder, signal_update
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
 
@@ -55,11 +56,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     entry.async_on_unload(coordinator.announcer.async_stop)
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
+    # The panel follows the plan; after a reload too, its snapshot then comes from here.
+    entry.async_on_unload(
+        coordinator.async_add_listener(
+            lambda: async_dispatcher_send(hass, signal_update(entry.entry_id))
+        )
+    )
     integration = await async_get_integration(hass, DOMAIN)
     await panel.async_register_panel(hass, str(integration.version))
+    async_dispatcher_send(hass, signal_update(entry.entry_id))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> bool:
-    panel.async_remove_panel(hass)
+    # The panel stays: a reload must not close it under the user.
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> None:
+    panel.async_remove_panel(hass)

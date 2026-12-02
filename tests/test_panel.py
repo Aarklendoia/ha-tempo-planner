@@ -7,8 +7,16 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tempo_planner import const
+from custom_components.tempo_planner.coordinator import entry_config
 
 from .test_init import ENTITIES, SETTINGS
+
+
+async def reply(client) -> dict:
+    """The answer to the last command, past the snapshots."""
+    while (message := await client.receive_json()).get("type") == "event":
+        pass
+    return message
 
 
 async def setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -37,19 +45,24 @@ async def test_panel_registered_with_the_frontend(hass: HomeAssistant, house) ->
         kwargs = register.call_args.kwargs
         assert kwargs["frontend_url_path"] == "tempo-planner"
         assert kwargs["webcomponent_name"] == "tempo-planner-panel"
-        # The Configure button keeps opening the options.
-        assert "config_panel_domain" not in kwargs
         assert kwargs["require_admin"] is True
+        # The integration's Configure button opens it.
+        assert kwargs["config_panel_domain"] == const.DOMAIN
         assert kwargs["module_url"].startswith("/tempo_planner_static/tempo-planner-panel.js?v=")
         static = static_paths.call_args.args[0][0]
         assert static.url_path == "/tempo_planner_static"
         assert static.path.endswith("tempo_planner/frontend")
 
-        # Reloaded: the panel again, the files only once.
+        # Reloaded, its settings saved: the panel stays open.
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
-        assert register.call_count == 2
+        assert register.call_count == 1
         assert static_paths.call_count == 1
+        remove.assert_not_called()
+
+        # Removed: the panel goes.
+        assert await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
         assert remove.call_count == 1
 
 
@@ -130,3 +143,62 @@ async def test_days_left_from_rte_tempo(hass: HomeAssistant, house, hass_ws_clie
     assert (await client.receive_json())["success"]
     home = (await client.receive_json())["event"]["house"]
     assert (home["red_left"], home["white_left"], home["days_left_source"]) == (20, 34, "rte")
+
+
+async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
+    """Read and saved in the panel: the rest kept, reloaded, the snapshot still coming."""
+    entry = await setup(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "tempo_planner/subscribe"})
+    assert (await client.receive_json())["success"]
+    await client.receive_json()
+
+    await client.send_json_auto_id({"type": "tempo_planner/settings/get"})
+    message = await reply(client)
+    result = message["result"]
+    fields = {field["name"]: field for field in result["schema"]}
+    assert fields[const.CONF_TOMORROW_COLOR]["required"] is True
+    assert fields[const.CONF_MAX_POWER]["selector"]["number"]["unit_of_measurement"] == "kW"
+    values = result["values"]
+    assert values[const.CONF_CAR_TARGET] == "number.car_target"
+    assert values[const.CONF_MAX_POWER] == 9
+    # Unset: its default.
+    assert values[const.CONF_INVERTER_KW] == 6
+
+    # The house's meter as the car's: refused.
+    await client.send_json_auto_id(
+        {
+            "type": "tempo_planner/settings/save",
+            "settings": {
+                const.CONF_HOUSE_ENERGY: "sensor.house_energy",
+                const.CONF_CAR_ENERGY: "sensor.house_energy",
+            },
+        }
+    )
+    assert (await reply(client))["error"]["code"] == "invalid_settings"
+    # Out of range: refused.
+    await client.send_json_auto_id(
+        {"type": "tempo_planner/settings/save", "settings": {const.CONF_MAX_POWER: 99}}
+    )
+    assert (await reply(client))["error"]["code"] == "invalid_format"
+
+    # The car's target entity cleared: the settings' target applies.
+    await client.send_json_auto_id(
+        {"type": "tempo_planner/settings/save", "settings": {const.CONF_CAR_TARGET: None}}
+    )
+    message = await reply(client)
+    assert message["success"]
+    assert const.CONF_CAR_TARGET not in message["result"]["values"]
+    await hass.async_block_till_done()
+    assert const.CONF_CAR_TARGET not in entry_config(entry)
+    assert entry_config(entry)[const.CONF_CAR_SOC] == "sensor.car_battery"
+    # 10 % of 87 kWh at 90 %: 9.67 kWh.
+    assert hass.states.get("sensor.tempo_planner_car_charge_energy").state == "9.67"
+
+    # Reloaded: the snapshot still comes, from the new coordinator.
+    hass.states.async_set("sensor.rte_tempo_prochaine_couleur", "Rouge")
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    while (message := await client.receive_json())["event"]["tomorrow"] != "red":
+        pass
