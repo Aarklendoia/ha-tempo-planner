@@ -149,3 +149,20 @@ def test_shedding_is_priced_at_its_hours():
     assert (red.peak.shed_kwh, red.offpeak.shed_kwh) == (1.0, 2.0)
     assert red.peak.shed_eur == pytest.approx(0.7)
     assert red.offpeak.shed_eur == pytest.approx(0.4)
+
+
+def test_what_the_car_and_the_battery_took():
+    """A night: the car and the battery charge, then the battery alone."""
+    prices = {"blue_offpeak": 0.1}
+    rows = [
+        (at(22, 22), Flows(grid=10.0, charge=3.0, car=7.0)),
+        (at(22, 23), Flows(grid=4.0, charge=3.0)),
+        # The car's meter reads more than was drawn: it gets what is left.
+        (at(23, 0), Flows(grid=2.0, charge=1.5, car=1.0)),
+    ]
+    night = energy_by_day(energy_by_hour(rows, color_of, Settings(), prices))[0].offpeak
+    assert night.kwh == 16.0
+    assert night.charge_kwh == 7.5
+    assert night.charge_eur == pytest.approx(0.75)
+    assert night.car_kwh == 7.5
+    assert night.car_eur == pytest.approx(0.75)

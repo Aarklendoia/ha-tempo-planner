@@ -148,6 +148,9 @@ sensor), less what it still drew while shed, priced at each hour shed; an applia
 that catches up later still uses that energy. The shedder keeps a log of its
 sheddings for this (400 days), completed by the recorder's history before it.
 
+The grid's bars and the summary tell apart what charged the car (the car energy
+meter of the setup) and the battery, hatched over the tranche's colour.
+
 The *Now* tab sums up today's energy: off-peak and peak hours in kWh and €, and
 what was saved.
 
@@ -353,7 +356,9 @@ compris). L'énergie revendue compte au prix de revente. Les économies du
 délestage sont estimées : ce que chaque appareil consommait l'heure avant le
 délestage (sa puissance réglée sans capteur), moins ce qu'il consommait encore
 pendant, au prix de chaque heure délestée ; un appareil qui rattrape ensuite
-consomme quand même cette énergie. L'onglet *Maintenant* résume l'énergie du
+consomme quand même cette énergie. Les barres et le bilan distinguent ce qui a rechargé la voiture (le
+compteur de la voiture de la configuration) et la batterie, hachurés sur la
+couleur de la tranche. L'onglet *Maintenant* résume l'énergie du
 jour : heures creuses et pleines en kWh et en €, et les économies.
 
 **Annonces** : l'onglet *Annonces* annonce la couleur de demain, une fois par

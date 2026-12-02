@@ -35,6 +35,7 @@ class Flows:
     charge: float = 0.0  # into the battery
     discharge: float = 0.0  # out of the battery
     avoided: float = 0.0  # not drawn thanks to the shedding (estimated)
+    car: float = 0.0  # into the car
 
 
 @dataclass
@@ -51,8 +52,11 @@ class Period:
     # the energy cost when it was charged.
     battery_kwh: float = 0.0
     battery_eur: float = 0.0
-    # Of the energy drawn, how much went into the battery.
+    # Of the energy drawn, what went into the battery and into the car, and its price.
     charge_kwh: float = 0.0
+    charge_eur: float = 0.0
+    car_kwh: float = 0.0
+    car_eur: float = 0.0
     # Sent to the grid, and what it was sold for.
     export_kwh: float = 0.0
     export_eur: float = 0.0
@@ -153,7 +157,7 @@ def energy_by_hour(
 
     Within a period, the solar not sent to the grid charges the battery first,
     the house gets the rest; the grid charges the battery with what solar did
-    not give it.
+    not give it, and the car with what it gave besides.
     """
     resale = settings.resale_eur_kwh
     battery = Battery(settings, prices)
@@ -180,12 +184,17 @@ def energy_by_hour(
         spare = max(0.0, solar - export)
         from_solar = min(charge, spare)
         from_grid = min(charge - from_solar, grid)
+        # The car takes from what the grid gave besides the battery.
+        car = min(max(0.0, flows.car), grid - from_grid)
 
         period.kwh += grid
         period.eur += grid * price
         period.solar_kwh += spare - from_solar
         period.solar_eur += (spare - from_solar) * price
         period.charge_kwh += from_grid
+        period.charge_eur += from_grid * price
+        period.car_kwh += car
+        period.car_eur += car * price
         period.export_kwh += export
         period.export_eur += export * resale
         if flows.avoided > 0:

@@ -80,6 +80,7 @@ async def async_energy_history(
         # What the house has besides the grid: their series are left out otherwise.
         "solar": bool(meters.get("solar")),
         "battery": bool(meters.get("charge") or meters.get("discharge")),
+        "car": bool(meters.get("car")),
         "shedding": any(
             a.behaviour is not Behaviour.ALERT for a in coordinator.shedder.appliances.values()
         ),
@@ -97,7 +98,7 @@ async def async_energy_history(
     }
 
 
-_FLOWS = ("grid", "export", "solar", "charge", "discharge")
+_FLOWS = ("grid", "export", "solar", "charge", "discharge", "car")
 
 
 async def _async_avoided(
@@ -255,6 +256,9 @@ async def _async_sources(
                         if stat := flow.get(f"stat_energy_{flows.removeprefix('flow_')}"):
                             found[name].add(stat)
             if found["grid"]:
+                # The car's charging, from the setup: the dashboard's devices are not told apart.
+                if car := entry_config(coordinator.config_entry).get(const.CONF_CAR_ENERGY):
+                    found["car"] = {car}
                 return "grid", {name: sorted(ids) for name, ids in found.items() if ids}
         except Exception:  # noqa: BLE001 - the house meter will do
             _LOGGER.debug("Cannot read the Energy dashboard's meters", exc_info=True)
