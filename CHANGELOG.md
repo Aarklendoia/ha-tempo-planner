@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.18.0...v0.18.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* the settings cards in columns, the Settings tab last ([#99](https://github.com/Aarklendoia/ha-tempo-planner/issues/99)) ([1d93285](https://github.com/Aarklendoia/ha-tempo-planner/commit/1d93285bc74bbffadb1e7f9e8e66e895814c95b4)), closes [#98](https://github.com/Aarklendoia/ha-tempo-planner/issues/98)
+
 ## [0.18.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.17.0...v0.18.0) (2026-12-02)
 
 
