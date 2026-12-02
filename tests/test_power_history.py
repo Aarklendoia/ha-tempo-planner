@@ -115,6 +115,9 @@ async def test_power_history(
     assert chart["house"][13] == 1.2
     # Today is red: 3 kW in peak hours all along, the hard limit as set.
     assert set(chart["soft"]) == {3}
+    # Shown behind the curves: the colour of the day and the period.
+    assert set(chart["colors"]) == {"red"}
+    assert set(chart["offpeak"]) == {False}
     assert chart["hard"] == 9
     radiator = chart["appliances"][0]
     assert radiator["name"] == "Radiator"

@@ -154,6 +154,27 @@ const TEXTS = {
     watched: "Watched",
     running_now: "Running!",
     watched_help: "Alert when it starts",
+    chart_offpeak: "Off-peak hours",
+    chart_day_color: "Colour of the day",
+    offpeak: "Off-peak",
+    peak: "Peak",
+    energy: "Energy",
+    prices_title: "Tempo prices",
+    price_now: "now",
+    prices_default: "Default prices: no price sensor in the setup.",
+    offpeak_hours: "Off-peak hours {start} → {end}",
+    energy_today: "Today",
+    energy_season: "Tempo year since {date}",
+    energy_total: "Total",
+    energy_days: "{n} d",
+    energy_history: "History",
+    energy_by_day: "Days",
+    energy_by_month: "Months",
+    energy_source_grid: "Drawn from the grid, as the Energy dashboard counts it. Priced at today's prices.",
+    energy_source_house: "House meter of the setup, priced at today's prices. Set the grid in the Energy dashboard to count what is billed.",
+    energy_no_source: "No meter: set the grid in Home Assistant's Energy dashboard.",
+    energy_no_data: "No energy recorded yet.",
+    energy_summary: "Energy per {period}, stacked by colour and period.",
     error: "Error: {message}",
   },
   fr: {
@@ -295,6 +316,27 @@ const TEXTS = {
     watched: "Surveillé",
     running_now: "En marche !",
     watched_help: "Alerte à la mise en marche",
+    chart_offpeak: "Heures creuses",
+    chart_day_color: "Couleur du jour",
+    offpeak: "Heures creuses",
+    peak: "Heures pleines",
+    energy: "Énergie",
+    prices_title: "Tarifs Tempo",
+    price_now: "en cours",
+    prices_default: "Prix par défaut : aucun capteur de prix dans la configuration.",
+    offpeak_hours: "Heures creuses {start} → {end}",
+    energy_today: "Aujourd'hui",
+    energy_season: "Année Tempo depuis le {date}",
+    energy_total: "Total",
+    energy_days: "{n} j",
+    energy_history: "Historique",
+    energy_by_day: "Jours",
+    energy_by_month: "Mois",
+    energy_source_grid: "Soutiré du réseau, comme le compte le tableau de bord Énergie. Valorisé aux prix actuels.",
+    energy_source_house: "Compteur de la maison de la configuration, valorisé aux prix actuels. Renseignez le réseau dans le tableau de bord Énergie pour compter ce qui est facturé.",
+    energy_no_source: "Aucun compteur : renseignez le réseau dans le tableau de bord Énergie de Home Assistant.",
+    energy_no_data: "Pas encore de consommation enregistrée.",
+    energy_summary: "Énergie par {period}, empilée par couleur et période.",
     error: "Erreur : {message}",
   },
 };
@@ -320,6 +362,33 @@ const SERIES = {
 const SOURCES = {
   light: { supply: "#008a17", charge: "#6a4ce2" },
   dark: { supply: "#0aac23", charge: "#9887ef" },
+};
+// The colour of each Tempo day under the power chart.
+const DAY_COLORS = {
+  light: { blue: "#1e88e5", white: "#b0bec5", red: "#e53935" },
+  dark: { blue: "#338ced", white: "#cfd8dc", red: "#eb6263" },
+};
+// The energy bars: a colour per Tempo colour, lighter for its off-peak hours.
+// Stacked in this order, from the bottom.
+const TRANCHES = [
+  "blue_offpeak",
+  "blue_peak",
+  "white_offpeak",
+  "white_peak",
+  "red_offpeak",
+  "red_peak",
+  "unknown_offpeak",
+  "unknown_peak",
+];
+const TRANCHE_COLORS = {
+  blue_offpeak: "#90caf9",
+  blue_peak: "#1e88e5",
+  white_offpeak: "#cfd8dc",
+  white_peak: "#78909c",
+  red_offpeak: "#f4a09e",
+  red_peak: "#e53935",
+  unknown_offpeak: "#d6d6d6",
+  unknown_peak: "#9e9e9e",
 };
 // The power form shares some field names with the appliance form.
 const POWER_LABELS = { power_entity: "field_power_entity_grid", enabled: "field_power_enabled" };
@@ -349,6 +418,29 @@ const EMPTY = {
 // The last chart of each range, kept while Home Assistant's page stays open:
 // shown at once when the panel opens again, then refreshed.
 const chartCache = new Map();
+// The energy tab's data, likewise.
+let energyCache = null;
+
+// A day as the backend writes it ("2026-11-30"), at local midnight.
+function localDay(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+// kWh and euros of each tranche over some days; the days of each colour too.
+function sumDays(days) {
+  const totals = Object.fromEntries(TRANCHES.map((k) => [k, { kwh: 0, eur: 0 }]));
+  const count = {};
+  for (const d of days) {
+    for (const period of ["offpeak", "peak"]) {
+      const t = totals[`${d.color}_${period}`] ?? totals[`unknown_${period}`];
+      t.kwh += d[`${period}_kwh`];
+      t.eur += d[`${period}_eur`];
+    }
+    count[d.color] = (count[d.color] || 0) + 1;
+  }
+  return { totals, count };
+}
 
 // ha-form and its selectors are loaded on demand by the frontend: opening a
 // card editor pulls them in.
@@ -395,6 +487,12 @@ class TempoPlannerPanel extends LitElement {
     _announceDraft: { state: true },
     _announceError: { state: true },
     _announceNote: { state: true },
+    _energy: { state: true },
+    _energyError: { state: true },
+    _energyView: { state: true },
+    _energyUnit: { state: true },
+    _energyWidth: { state: true },
+    _energyHover: { state: true },
   };
 
   constructor() {
@@ -410,6 +508,11 @@ class TempoPlannerPanel extends LitElement {
     this._chart = chartCache.get(this._chartHours) ?? null;
     this._chartWidth = 0;
     this._hover = null;
+    this._energy = energyCache;
+    this._energyView = "day";
+    this._energyUnit = "kwh";
+    this._energyWidth = 0;
+    this._energyHover = null;
   }
 
   connectedCallback() {
@@ -421,6 +524,7 @@ class TempoPlannerPanel extends LitElement {
     super.disconnectedCallback();
     this._unsubscribe();
     this._stopChart();
+    this._stopEnergy();
     this._resize?.disconnect();
     this._resize = undefined;
   }
@@ -436,6 +540,22 @@ class TempoPlannerPanel extends LitElement {
     } else if (!wanted) {
       this._stopChart();
     }
+    // The energy refreshes every five minutes while its tab shows it.
+    if (this._tab === "energy" && !this._energyTimer) {
+      if (!this._energyLoading && Date.now() - (this._energyAt || 0) > 60000) this._loadEnergy();
+      this._energyTimer = setInterval(() => this._loadEnergy(), 300000);
+    } else if (this._tab !== "energy") {
+      this._stopEnergy();
+    }
+    const energyBox = this.shadowRoot.querySelector(".energy-box");
+    if (energyBox && energyBox !== this._energyObserved) {
+      this._energyResize ??= new ResizeObserver((entries) => {
+        this._energyWidth = Math.floor(entries[0].contentRect.width);
+      });
+      this._energyResize.disconnect();
+      this._energyResize.observe(energyBox);
+      this._energyObserved = energyBox;
+    }
     const box = this.shadowRoot.querySelector(".chart-box");
     if (box && box !== this._observed) {
       this._resize ??= new ResizeObserver((entries) => {
@@ -444,6 +564,24 @@ class TempoPlannerPanel extends LitElement {
       this._resize.disconnect();
       this._resize.observe(box);
       this._observed = box;
+    }
+  }
+
+  _stopEnergy() {
+    clearInterval(this._energyTimer);
+    this._energyTimer = undefined;
+  }
+
+  async _loadEnergy() {
+    this._energyLoading = true;
+    try {
+      this._energy = energyCache = await this.hass.callWS({ type: "tempo_planner/energy/history" });
+      this._energyAt = Date.now();
+      this._energyError = null;
+    } catch (err) {
+      this._energyError = err.message || String(err);
+    } finally {
+      this._energyLoading = false;
     }
   }
 
@@ -526,7 +664,7 @@ class TempoPlannerPanel extends LitElement {
         <div class="title">Tempo Planner</div>
       </div>
       <div class="tabs" role="tablist">
-        ${["now", "appliances", "power", "announcements"].map(
+        ${["now", "energy", "appliances", "power", "announcements"].map(
           (tab) => html`
             <button
               role="tab"
@@ -547,7 +685,9 @@ class TempoPlannerPanel extends LitElement {
           ? html`<div class="loading">…</div>`
           : this._tab === "now"
             ? this._renderNow()
-            : this._tab === "appliances"
+            : this._tab === "energy"
+              ? this._renderEnergy()
+              : this._tab === "appliances"
               ? this._renderAppliances()
               : this._tab === "power"
                 ? this._renderPower()
@@ -736,11 +876,12 @@ class TempoPlannerPanel extends LitElement {
       return html`<p class="muted">${this._t("chart_no_data")}</p>`;
     }
     const W = Math.max(this._chartWidth || 0, 280);
-    const H = 240;
+    const H = 248;
     const ml = 44;
     const mr = 12;
     const mt = 10;
-    const mb = 24;
+    // Room for the colour of the day, then the hours.
+    const mb = 32;
     const pw = W - ml - mr;
     const ph = H - mt - mb;
     const x = (i) => ml + (n > 1 ? (i / (n - 1)) * pw : 0);
@@ -782,6 +923,22 @@ class TempoPlannerPanel extends LitElement {
       }
       return d;
     };
+    // Runs of equal values: [first index, index after the last, value].
+    const runs = (values) => {
+      const found = [];
+      for (let i = 0; i < n; ) {
+        let j = i + 1;
+        while (j < n && values[j] === values[i]) j++;
+        found.push([i, j, values[i]]);
+        i = j;
+      }
+      return found;
+    };
+    // A bucket's band reaches the next one; the last one, the right edge.
+    const edge = (j) => (j < n ? x(j) : W - mr);
+    const offpeakRuns = c.offpeak ? runs(c.offpeak).filter(([, , v]) => v) : [];
+    const colorRuns = c.colors ? runs(c.colors) : [];
+    const dayColors = this.hass?.themes?.darkMode ? DAY_COLORS.dark : DAY_COLORS.light;
     const lastSoft = [...c.soft].reverse().find((v) => v !== null && v !== undefined);
     const ticks = [];
     const tickStep = niceCeil(m.top / 4);
@@ -817,6 +974,33 @@ class TempoPlannerPanel extends LitElement {
             </pattern>`,
           )}
         </defs>
+        ${offpeakRuns.map(
+          ([i, j]) => svg`<rect
+              class="offpeak-band"
+              x=${x(i)}
+              y=${mt}
+              width=${Math.max(edge(j) - x(i), 0)}
+              height=${ph}
+            ></rect>
+            ${edge(j) - x(i) > 70
+              ? svg`<text class="period-label" x=${x(i) + 6} y=${mt + 14}>
+                  ${this._t("chart_offpeak")}
+                </text>`
+              : nothing}`,
+        )}
+        ${colorRuns.map(
+          ([i, j, color]) => svg`<rect
+            class="day-strip"
+            x=${x(i)}
+            y=${mt + ph + 3}
+            width=${Math.max(edge(j) - x(i), 0)}
+            height="6"
+            rx="2"
+            fill=${dayColors[color] || "transparent"}
+          >
+            <title>${this._t(color)}</title>
+          </rect>`,
+        )}
         ${ticks.map(
           (v) => svg`<line class="gridline" x1=${ml} x2=${W - mr} y1=${y(v)} y2=${y(v)}></line>
             <text class="tick" x=${ml - 6} y=${y(v) + 4} text-anchor="end">${this._kw(v)}</text>`,
@@ -879,6 +1063,18 @@ class TempoPlannerPanel extends LitElement {
       ${hover !== null ? this._renderTooltip(m, hover, x(hover), W) : nothing}
       <div class="legend">
         <span><i class="key grid"></i>${this._t("chart_grid")}</span>
+        ${offpeakRuns.length
+          ? html`<span><i class="key offpeak"></i>${this._t("chart_offpeak")}</span>`
+          : nothing}
+        ${colorRuns.length
+          ? html`<span
+              ><i
+                class="key"
+                style="background: linear-gradient(90deg, ${dayColors.blue} 0 33%, ${dayColors.white} 33% 66%, ${dayColors.red} 66%)"
+              ></i
+              >${this._t("chart_day_color")}</span
+            >`
+          : nothing}
         ${m.house
           ? html`<span><i class="key house"></i>${this._t("chart_house")}</span>
               <span
@@ -945,6 +1141,10 @@ class TempoPlannerPanel extends LitElement {
     >
       <div class="tip-time">
         ${at.toLocaleTimeString(this.hass.language, { hour: "2-digit", minute: "2-digit" })}
+        ${c.colors?.[i]
+          ? html`· ${this._chip(c.colors[i])}
+              ${this._t(c.offpeak[i] ? "offpeak" : "peak")}`
+          : nothing}
       </div>
       <div><i class="key grid"></i>${this._t("chart_grid")} <b>${value(c.grid[i])}</b></div>
       ${m.house && m.house[i] !== null
@@ -981,6 +1181,311 @@ class TempoPlannerPanel extends LitElement {
               <b>${value(appliance.avoided[i])}</b>
             </div>`,
         )}
+    </div>`;
+  }
+
+  // --- Energy --------------------------------------------------------------
+
+  _eur(value, digits = 2) {
+    return Number(value).toLocaleString(this.hass?.language, {
+      style: "currency",
+      currency: "EUR",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+  }
+
+  _kwh(value) {
+    const digits = value >= 100 ? 0 : 1;
+    return `${Number(value).toLocaleString(this.hass?.language, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })} kWh`;
+  }
+
+  _date(iso, options) {
+    return localDay(iso).toLocaleDateString(this.hass?.locale?.language || this.hass?.language, options);
+  }
+
+  _renderEnergy() {
+    const e = this._energy;
+    if (!e) {
+      return html`${this._energyError
+          ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
+          : nothing}
+        <div class="loading">…</div>`;
+    }
+    const today = e.days.filter((d) => d.day === e.today);
+    const season = e.days.filter((d) => d.day >= e.season_start);
+    return html`
+      ${this._energyError
+        ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
+        : nothing}
+      ${!e.source ? html`<div class="banner warning">${this._t("energy_no_source")}</div>` : nothing}
+      <div class="grid">
+        ${this._renderPrices(e)}
+        ${this._renderTotals(this._t("energy_today"), this._date(e.today, { weekday: "long", day: "numeric", month: "long" }), sumDays(today), false)}
+        ${this._renderTotals(
+          this._t("energy_season", { date: this._date(e.season_start, { day: "numeric", month: "long", year: "numeric" }) }),
+          null,
+          sumDays(season),
+          true,
+        )}
+      </div>
+      ${this._renderEnergyHistory(e)}
+      ${e.source
+        ? html`<p class="muted note">${this._t(`energy_source_${e.source}`)}
+            (${e.entities.map((id) => this._entityName(id)).join(", ")})</p>`
+        : nothing}
+    `;
+  }
+
+  _renderPrices(e) {
+    return html`<div class="card">
+      <h2>${this._t("prices_title")}</h2>
+      <table class="prices">
+        <thead>
+          <tr>
+            <th></th>
+            <th>${this._t("offpeak")}</th>
+            <th>${this._t("peak")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${COLORS.map(
+            (color) => html`<tr>
+              <th>${this._chip(color)}</th>
+              ${["offpeak", "peak"].map((period) => {
+                const key = `${color}_${period}`;
+                const now = e.current === key;
+                return html`<td class=${now ? "now" : ""}>
+                  ${this._eur(e.prices[key], 4)}
+                  ${now ? html`<span class="badge">${this._t("price_now")}</span>` : nothing}
+                </td>`;
+              })}
+            </tr>`,
+          )}
+        </tbody>
+      </table>
+      <p class="muted">
+        ${this._t("offpeak_hours", { start: e.offpeak_start, end: e.offpeak_end })}
+        ${e.default_prices.length ? html`<br />${this._t("prices_default")}` : nothing}
+      </p>
+    </div>`;
+  }
+
+  _renderTotals(title, subtitle, { totals, count }, showDays) {
+    // The colours of the days counted: today, only its own.
+    const counted = [...COLORS, "unknown"].filter((c) => count[c]);
+    const colors = counted.length ? counted : COLORS;
+    const cell = (t) => html`<td>
+      <div>${this._kwh(t.kwh)}</div>
+      <div class="muted">${this._eur(t.eur)}</div>
+    </td>`;
+    const add = (...items) => ({
+      kwh: items.reduce((s, t) => s + t.kwh, 0),
+      eur: items.reduce((s, t) => s + t.eur, 0),
+    });
+    const offpeak = add(...colors.map((c) => totals[`${c}_offpeak`]));
+    const peak = add(...colors.map((c) => totals[`${c}_peak`]));
+    return html`<div class="card">
+      <h2>${title}</h2>
+      ${subtitle ? html`<p class="muted subtitle">${subtitle}</p>` : nothing}
+      <table class="totals">
+        <thead>
+          <tr>
+            <th></th>
+            <th>${this._t("offpeak")}</th>
+            <th>${this._t("peak")}</th>
+            <th>${this._t("energy_total")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${colors.map((color) => {
+            const o = totals[`${color}_offpeak`];
+            const p = totals[`${color}_peak`];
+            return html`<tr>
+              <th>
+                ${this._chip(color)}
+                ${showDays && count[color]
+                  ? html`<div class="muted">${this._t("energy_days", { n: count[color] })}</div>`
+                  : nothing}
+              </th>
+              ${cell(o)} ${cell(p)} ${cell(add(o, p))}
+            </tr>`;
+          })}
+        </tbody>
+        ${colors.length > 1
+          ? html`<tfoot>
+              <tr>
+                <th>${this._t("energy_total")}</th>
+                ${cell(offpeak)} ${cell(peak)} ${cell(add(offpeak, peak))}
+              </tr>
+            </tfoot>`
+          : nothing}
+      </table>
+    </div>`;
+  }
+
+  // Bars by day (the last 31) or by month (the Tempo year), each stacked by tranche.
+  _energyGroups(e) {
+    if (this._energyView === "day") {
+      return e.days.slice(-31).map((d) => ({
+        key: d.day,
+        label: this._date(d.day, { day: "numeric", month: "short" }),
+        title: this._date(d.day, { weekday: "long", day: "numeric", month: "long" }),
+        ...sumDays([d]),
+      }));
+    }
+    const months = new Map();
+    for (const d of e.days.filter((d) => d.day >= e.season_start)) {
+      const month = d.day.slice(0, 7);
+      if (!months.has(month)) months.set(month, []);
+      months.get(month).push(d);
+    }
+    return [...months].map(([month, days]) => ({
+      key: month,
+      label: this._date(`${month}-01`, { month: "short" }),
+      title: this._date(`${month}-01`, { month: "long", year: "numeric" }),
+      ...sumDays(days),
+    }));
+  }
+
+  _renderEnergyHistory(e) {
+    const toggle = (prop, value, label) => html`<button
+      class=${this[prop] === value ? "active" : ""}
+      aria-pressed=${this[prop] === value}
+      @click=${() => {
+        this[prop] = value;
+        this._energyHover = null;
+      }}
+    >
+      ${label}
+    </button>`;
+    return html`<div class="card chart-card">
+      <div class="chart-head">
+        <h2>${this._t("energy_history")}</h2>
+        <div class="toggles">
+          <div class="range" role="group">
+            ${toggle("_energyView", "day", this._t("energy_by_day"))}
+            ${toggle("_energyView", "month", this._t("energy_by_month"))}
+          </div>
+          <div class="range" role="group">
+            ${toggle("_energyUnit", "kwh", "kWh")} ${toggle("_energyUnit", "eur", "€")}
+          </div>
+        </div>
+      </div>
+      <div class="energy-box chart-box">${this._renderEnergyChart(e)}</div>
+    </div>`;
+  }
+
+  _renderEnergyChart(e) {
+    const groups = this._energyGroups(e);
+    const unit = this._energyUnit;
+    const value = (t) => t[unit];
+    const format = (v) => (unit === "eur" ? this._eur(v) : this._kwh(v));
+    const totalOf = (g) => TRANCHES.reduce((s, k) => s + value(g.totals[k]), 0);
+    if (!groups.length || groups.every((g) => totalOf(g) === 0)) {
+      return html`<p class="muted">${this._t("energy_no_data")}</p>`;
+    }
+    const W = Math.max(this._energyWidth || 0, 280);
+    const H = 240;
+    const ml = 52;
+    const mr = 12;
+    const mt = 10;
+    const mb = 24;
+    const pw = W - ml - mr;
+    const ph = H - mt - mb;
+    const top = niceCeil(Math.max(...groups.map(totalOf)) * 1.05);
+    const y = (v) => mt + ph - (v / top) * ph;
+    const band = pw / groups.length;
+    const barW = Math.max(Math.min(band * 0.7, 48), 2);
+    const ticks = [];
+    const tickStep = niceCeil(top / 4);
+    for (let v = 0; v <= top + 1e-9; v += tickStep) ticks.push(v);
+    // As many labels as fit, about one per 56 px.
+    const every = Math.max(1, Math.ceil(56 / band));
+    const used = TRANCHES.filter((k) => groups.some((g) => value(g.totals[k]) > 0));
+    const hover = this._energyHover;
+    const tick = (v) =>
+      unit === "eur"
+        ? Number(v).toLocaleString(this.hass?.language, { maximumFractionDigits: 2 })
+        : this._kw(v);
+    return html`
+      <svg
+        width=${W}
+        height=${H}
+        role="img"
+        aria-label=${this._t("energy_summary", {
+          period: this._t(this._energyView === "day" ? "energy_by_day" : "energy_by_month").toLowerCase(),
+        })}
+        @pointermove=${(ev) => {
+          const rect = ev.currentTarget.getBoundingClientRect();
+          const i = Math.floor((ev.clientX - rect.left - ml) / band);
+          this._energyHover = i < 0 || i >= groups.length ? null : i;
+        }}
+        @pointerleave=${() => (this._energyHover = null)}
+      >
+        ${ticks.map(
+          (v) => svg`<line class="gridline" x1=${ml} x2=${W - mr} y1=${y(v)} y2=${y(v)}></line>
+            <text class="tick" x=${ml - 6} y=${y(v) + 4} text-anchor="end">${tick(v)}</text>`,
+        )}
+        ${groups.map((g, i) => {
+          const cx = ml + band * (i + 0.5);
+          let base = 0;
+          return svg`
+            ${hover === i
+              ? svg`<rect class="bar-hover" x=${ml + band * i} y=${mt} width=${band} height=${ph}></rect>`
+              : nothing}
+            ${TRANCHES.map((k) => {
+              const v = value(g.totals[k]);
+              if (!(v > 0)) return nothing;
+              const y0 = y(base);
+              base += v;
+              return svg`<rect
+                class="bar-seg"
+                x=${cx - barW / 2}
+                y=${y(base)}
+                width=${barW}
+                height=${Math.max(y0 - y(base), 0)}
+                fill=${TRANCHE_COLORS[k]}
+              ></rect>`;
+            })}
+            ${i % every === 0
+              ? svg`<text class="tick" x=${cx} y=${H - 6} text-anchor="middle">${g.label}</text>`
+              : nothing}
+          `;
+        })}
+      </svg>
+      ${hover !== null ? this._renderEnergyTooltip(groups[hover], ml + band * (hover + 0.5), W, format) : nothing}
+      <div class="legend">
+        ${used.map(
+          (k) => html`<span
+            ><i class="key" style="background: ${TRANCHE_COLORS[k]}"></i>${this._t(k.split("_")[0])}
+            · ${this._t(k.split("_")[1])}</span
+          >`,
+        )}
+      </div>
+    `;
+  }
+
+  _renderEnergyTooltip(g, left, width, format) {
+    const flip = left > width / 2;
+    const rows = TRANCHES.filter((k) => g.totals[k].kwh > 0).reverse();
+    const total = TRANCHES.reduce(
+      (s, k) => ({ kwh: s.kwh + g.totals[k].kwh, eur: s.eur + g.totals[k].eur }),
+      { kwh: 0, eur: 0 },
+    );
+    return html`<div class="tooltip" style=${flip ? `right: ${width - left + 16}px` : `left: ${left + 16}px`}>
+      <div class="tip-time">${g.title}</div>
+      ${rows.map(
+        (k) => html`<div>
+          <i class="key" style="background: ${TRANCHE_COLORS[k]}"></i>${this._t(k.split("_")[0])} ·
+          ${this._t(k.split("_")[1])}
+          <b>${this._kwh(g.totals[k].kwh)}</b> · ${this._eur(g.totals[k].eur)}
+        </div>`,
+      )}
+      <div>${this._t("energy_total")} <b>${this._kwh(total.kwh)}</b> · <b>${this._eur(total.eur)}</b></div>
     </div>`;
   }
 
@@ -1715,7 +2220,7 @@ class TempoPlannerPanel extends LitElement {
       display: flex;
       gap: 4px;
       padding: 0 16px;
-      /* Four tabs don't fit a phone: they scroll, not the page. */
+      /* The tabs don't fit a phone: they scroll, not the page. */
       overflow-x: auto;
       scrollbar-width: none;
       background: var(--app-header-background-color, var(--primary-color));
@@ -1971,6 +2476,90 @@ class TempoPlannerPanel extends LitElement {
     }
     .key.hard {
       border-top: 2px dotted var(--error-color, #db4437);
+    }
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .bar-seg {
+      stroke: var(--card-background-color, var(--ha-card-background, #fff));
+      stroke-width: 1;
+    }
+    .bar-hover {
+      fill: var(--secondary-text-color);
+      opacity: 0.08;
+    }
+    table.prices,
+    table.totals {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    table.prices th,
+    table.prices td,
+    table.totals th,
+    table.totals td {
+      padding: 6px 8px;
+      text-align: right;
+      vertical-align: top;
+    }
+    table.prices th:first-child,
+    table.totals th:first-child {
+      text-align: left;
+    }
+    table.prices thead th,
+    table.totals thead th {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--secondary-text-color);
+    }
+    table.prices tbody tr + tr,
+    table.totals tbody tr + tr,
+    table.totals tfoot tr {
+      border-top: 1px solid var(--divider-color);
+    }
+    table.totals tfoot {
+      font-weight: 500;
+    }
+    table.totals td .muted,
+    table.totals th .muted {
+      font-size: 13px;
+      font-weight: 400;
+    }
+    table.prices td,
+    table.totals td {
+      white-space: nowrap;
+    }
+    table.prices td.now {
+      font-weight: 600;
+      box-shadow: inset 0 0 0 2px var(--primary-color);
+      border-radius: 6px;
+    }
+    .subtitle {
+      margin-top: -8px;
+    }
+    .note {
+      margin: 0;
+      font-size: 13px;
+    }
+    .key.offpeak {
+      background: var(--secondary-text-color);
+      opacity: 0.25;
+    }
+    .offpeak-band {
+      fill: var(--secondary-text-color);
+      opacity: 0.1;
+    }
+    .period-label {
+      fill: var(--secondary-text-color);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .tooltip .chip {
+      font-size: 11px;
+      padding: 0 8px;
+      margin: 0 2px;
     }
     .key.avoided {
       background: repeating-linear-gradient(
@@ -2270,6 +2859,13 @@ class TempoPlannerPanel extends LitElement {
       }
       .tab {
         padding: 12px 10px;
+      }
+      table.prices th,
+      table.prices td,
+      table.totals th,
+      table.totals td {
+        padding: 6px 4px;
+        font-size: 14px;
       }
     }
   `;
