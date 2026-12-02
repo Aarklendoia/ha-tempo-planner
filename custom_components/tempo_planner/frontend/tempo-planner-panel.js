@@ -1178,7 +1178,7 @@ class TempoPlannerPanel extends LitElement {
         <div class="title">Tempo Planner</div>
       </div>
       <div class="tabs" role="tablist">
-        ${["now", "energy", "appliances", "settings", "announcements"].map(
+        ${["now", "energy", "appliances", "announcements", "settings"].map(
           (tab) => html`
             <button
               role="tab"
@@ -2985,7 +2985,7 @@ class TempoPlannerPanel extends LitElement {
     if (!this._formsReady || !this._settings) return html`<div class="loading">…</div>`;
     return html`
       <p class="muted note">${this._t("settings_reload")}</p>
-      <div class="grid">${SETTINGS_CARDS.map((card) => this._renderSettingsCard(card))}</div>
+      <div class="masonry">${SETTINGS_CARDS.map((card) => this._renderSettingsCard(card))}</div>
     `;
   }
 
@@ -3369,6 +3369,15 @@ class TempoPlannerPanel extends LitElement {
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
       align-items: start;
       gap: 16px;
+    }
+    /* Cards of uneven heights, in columns: no gap under the short ones. */
+    .masonry {
+      column-width: 400px;
+      column-gap: 16px;
+    }
+    .masonry > .card {
+      break-inside: avoid;
+      margin: 0 0 16px;
     }
     .grid .editor {
       grid-column: 1 / -1;
