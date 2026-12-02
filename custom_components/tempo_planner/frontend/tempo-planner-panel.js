@@ -1735,16 +1735,26 @@ class TempoPlannerPanel extends LitElement {
   _energyGroups(e, first, last) {
     const scale = this._energyScale;
     if (scale === "day") {
-      const hours = e.hours || [];
-      return hours.map((h) => {
-        const at = new Date(h.start);
-        return {
-          key: h.start,
-          label: at.toLocaleTimeString(this.hass.language, { hour: "2-digit", minute: "2-digit" }),
-          title: `${at.toLocaleTimeString(this.hass.language, { hour: "2-digit", minute: "2-digit" })} · ${this._t(h.color)} · ${this._t(h.offpeak ? "offpeak" : "peak")}`,
-          ...sumDays([hourAsDay(h)]),
-        };
-      });
+      // The whole Tempo day, its hours to come empty: from the end of the
+      // off-peak hours to the same time the next day.
+      const byHour = new Map((e.hours || []).map((h) => [new Date(h.start).getTime(), h]));
+      const [hh, mm] = (e.offpeak_end || "06:00").split(":").map(Number);
+      const day = localDay(first);
+      const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, hh, mm);
+      const groups = [];
+      for (let i = 0; ; i++) {
+        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh + i, mm);
+        if (at >= end) break;
+        const h = byHour.get(at.getTime());
+        const time = at.toLocaleTimeString(this.hass.language, { hour: "2-digit", minute: "2-digit" });
+        groups.push({
+          key: at.toISOString(),
+          label: time,
+          title: h ? `${time} · ${this._t(h.color)} · ${this._t(h.offpeak ? "offpeak" : "peak")}` : time,
+          ...sumDays(h ? [hourAsDay(h)] : []),
+        });
+      }
+      return groups;
     }
     const byDay = new Map(e.days.map((d) => [d.day, d]));
     if (scale === "year") {
@@ -1852,17 +1862,23 @@ class TempoPlannerPanel extends LitElement {
     const mb = 24;
     const pw = W - ml - mr;
     const ph = H - mt - mb;
-    const top = niceCeil(Math.max(...groups.map(totalOf)) * 1.05);
+    // The top of the axis on a tick, above the highest bar.
+    const highest = Math.max(...groups.map(totalOf)) * 1.05;
+    const tickStep = niceCeil(highest / 4);
+    const top = tickStep * Math.ceil(highest / tickStep - 1e-9);
     const y = (v) => mt + ph - (v / top) * ph;
     const band = pw / groups.length;
     const barW = Math.max(Math.min(band * 0.7, 48), 2);
     const ticks = [];
-    const tickStep = niceCeil(top / 4);
     for (let v = 0; v <= top + 1e-9; v += tickStep) ticks.push(v);
     // As many labels as fit, about one per 56 px (hours: on round hours).
     let every = Math.max(1, Math.ceil(56 / band));
     if (this._energyScale === "day") every = [1, 2, 3, 4, 6, 12].find((n) => n >= every) || 12;
-    const drawn = stack.filter((part) => groups.some((g) => value(part, g) > 0.001));
+    // The car's or the battery's meter on standby (a few Wh an hour) is neither
+    // drawn nor in the legend.
+    const least = unit === "eur" ? 0.005 : 0.05;
+    const shown = (part, v) => v > 0 && !(TAKERS.includes(part.key) && v < least);
+    const drawn = stack.filter((part) => groups.some((g) => shown(part, value(part, g))));
     // One legend entry per kind: the car's and the battery's hatching whatever the tranche.
     const rank = (part) => (TRANCHES.includes(part.key) ? 0 : TAKERS.includes(part.key) ? 1 : 2);
     const used = drawn
@@ -1935,7 +1951,7 @@ class TempoPlannerPanel extends LitElement {
               : nothing}
             ${stack.map((part) => {
               const v = value(part, g);
-              if (!(v > 0)) return nothing;
+              if (!shown(part, v)) return nothing;
               const y0 = y(base);
               base += v;
               return svg`<rect
