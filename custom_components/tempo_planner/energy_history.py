@@ -6,13 +6,26 @@ from datetime import date, datetime, timedelta
 import logging
 from typing import Any
 
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from . import const
+from .chart import on_intervals
 from .coordinator import TempoPlannerCoordinator, entry_config
-from .energy import Flows, add_flows, energy_by_day, energy_by_hour, is_offpeak, season_start
+from .energy import (
+    Flows,
+    add_flows,
+    avoided_kw,
+    energy_by_day,
+    energy_by_hour,
+    is_offpeak,
+    season_start,
+    spread_by_hour,
+)
 from .planner import DEFAULT_PRICES, price_key, tempo_day
+from .shedding import Behaviour
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +59,11 @@ async def async_energy_history(
 
     kind, meters = await _async_sources(hass, coordinator)
     rows = await _async_rows(hass, meters, start, end) if meters and start < end else []
+    if start < end and (avoided := await _async_avoided(hass, coordinator, start, end)):
+        rows = add_flows(
+            **{name: [[(at, getattr(f, name)) for at, f in rows]] for name in _FLOWS},
+            avoided=[avoided],
+        )
     hours = [
         hour
         for hour in energy_by_hour(
@@ -62,6 +80,9 @@ async def async_energy_history(
         # What the house has besides the grid: their series are left out otherwise.
         "solar": bool(meters.get("solar")),
         "battery": bool(meters.get("charge") or meters.get("discharge")),
+        "shedding": any(
+            a.behaviour is not Behaviour.ALERT for a in coordinator.shedder.appliances.values()
+        ),
         "prices": prices,
         "default_prices": [key for key in const.PRICE_KEYS if key not in read],
         "current": price_key(today_color, is_offpeak(now, settings)),
@@ -73,6 +94,135 @@ async def async_energy_history(
         "offpeak_end": settings.offpeak_end.strftime("%H:%M"),
         "days": [day.to_dict() for day in energy_by_day(hours)],
         **({"hours": [hour.to_dict() for hour in hours]} if hourly else {}),
+    }
+
+
+_FLOWS = ("grid", "export", "solar", "charge", "discharge")
+
+
+async def _async_avoided(
+    hass: HomeAssistant, coordinator: TempoPlannerCoordinator, start: datetime, end: datetime
+) -> list[tuple[datetime, float]]:
+    """What the shedding spared, hour by hour, in kWh: an estimate.
+
+    The sheddings come from the shedder's log, completed by the recorder's
+    history of the shed sensors for the days before the log.
+    """
+    shedder = coordinator.shedder
+    appliances = {
+        a.id: a for a in shedder.appliances.values() if a.behaviour is not Behaviour.ALERT
+    }
+    spells = [s for s in shedder.shed_spells(start, end) if s[0] in appliances]
+    for spell in await _async_recorded_sheds(hass, coordinator, list(appliances), start, end):
+        if not any(s[0] == spell[0] and s[1] < spell[2] and spell[1] < s[2] for s in spells):
+            spells.append(spell)
+    if not spells:
+        return []
+    powers = sorted({a.power_entity for a in appliances.values() if a.power_entity})
+    means = await _async_hourly_means(hass, powers, start - timedelta(hours=1), end)
+    return spread_by_hour(
+        [
+            (
+                begin,
+                finish,
+                avoided_kw(
+                    begin,
+                    finish,
+                    means.get(appliances[appliance_id].power_entity or "", {}),
+                    appliances[appliance_id].behaviour is Behaviour.OFF,
+                    appliances[appliance_id].power_kw,
+                ),
+            )
+            for appliance_id, begin, finish in spells
+        ]
+    )
+
+
+async def _async_recorded_sheds(
+    hass: HomeAssistant,
+    coordinator: TempoPlannerCoordinator,
+    appliance_ids: list[str],
+    start: datetime,
+    end: datetime,
+) -> list[tuple[str, datetime, datetime]]:
+    """The sheddings the recorder still has (ten days by default)."""
+    if not appliance_ids or "recorder" not in hass.config.components:
+        return []
+    registry = er.async_get(hass)
+    entity_ids = {
+        entity_id: appliance_id
+        for appliance_id in appliance_ids
+        if (
+            entity_id := registry.async_get_entity_id(
+                "binary_sensor", const.DOMAIN, f"{coordinator.shedder.entry_id}_{appliance_id}_shed"
+            )
+        )
+    }
+    if not entity_ids:
+        return []
+
+    from homeassistant.components.recorder import get_instance, history
+
+    try:
+        found = await get_instance(hass).async_add_executor_job(
+            history.get_significant_states,
+            hass,
+            start,
+            end,
+            list(entity_ids),
+            None,
+            True,  # include_start_time_state
+            False,  # significant_changes_only
+            False,  # minimal_response
+            True,  # no_attributes
+        )
+    except Exception:  # noqa: BLE001 - the log will do
+        _LOGGER.exception("Cannot read the history of %s", list(entity_ids))
+        return []
+    spells = []
+    for entity_id, states in found.items():
+        samples = [
+            (state.last_changed, state.state == STATE_ON, None)
+            for state in sorted(states, key=lambda st: st.last_changed)
+            if state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        ]
+        spells.extend(
+            (entity_ids[entity_id], dt_util.as_local(begin), dt_util.as_local(finish))
+            for begin, finish, _ in on_intervals(samples, start, end)
+        )
+    return spells
+
+
+async def _async_hourly_means(
+    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime
+) -> dict[str, dict[datetime, float]]:
+    """The appliances' hourly mean powers, in kW, by the start of their hour."""
+    if not entity_ids or "recorder" not in hass.config.components:
+        return {}
+
+    from homeassistant.components.recorder import get_instance, statistics
+
+    try:
+        found = await get_instance(hass).async_add_executor_job(
+            statistics.statistics_during_period,
+            hass,
+            dt_util.as_utc(start),
+            dt_util.as_utc(end),
+            set(entity_ids),
+            "hour",
+            {"power": "kW"},
+            {"mean"},
+        )
+    except Exception:  # noqa: BLE001 - the set powers will do
+        _LOGGER.exception("Cannot read the statistics of %s", entity_ids)
+        return {}
+    return {
+        entity_id: {
+            dt_util.as_local(dt_util.utc_from_timestamp(row["start"])): row["mean"]
+            for row in rows
+            if row.get("mean") is not None
+        }
+        for entity_id, rows in found.items()
     }
 
 

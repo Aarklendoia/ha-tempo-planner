@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from .planner import DEFAULT_PRICES, Color, Settings, price_key, tempo_day
 
@@ -34,6 +34,7 @@ class Flows:
     solar: float = 0.0  # produced
     charge: float = 0.0  # into the battery
     discharge: float = 0.0  # out of the battery
+    avoided: float = 0.0  # not drawn thanks to the shedding (estimated)
 
 
 @dataclass
@@ -55,6 +56,9 @@ class Period:
     # Sent to the grid, and what it was sold for.
     export_kwh: float = 0.0
     export_eur: float = 0.0
+    # Not drawn thanks to the shedding, and its price (estimated).
+    shed_kwh: float = 0.0
+    shed_eur: float = 0.0
 
 
 @dataclass
@@ -184,6 +188,9 @@ def energy_by_hour(
         period.charge_kwh += from_grid
         period.export_kwh += export
         period.export_eur += export * resale
+        if flows.avoided > 0:
+            period.shed_kwh += flows.avoided
+            period.shed_eur += flows.avoided * price
         if from_solar:
             battery.charge(from_solar, resale)
         if from_grid:
@@ -221,3 +228,52 @@ def add_flows(
                 flows = total.setdefault(start, Flows())
                 setattr(flows, name, getattr(flows, name) + kwh)
     return sorted(total.items(), key=lambda item: item[0])
+
+
+HOUR = timedelta(hours=1)
+
+
+def avoided_kw(
+    start: datetime,
+    end: datetime,
+    means: dict[datetime, float],
+    switched_off: bool,
+    fallback_kw: float | None,
+) -> float:
+    """What a shedding spared, in kW: an estimate.
+
+    Before: the appliance's mean power over the hour before the shedding
+    started, else its set power. During: nothing when it is switched off,
+    else its mean power over the hours shed, else half of before. `means` are
+    the appliance's hourly mean powers, by the start of their hour.
+    """
+    hour = start.replace(minute=0, second=0, microsecond=0)
+    before = means.get(hour - HOUR)
+    if before is None:
+        before = fallback_kw or 0.0
+    if switched_off:
+        return max(0.0, before)
+    seconds = known = 0.0
+    while hour < end:
+        overlap = (min(hour + HOUR, end) - max(hour, start)).total_seconds()
+        if (mean := means.get(hour)) is not None and overlap > 0:
+            seconds += overlap
+            known += mean * overlap
+        hour += HOUR
+    during = known / seconds if seconds else before / 2
+    return max(0.0, before - during)
+
+
+def spread_by_hour(spells: list[tuple[datetime, datetime, float]]) -> list[tuple[datetime, float]]:
+    """The energy of spells at a steady power (start, end, kW), hour by hour, in kWh."""
+    total: dict[datetime, float] = {}
+    for start, end, kw in spells:
+        if kw <= 0:
+            continue
+        hour = start.replace(minute=0, second=0, microsecond=0)
+        while hour < end:
+            overlap = (min(hour + HOUR, end) - max(hour, start)).total_seconds()
+            if overlap > 0:
+                total[hour] = total.get(hour, 0.0) + kw * overlap / 3600
+            hour += HOUR
+    return sorted(total.items())

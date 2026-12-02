@@ -108,6 +108,15 @@ async def test_off_on_red_peak_hours_then_back_on(
     assert [c.data["entity_id"] for c in calls["on"]] == ["light.tree"]
     assert hass.states.get(SHED).state == "off"
     assert hass.states.get(TOTAL).state == "0"
+    # Logged, to estimate what it saved.
+    tree = reply["result"]["appliance"]["id"]
+    assert planner.runtime_data.shedder.sheds == [
+        (
+            tree,
+            datetime(2026, 11, 23, 16, 0, tzinfo=PARIS),
+            datetime(2026, 11, 23, 22, 0, tzinfo=PARIS),
+        )
+    ]
 
 
 async def test_an_appliance_already_off_stays_off(
