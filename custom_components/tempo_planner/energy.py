@@ -112,18 +112,40 @@ class Battery:
         return taken * unit + (kwh - taken) * self._fallback
 
 
-def energy_by_day(
+@dataclass
+class HourEnergy:
+    """What an hour used, in the colour of its Tempo day and in its period."""
+
+    start: datetime
+    day: date
+    color: Color
+    offpeak: bool
+    energy: Period = field(default_factory=Period)
+
+    def to_dict(self) -> dict[str, str | float | bool]:
+        result: dict[str, str | float | bool] = {
+            "start": self.start.isoformat(),
+            "color": str(self.color),
+            "offpeak": self.offpeak,
+        }
+        for f in fields(Period):
+            digits = 4 if f.name.endswith("eur") else 3
+            result[f.name] = round(getattr(self.energy, f.name), digits)
+        return result
+
+
+def energy_by_hour(
     rows: list[tuple[datetime, Flows]],
     color_of: Callable[[date], Color],
     settings: Settings,
     prices: dict[str, float],
-) -> list[DayEnergy]:
-    """Each Tempo day's energy, split by period and priced, in day order.
+) -> list[HourEnergy]:
+    """Each hour's energy, priced, in time order.
 
     `rows` are the flows during periods (an hour, five minutes) that start at
-    the given local time, in time order; a period is counted in the period and
-    the Tempo day of its start. A day of unknown colour is priced as white. A
-    price missing from `prices` is the default one.
+    the given local time, in time order; a period counts in its hour. A day of
+    unknown colour is priced as white. A price missing from `prices` is the
+    default one.
 
     Within a period, the solar not sent to the grid charges the battery first,
     the house gets the rest; the grid charges the battery with what solar did
@@ -131,15 +153,20 @@ def energy_by_day(
     """
     resale = settings.resale_eur_kwh
     battery = Battery(settings, prices)
-    days: dict[date, DayEnergy] = {}
+    colors: dict[date, Color] = {}
+    hours: dict[datetime, HourEnergy] = {}
     for start, flows in rows:
-        day = tempo_day(start, settings)
-        if (found := days.get(day)) is None:
-            found = days[day] = DayEnergy(day, color_of(day))
-        offpeak = is_offpeak(start, settings)
-        key = price_key(found.color, offpeak)
+        hour_start = start.replace(minute=0, second=0, microsecond=0)
+        if (hour := hours.get(hour_start)) is None:
+            day = tempo_day(hour_start, settings)
+            if day not in colors:
+                colors[day] = color_of(day)
+            hour = hours[hour_start] = HourEnergy(
+                hour_start, day, colors[day], is_offpeak(hour_start, settings)
+            )
+        key = price_key(hour.color, hour.offpeak)
         price = prices.get(key, DEFAULT_PRICES[key])
-        period = found.offpeak if offpeak else found.peak
+        period = hour.energy
 
         # A meter that went back (a reset) counts as nothing.
         grid, export, solar, charge, discharge = (
@@ -164,6 +191,18 @@ def energy_by_day(
         if discharge:
             period.battery_kwh += discharge
             period.battery_eur += discharge * price - battery.discharge(discharge)
+    return [hours[h] for h in sorted(hours)]
+
+
+def energy_by_day(hours: list[HourEnergy]) -> list[DayEnergy]:
+    """The hours added up by Tempo day and period, in day order."""
+    days: dict[date, DayEnergy] = {}
+    for hour in hours:
+        if (found := days.get(hour.day)) is None:
+            found = days[hour.day] = DayEnergy(hour.day, hour.color)
+        period = found.offpeak if hour.offpeak else found.peak
+        for f in fields(Period):
+            setattr(period, f.name, getattr(period, f.name) + getattr(hour.energy, f.name))
     return [days[d] for d in sorted(days)]
 
 

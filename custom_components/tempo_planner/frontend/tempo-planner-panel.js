@@ -168,8 +168,19 @@ const TEXTS = {
     energy_total: "Total",
     energy_days: "{n} d",
     energy_history: "History",
-    energy_by_day: "Days",
-    energy_by_month: "Months",
+    energy_summary_title: "Summary",
+    energy_scale_day: "Day",
+    energy_scale_week: "Week",
+    energy_scale_month: "Month",
+    energy_scale_year: "Year",
+    energy_previous: "Previous",
+    energy_next: "Next",
+    energy_now: "Today",
+    energy_tempo_year: "Tempo year {from}–{to}",
+    energy_drill: "Click a bar to see it in detail.",
+    energy_per_hour: "hour",
+    energy_per_day: "day",
+    energy_per_month: "month",
     energy_source_grid: "Drawn from the grid, as the Energy dashboard counts it. Priced at today's prices.",
     energy_source_house: "House meter of the setup, priced at today's prices. Set the grid in the Energy dashboard to count what is billed.",
     energy_no_source: "No meter: set the grid in Home Assistant's Energy dashboard.",
@@ -339,8 +350,19 @@ const TEXTS = {
     energy_total: "Total",
     energy_days: "{n} j",
     energy_history: "Historique",
-    energy_by_day: "Jours",
-    energy_by_month: "Mois",
+    energy_summary_title: "Bilan",
+    energy_scale_day: "Jour",
+    energy_scale_week: "Semaine",
+    energy_scale_month: "Mois",
+    energy_scale_year: "Année",
+    energy_previous: "Précédent",
+    energy_next: "Suivant",
+    energy_now: "Aujourd'hui",
+    energy_tempo_year: "Année Tempo {from}–{to}",
+    energy_drill: "Cliquez sur une barre pour la voir en détail.",
+    energy_per_hour: "heure",
+    energy_per_day: "jour",
+    energy_per_month: "mois",
     energy_source_grid: "Soutiré du réseau, comme le compte le tableau de bord Énergie. Valorisé aux prix actuels.",
     energy_source_house: "Compteur de la maison de la configuration, valorisé aux prix actuels. Renseignez le réseau dans le tableau de bord Énergie pour compter ce qui est facturé.",
     energy_no_source: "Aucun compteur : renseignez le réseau dans le tableau de bord Énergie de Home Assistant.",
@@ -442,8 +464,57 @@ const EMPTY = {
 // The last chart of each range, kept while Home Assistant's page stays open:
 // shown at once when the panel opens again, then refreshed.
 const chartCache = new Map();
-// The energy tab's data, likewise.
-let energyCache = null;
+// The energy tab's data, by period, likewise.
+const energyCache = new Map();
+
+// A local date as the backend writes it.
+function isoDay(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function addDays(iso, days) {
+  const date = localDay(iso);
+  date.setDate(date.getDate() + days);
+  return isoDay(date);
+}
+
+// The first and last Tempo days of the day, week, month or Tempo year of a day.
+function periodOf(scale, iso) {
+  const date = localDay(iso);
+  if (scale === "day") return [iso, iso];
+  if (scale === "week") {
+    const monday = addDays(iso, -((date.getDay() + 6) % 7));
+    return [monday, addDays(monday, 6)];
+  }
+  if (scale === "month") {
+    const first = new Date(date.getFullYear(), date.getMonth(), 1);
+    const last = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+    return [isoDay(first), isoDay(last)];
+  }
+  // The Tempo year starts on 1 September.
+  const year = date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1;
+  return [`${year}-09-01`, `${year + 1}-08-31`];
+}
+
+// The same day in the period before or after.
+function shiftPeriod(scale, iso, step) {
+  if (scale === "day") return addDays(iso, step);
+  if (scale === "week") return addDays(iso, 7 * step);
+  const date = localDay(iso);
+  const months = scale === "month" ? step : 12 * step;
+  return isoDay(new Date(date.getFullYear(), date.getMonth() + months, 1));
+}
+
+// An hour as a day of one period, to add it up like days.
+function hourAsDay(hour) {
+  const period = hour.offpeak ? "offpeak" : "peak";
+  const day = { color: hour.color };
+  for (const [key, value] of Object.entries(hour)) {
+    if (typeof value === "number") day[`${period}_${key}`] = value;
+  }
+  return day;
+}
 
 // A day as the backend writes it ("2026-11-30"), at local midnight.
 function localDay(iso) {
@@ -465,8 +536,8 @@ function sumDays(days) {
   for (const d of days) {
     for (const period of ["offpeak", "peak"]) {
       const t = totals[`${d.color}_${period}`] ?? totals[`unknown_${period}`];
-      t.kwh += d[`${period}_kwh`];
-      t.eur += d[`${period}_eur`];
+      t.kwh += d[`${period}_kwh`] ?? 0;
+      t.eur += d[`${period}_eur`] ?? 0;
       for (const name of [...SAVINGS, "export"]) {
         saved[`${name}_${period}`].kwh += d[`${period}_${name}_kwh`] ?? 0;
         saved[`${name}_${period}`].eur += d[`${period}_${name}_eur`] ?? 0;
@@ -533,7 +604,8 @@ class TempoPlannerPanel extends LitElement {
     _announceNote: { state: true },
     _energy: { state: true },
     _energyError: { state: true },
-    _energyView: { state: true },
+    _energyScale: { state: true },
+    _energyAnchor: { state: true },
     _energyUnit: { state: true },
     _energyWidth: { state: true },
     _energyHover: { state: true },
@@ -552,8 +624,10 @@ class TempoPlannerPanel extends LitElement {
     this._chart = chartCache.get(this._chartHours) ?? null;
     this._chartWidth = 0;
     this._hover = null;
-    this._energy = energyCache;
-    this._energyView = "day";
+    this._energy = null;
+    this._energyScale = "day";
+    // A day of the period shown; null: today.
+    this._energyAnchor = null;
     this._energyUnit = "kwh";
     this._energyWidth = 0;
     this._energyHover = null;
@@ -586,8 +660,17 @@ class TempoPlannerPanel extends LitElement {
     }
     // The energy refreshes every five minutes while its tab shows it.
     if (this._tab === "energy" && !this._energyTimer) {
+      if (!this._energy) {
+        const [first, last] = this._energyPeriod();
+        this._energy = energyCache.get(`${first}|${last}`) ?? null;
+      }
       if (!this._energyLoading && Date.now() - (this._energyAt || 0) > 60000) this._loadEnergy();
-      this._energyTimer = setInterval(() => this._loadEnergy(), 300000);
+      // Only a period that includes today changes.
+      this._energyTimer = setInterval(() => {
+        const [first, last] = this._energyPeriod();
+        const today = this._tempoToday();
+        if (first <= today && today <= last) this._loadEnergy();
+      }, 300000);
     } else if (this._tab !== "energy") {
       this._stopEnergy();
     }
@@ -616,10 +699,43 @@ class TempoPlannerPanel extends LitElement {
     this._energyTimer = undefined;
   }
 
+  // The Tempo day in progress: it starts at the end of the off-peak hours.
+  _tempoToday() {
+    const [h, m] = (this._snapshot?.offpeak_end || "06:00").split(":").map(Number);
+    const now = new Date();
+    return isoDay(new Date(now.getTime() - (h * 60 + m) * 60000));
+  }
+
+  _energyPeriod() {
+    return periodOf(this._energyScale, this._energyAnchor || this._tempoToday());
+  }
+
+  // Show another period: from the cache at once, then fresh.
+  _showEnergy(scale, anchor) {
+    this._energyScale = scale;
+    this._energyAnchor = anchor;
+    this._energyHover = null;
+    const [first, last] = this._energyPeriod();
+    this._energy = energyCache.get(`${first}|${last}`) ?? this._energy;
+    this._loadEnergy();
+  }
+
   async _loadEnergy() {
+    const [first, last] = this._energyPeriod();
+    const key = `${first}|${last}`;
     this._energyLoading = true;
     try {
-      this._energy = energyCache = await this.hass.callWS({ type: "tempo_planner/energy/history" });
+      const data = await this.hass.callWS({
+        type: "tempo_planner/energy/history",
+        first,
+        last,
+        hourly: this._energyScale === "day",
+      });
+      data.key = key;
+      energyCache.set(key, data);
+      // The period may have changed meanwhile.
+      const [nowFirst, nowLast] = this._energyPeriod();
+      if (key === `${nowFirst}|${nowLast}`) this._energy = data;
       this._energyAt = Date.now();
       this._energyError = null;
     } catch (err) {
@@ -1254,45 +1370,100 @@ class TempoPlannerPanel extends LitElement {
 
   _renderEnergy() {
     const e = this._energy;
-    if (!e) {
-      return html`${this._energyError
-          ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
-          : nothing}
-        <div class="loading">…</div>`;
-    }
-    const today = e.days.filter((d) => d.day === e.today);
-    const season = e.days.filter((d) => d.day >= e.season_start);
+    const [first, last] = this._energyPeriod();
+    // Shown until the period asked for comes: dimmed.
+    const stale = e && e.key !== `${first}|${last}`;
     return html`
       ${this._energyError
         ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
         : nothing}
-      ${!e.source ? html`<div class="banner warning">${this._t("energy_no_source")}</div>` : nothing}
-      <div class="grid">
-        ${this._renderPrices(e)}
-        ${this._renderTotals(
-          e,
-          this._t("energy_today"),
-          this._date(e.today, { weekday: "long", day: "numeric", month: "long" }),
-          sumDays(today),
-          false,
-        )}
-        ${this._renderTotals(
-          e,
-          this._t("energy_season", { date: this._date(e.season_start, { day: "numeric", month: "long", year: "numeric" }) }),
-          null,
-          sumDays(season),
-          true,
+      ${this._renderEnergyNav(first, last)}
+      ${!e
+        ? html`<div class="loading">…</div>`
+        : html`<div class="energy-body ${stale ? "stale" : ""}">
+            ${!e.source
+              ? html`<div class="banner warning">${this._t("energy_no_source")}</div>`
+              : nothing}
+            <div class="grid">
+              ${this._renderTotals(
+                e,
+                this._t("energy_summary_title"),
+                null,
+                sumDays(e.days),
+                this._energyScale !== "day",
+              )}
+              ${this._renderPrices(e)}
+            </div>
+            ${this._renderEnergyHistory(e, first, last)}
+            ${e.source
+              ? html`<p class="muted note">${this._t(`energy_source_${e.source}`)}
+                  (${e.entities.map((id) => this._entityName(id)).join(", ")})</p>`
+              : nothing}
+            ${e.solar || e.battery
+              ? html`<p class="muted note">${this._t("energy_savings_help")}</p>`
+              : nothing}
+          </div>`}
+    `;
+  }
+
+  _periodLabel(first, last) {
+    const scale = this._energyScale;
+    if (scale === "day") {
+      return this._date(first, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+    if (scale === "week") {
+      return `${this._date(first, { day: "numeric", month: "short" })} – ${this._date(last, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })}`;
+    }
+    if (scale === "month") return this._date(first, { month: "long", year: "numeric" });
+    return this._t("energy_tempo_year", { from: first.slice(0, 4), to: last.slice(0, 4) });
+  }
+
+  _renderEnergyNav(first, last) {
+    const today = this._tempoToday();
+    const anchor = this._energyAnchor || today;
+    const scale = this._energyScale;
+    const later = first > today || shiftPeriod(scale, anchor, 1) > today;
+    const current = first <= today && today <= last;
+    return html`<div class="card energy-nav">
+      <div class="range" role="group">
+        ${["day", "week", "month", "year"].map(
+          (s) => html`<button
+            class=${scale === s ? "active" : ""}
+            aria-pressed=${scale === s}
+            @click=${() => this._showEnergy(s, this._energyAnchor)}
+          >
+            ${this._t(`energy_scale_${s}`)}
+          </button>`,
         )}
       </div>
-      ${this._renderEnergyHistory(e)}
-      ${e.source
-        ? html`<p class="muted note">${this._t(`energy_source_${e.source}`)}
-            (${e.entities.map((id) => this._entityName(id)).join(", ")})</p>`
-        : nothing}
-      ${e.solar || e.battery
-        ? html`<p class="muted note">${this._t("energy_savings_help")}</p>`
-        : nothing}
-    `;
+      <div class="stepper">
+        <button
+          class="icon-button"
+          title=${this._t("energy_previous")}
+          aria-label=${this._t("energy_previous")}
+          @click=${() => this._showEnergy(scale, shiftPeriod(scale, anchor, -1))}
+        >
+          <ha-icon icon="mdi:chevron-left"></ha-icon>
+        </button>
+        <span class="period-name">${this._periodLabel(first, last)}</span>
+        <button
+          class="icon-button"
+          title=${this._t("energy_next")}
+          aria-label=${this._t("energy_next")}
+          ?disabled=${later}
+          @click=${() => this._showEnergy(scale, shiftPeriod(scale, anchor, 1))}
+        >
+          <ha-icon icon="mdi:chevron-right"></ha-icon>
+        </button>
+        <button ?disabled=${current} @click=${() => this._showEnergy(scale, null)}>
+          ${this._t("energy_now")}
+        </button>
+      </div>
+    </div>`;
   }
 
   _renderPrices(e) {
@@ -1418,55 +1589,69 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
   }
 
-  // Bars by day (the last 31) or by month (the Tempo year), each stacked by tranche.
-  _energyGroups(e) {
-    if (this._energyView === "day") {
-      return e.days.slice(-31).map((d) => ({
-        key: d.day,
-        label: this._date(d.day, { day: "numeric", month: "short" }),
-        title: this._date(d.day, { weekday: "long", day: "numeric", month: "long" }),
-        ...sumDays([d]),
-      }));
+  // The bars of the period: its hours, days or months, empty ones included.
+  // Each knows the period to open when clicked.
+  _energyGroups(e, first, last) {
+    const scale = this._energyScale;
+    if (scale === "day") {
+      const hours = e.hours || [];
+      return hours.map((h) => {
+        const at = new Date(h.start);
+        return {
+          key: h.start,
+          label: at.toLocaleTimeString(this.hass.language, { hour: "2-digit", minute: "2-digit" }),
+          title: `${at.toLocaleTimeString(this.hass.language, { hour: "2-digit", minute: "2-digit" })} · ${this._t(h.color)} · ${this._t(h.offpeak ? "offpeak" : "peak")}`,
+          ...sumDays([hourAsDay(h)]),
+        };
+      });
     }
-    const months = new Map();
-    for (const d of e.days.filter((d) => d.day >= e.season_start)) {
-      const month = d.day.slice(0, 7);
-      if (!months.has(month)) months.set(month, []);
-      months.get(month).push(d);
+    const byDay = new Map(e.days.map((d) => [d.day, d]));
+    if (scale === "year") {
+      const groups = [];
+      for (let i = 0; i < 12; i++) {
+        const month = shiftPeriod("month", first, i);
+        const [mFirst, mLast] = periodOf("month", month);
+        groups.push({
+          key: month,
+          open: ["month", month],
+          label: this._date(month, { month: "short" }),
+          title: this._date(month, { month: "long", year: "numeric" }),
+          ...sumDays(e.days.filter((d) => d.day >= mFirst && d.day <= mLast)),
+        });
+      }
+      return groups;
     }
-    return [...months].map(([month, days]) => ({
-      key: month,
-      label: this._date(`${month}-01`, { month: "short" }),
-      title: this._date(`${month}-01`, { month: "long", year: "numeric" }),
-      ...sumDays(days),
-    }));
+    const groups = [];
+    for (let day = first; day <= last; day = addDays(day, 1)) {
+      groups.push({
+        key: day,
+        open: ["day", day],
+        label:
+          scale === "week"
+            ? this._date(day, { weekday: "short", day: "numeric" })
+            : this._date(day, { day: "numeric" }),
+        title: this._date(day, { weekday: "long", day: "numeric", month: "long" }),
+        ...sumDays(byDay.has(day) ? [byDay.get(day)] : []),
+      });
+    }
+    return groups;
   }
 
-  _renderEnergyHistory(e) {
-    const toggle = (prop, value, label) => html`<button
-      class=${this[prop] === value ? "active" : ""}
-      aria-pressed=${this[prop] === value}
-      @click=${() => {
-        this[prop] = value;
-        this._energyHover = null;
-      }}
+  _renderEnergyHistory(e, first, last) {
+    const toggle = (value, label) => html`<button
+      class=${this._energyUnit === value ? "active" : ""}
+      aria-pressed=${this._energyUnit === value}
+      @click=${() => (this._energyUnit = value)}
     >
       ${label}
     </button>`;
     return html`<div class="card chart-card">
       <div class="chart-head">
         <h2>${this._t("energy_history")}</h2>
-        <div class="toggles">
-          <div class="range" role="group">
-            ${toggle("_energyView", "day", this._t("energy_by_day"))}
-            ${toggle("_energyView", "month", this._t("energy_by_month"))}
-          </div>
-          <div class="range" role="group">
-            ${toggle("_energyUnit", "kwh", "kWh")} ${toggle("_energyUnit", "eur", "€")}
-          </div>
-        </div>
+        <div class="range" role="group">${toggle("kwh", "kWh")} ${toggle("eur", "€")}</div>
       </div>
-      <div class="energy-box chart-box">${this._renderEnergyChart(e)}</div>
+      <div class="energy-box chart-box">${this._renderEnergyChart(e, this._energyGroups(e, first, last))}</div>
+      ${this._energyScale !== "day" ? html`<p class="muted note">${this._t("energy_drill")}</p>` : nothing}
     </div>`;
   }
 
@@ -1474,8 +1659,7 @@ class TempoPlannerPanel extends LitElement {
     return this.hass?.themes?.darkMode ? SAVING_COLORS.dark : SAVING_COLORS.light;
   }
 
-  _renderEnergyChart(e) {
-    const groups = this._energyGroups(e);
+  _renderEnergyChart(e, groups) {
     const unit = this._energyUnit;
     const savingColors = this._savingColors();
     // The grid's tranches, then solar and battery on top (a loss is not drawn).
@@ -1508,8 +1692,9 @@ class TempoPlannerPanel extends LitElement {
     const ticks = [];
     const tickStep = niceCeil(top / 4);
     for (let v = 0; v <= top + 1e-9; v += tickStep) ticks.push(v);
-    // As many labels as fit, about one per 56 px.
-    const every = Math.max(1, Math.ceil(56 / band));
+    // As many labels as fit, about one per 56 px (hours: on round hours).
+    let every = Math.max(1, Math.ceil(56 / band));
+    if (this._energyScale === "day") every = [1, 2, 3, 4, 6, 12].find((n) => n >= every) || 12;
     const used = stack.filter((part) => groups.some((g) => value(part, g) > 0));
     const hover = this._energyHover;
     const tick = (v) =>
@@ -1522,8 +1707,15 @@ class TempoPlannerPanel extends LitElement {
         height=${H}
         role="img"
         aria-label=${this._t("energy_summary", {
-          period: this._t(this._energyView === "day" ? "energy_by_day" : "energy_by_month").toLowerCase(),
+          period: this._t(
+            { day: "energy_per_hour", year: "energy_per_month" }[this._energyScale] || "energy_per_day",
+          ),
         })}
+        class=${groups.some((g) => g.open) ? "drill" : ""}
+        @click=${() => {
+          const g = groups[this._energyHover];
+          if (g?.open) this._showEnergy(...g.open);
+        }}
         @pointermove=${(ev) => {
           const rect = ev.currentTarget.getBoundingClientRect();
           const i = Math.floor((ev.clientX - rect.left - ml) / band);
@@ -2667,6 +2859,46 @@ class TempoPlannerPanel extends LitElement {
       font-weight: 600;
       box-shadow: inset 0 0 0 2px var(--primary-color);
       border-radius: 6px;
+    }
+    .energy-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 8px 16px;
+    }
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .period-name {
+      min-width: 12em;
+      text-align: center;
+      font-weight: 500;
+    }
+    .period-name::first-letter {
+      text-transform: uppercase;
+    }
+    .energy-body {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .icon-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      border-radius: 50%;
+    }
+    .stale {
+      opacity: 0.5;
+      transition: opacity 0.2s;
+    }
+    svg.drill {
+      cursor: pointer;
     }
     .gain {
       color: var(--success-color, #43a047);

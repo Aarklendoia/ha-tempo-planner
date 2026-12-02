@@ -282,16 +282,30 @@ async def ws_power_history(
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): "tempo_planner/energy/history"})
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "tempo_planner/energy/history",
+        vol.Optional("first"): cv.date,
+        vol.Optional("last"): cv.date,
+        vol.Optional("hourly", default=False): cv.boolean,
+    }
+)
 @websocket_api.async_response
 async def ws_energy_history(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """The prices, and the energy of each Tempo day since the Tempo year started."""
+    """The prices, and the energy of each Tempo day of a period (the Tempo year so far)."""
     if (coordinator := _coordinator(hass)) is None:
         _not_loaded(connection, msg)
         return
-    connection.send_result(msg["id"], await async_energy_history(hass, coordinator))
+    first, last = msg.get("first"), msg.get("last")
+    if first and last and first > last:
+        connection.send_error(msg["id"], "invalid_period", "The first day is after the last")
+        return
+    connection.send_result(
+        msg["id"],
+        await async_energy_history(hass, coordinator, first, last, msg["hourly"]),
+    )
 
 
 @websocket_api.require_admin

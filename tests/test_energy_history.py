@@ -54,6 +54,31 @@ async def test_energy_from_the_house_meter(
     # The 22nd: its night is not over in the statistics (up to 23:00).
     assert days["2026-11-22"]["peak_kwh"] == 16
     assert days["2026-11-22"]["offpeak_kwh"] == 2
+
+    # One day, hour by hour: its 24 hours from 06:00, the night's last.
+    await client.send_json_auto_id(
+        {
+            "type": "tempo_planner/energy/history",
+            "first": "2026-11-21",
+            "last": "2026-11-21",
+            "hourly": True,
+        }
+    )
+    reply = await client.receive_json()
+    assert reply["success"], reply
+    day = reply["result"]
+    assert (day["first"], day["last"]) == ("2026-11-21", "2026-11-21")
+    assert [d["day"] for d in day["days"]] == ["2026-11-21"]
+    hours = day["hours"]
+    assert len(hours) == 24
+    assert hours[0]["start"] == "2026-11-21T06:00:00+01:00"
+    assert (hours[0]["offpeak"], hours[-1]["offpeak"]) == (False, True)
+    assert hours[0]["kwh"] == 1
+
+    await client.send_json_auto_id(
+        {"type": "tempo_planner/energy/history", "first": "2026-11-22", "last": "2026-11-21"}
+    )
+    assert not (await client.receive_json())["success"]
     assert entry.runtime_data is not None
 
 

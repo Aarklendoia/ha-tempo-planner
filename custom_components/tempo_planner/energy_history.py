@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import logging
 from typing import Any
 
@@ -11,38 +11,51 @@ from homeassistant.util import dt as dt_util
 
 from . import const
 from .coordinator import TempoPlannerCoordinator, entry_config
-from .energy import Flows, add_flows, energy_by_day, is_offpeak, season_start
+from .energy import Flows, add_flows, energy_by_day, energy_by_hour, is_offpeak, season_start
 from .planner import DEFAULT_PRICES, price_key, tempo_day
 
 _LOGGER = logging.getLogger(__name__)
 
-# Days in the history, even early in a Tempo year.
-HISTORY_DAYS = 31
+# Read before the days asked for: what the battery holds then, and its cost.
+BATTERY_LEAD = timedelta(days=7)
 
 
 async def async_energy_history(
-    hass: HomeAssistant, coordinator: TempoPlannerCoordinator
+    hass: HomeAssistant,
+    coordinator: TempoPlannerCoordinator,
+    first: date | None = None,
+    last: date | None = None,
+    hourly: bool = False,
 ) -> dict[str, Any]:
-    """The prices, and each Tempo day's energy since the start of the Tempo year."""
+    """The prices, and the energy of each Tempo day from `first` to `last`.
+
+    By default, the Tempo year so far. With `hourly`, each hour's too.
+    """
     settings = coordinator.settings
     now = dt_util.now()
     today = tempo_day(now, settings)
     season = season_start(today)
-    first = min(season, today - timedelta(days=HISTORY_DAYS - 1))
-    start = datetime.combine(first, settings.offpeak_end, now.tzinfo)
+    first = first or season
+    last = min(last or today, today)
+    start = datetime.combine(first - BATTERY_LEAD, settings.offpeak_end, now.tzinfo)
+    end = min(now, datetime.combine(last + timedelta(days=1), settings.offpeak_end, now.tzinfo))
 
     read = coordinator.read_inputs().prices
     prices = {key: read.get(key, DEFAULT_PRICES[key]) for key in const.PRICE_KEYS}
     today_color = coordinator.shedder.color()
 
     kind, meters = await _async_sources(hass, coordinator)
-    rows = await _async_rows(hass, meters, start, now) if meters else []
-    days = energy_by_day(
-        rows,
-        lambda day: today_color if day == today else coordinator.color_of(day),
-        settings,
-        prices,
-    )
+    rows = await _async_rows(hass, meters, start, end) if meters and start < end else []
+    hours = [
+        hour
+        for hour in energy_by_hour(
+            rows,
+            lambda day: today_color if day == today else coordinator.color_of(day),
+            settings,
+            prices,
+        )
+        if first <= hour.day <= last
+    ]
     return {
         "source": kind,
         "entities": meters.get("grid", []),
@@ -54,9 +67,12 @@ async def async_energy_history(
         "current": price_key(today_color, is_offpeak(now, settings)),
         "today": today.isoformat(),
         "season_start": season.isoformat(),
+        "first": first.isoformat(),
+        "last": last.isoformat(),
         "offpeak_start": settings.offpeak_start.strftime("%H:%M"),
         "offpeak_end": settings.offpeak_end.strftime("%H:%M"),
-        "days": [day.to_dict() for day in days],
+        "days": [day.to_dict() for day in energy_by_day(hours)],
+        **({"hours": [hour.to_dict() for hour in hours]} if hourly else {}),
     }
 
 

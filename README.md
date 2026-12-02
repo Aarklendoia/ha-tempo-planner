@@ -129,9 +129,10 @@ battery charging. The off-peak hours are shaded behind the curves, and a band un
 them gives the colour of each Tempo day.
 
 The *Energy* tab recalls the six Tempo prices (the one in force highlighted) and
-totals, in kWh and €, each colour and period: for today and for the Tempo year so
-far (from 1 September, with the number of days of each colour), and as a history
-of stacked bars by day (the last 31) or by month (`tempo_planner/energy/history`).
+totals, in kWh and €, each colour and period over a day, a week, a month or a Tempo
+year (from 1 September, with the number of days of each colour), browsed with
+previous / next; the bars show its hours, days or months, and a click on one opens
+it (`tempo_planner/energy/history`, with `first`, `last` and `hourly`).
 The energy is the grid import of Home Assistant's Energy dashboard, what is
 billed; without it, the house energy meter of the setup. Each hour counts in the
 colour of its Tempo day and in its period, priced at the current prices.
@@ -329,10 +330,10 @@ consommation de chaque appareil et ce que le délestage a évité, avec les heur
 creuses grisées et un bandeau de la couleur de chaque jour Tempo.
 
 **Énergie** : l'onglet *Énergie* rappelle les six tarifs Tempo (celui en cours
-mis en avant) et totalise, en kWh et en €, chaque couleur et période :
-aujourd'hui, l'année Tempo en cours (depuis le 1er septembre, avec le nombre de
-jours de chaque couleur), et un historique en barres empilées par jour (les 31
-derniers) ou par mois. L'énergie est celle soutirée au réseau selon le tableau
+mis en avant) et totalise, en kWh et en €, chaque couleur et période sur un
+jour, une semaine, un mois ou une année Tempo (depuis le 1er septembre, avec le
+nombre de jours de chaque couleur), parcourus avec précédent / suivant ; les
+barres montrent ses heures, jours ou mois, et un clic sur l'une l'ouvre. L'énergie est celle soutirée au réseau selon le tableau
 de bord Énergie de Home Assistant (ce qui est facturé), à défaut le compteur de
 la maison de la configuration ; chaque heure compte dans la couleur de son jour
 Tempo et dans sa période, aux prix actuels. Avec le solaire et une batterie dans

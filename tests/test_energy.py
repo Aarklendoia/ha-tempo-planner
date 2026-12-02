@@ -9,6 +9,7 @@ from custom_components.tempo_planner.energy import (
     Flows,
     add_flows,
     energy_by_day,
+    energy_by_hour,
     season_start,
 )
 from custom_components.tempo_planner.planner import DEFAULT_PRICES, Color, Settings
@@ -42,7 +43,7 @@ def test_grid_by_day_and_period():
         (at(23, 5), Flows(grid=0.5)),
         (at(23, 6), Flows(grid=-1.0)),  # a meter reset: left out
     ]
-    days = {d.day.day: d for d in energy_by_day(rows, color_of, Settings(), prices)}
+    days = {d.day.day: d for d in energy_by_day(energy_by_hour(rows, color_of, Settings(), prices))}
     assert days[21].color is Color.RED
     assert (days[21].offpeak.kwh, days[21].offpeak.eur) == (1.0, 0.2)
     assert days[21].peak.kwh == 0
@@ -55,7 +56,7 @@ def test_grid_by_day_and_period():
 
 
 def test_unknown_days_are_priced_as_white():
-    days = energy_by_day([(at(25, 12), Flows(grid=2.0))], color_of, Settings(), {})
+    days = energy_by_day(energy_by_hour([(at(25, 12), Flows(grid=2.0))], color_of, Settings(), {}))
     assert days[0].color is Color.UNKNOWN
     assert days[0].peak.eur == 2.0 * DEFAULT_PRICES["white_peak"]
 
@@ -72,7 +73,7 @@ def test_solar_and_battery():
         # A red afternoon: 2 kWh given back.
         (at(23, 18), Flows(discharge=2.0)),
     ]
-    days = {d.day.day: d for d in energy_by_day(rows, color_of, settings, prices)}
+    days = {d.day.day: d for d in energy_by_day(energy_by_hour(rows, color_of, settings, prices))}
     blue = days[22]
     assert blue.peak.solar_kwh == 1.5
     assert blue.peak.solar_eur == pytest.approx(1.5 * 0.15)
@@ -105,3 +106,17 @@ def test_add_flows():
         solar=[[(at(22, 7), 3.0)]],
     )
     assert flows == [(at(22, 6), Flows(grid=1.0)), (at(22, 7), Flows(grid=2.5, solar=3.0))]
+
+
+def test_five_minutes_add_up_in_their_hour():
+    rows = [
+        (at(22, 21), Flows(grid=1.0)),
+        (at(22, 22).replace(minute=5), Flows(grid=0.25)),
+        (at(22, 22).replace(minute=10), Flows(grid=0.25)),
+    ]
+    hours = energy_by_hour(rows, color_of, Settings(), {"blue_offpeak": 0.1})
+    assert [(h.start.hour, h.offpeak, h.energy.kwh) for h in hours] == [
+        (21, False, 1.0),
+        (22, True, 0.5),
+    ]
+    assert hours[1].to_dict()["eur"] == 0.05
