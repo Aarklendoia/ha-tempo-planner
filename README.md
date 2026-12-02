@@ -1,303 +1,350 @@
 # Tempo Planner
 
-A Home Assistant integration that plans the night's loads for the French EDF
-**Tempo** tariff: when to charge the home battery from the grid, when to charge
-the car, and when the dishwasher should run. It also sheds the appliances you
-choose on red days.
+Une intégration Home Assistant qui planifie les consommations de la nuit pour
+l'option **Tempo** d'EDF : quand charger la batterie domestique sur le réseau,
+quand charger la voiture, quand faire tourner le lave-vaisselle. Elle déleste
+aussi les appareils de votre choix les jours rouges, et montre ce que coûte
+l'énergie de la maison, couleur par couleur.
 
-> **The plan only observes.** It is exposed as sensors and controls nothing:
-> compare it with what you would have done for a week or two, then use the
-> sensors in your own automations. **Load shedding acts**: it drives only the
-> appliances you add to it.
+> **Le plan se contente d'observer.** Il est exposé en capteurs et ne pilote
+> rien : comparez-le pendant une ou deux semaines avec ce que vous auriez fait,
+> puis servez-vous des capteurs dans vos automatisations. **Le délestage et le
+> départ différé du lave-vaisselle, eux, agissent**, mais seulement sur les
+> appareils que vous leur confiez.
 
-*[Français plus bas](#français).*
+*[English summary below](#english).*
 
-## The panel
+## Le panneau
 
-A **Tempo Planner** panel in the sidebar (admins only) shows where the house
-stands and what its energy costs. It follows Home Assistant's theme and language
-(English, French). *Screenshots from sample data.*
+Le panneau **Tempo Planner** de la barre latérale (administrateurs) montre où en
+est la maison et ce que coûte son énergie. Il suit le thème et la langue de Home
+Assistant (français, anglais). *Captures sur des données d'exemple.*
 
-![The Now tab: power over the last 24 hours with the off-peak hours shaded, today's energy, the home battery, the car and the days left](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/now.png)
+![L'onglet Maintenant : la puissance des dernières 24 heures avec les heures creuses grisées, le calendrier des couleurs, l'énergie du jour, la batterie, la voiture et les jours restants](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/now.png)
 
-**Now**: the power drawn from the grid over the last 6 or 24 hours, against the
-soft and hard limits, with the off-peak hours shaded and the colour of each Tempo
-day underneath; what the battery and the solar panels supplied, and the battery
-charging. Today's energy in off-peak and peak hours, in kWh and €, and what was
-saved. The home battery, the car, the dishwasher's planned start and the red and
-white days left this Tempo year. What is shed now.
+**Maintenant** :
+- la puissance tirée du réseau sur les 6 ou 24 dernières heures, face aux seuils
+  souple et dur, avec les heures creuses grisées et un bandeau de la couleur de
+  chaque jour Tempo ; ce qu'ont fourni la batterie et les panneaux solaires, et
+  la charge de la batterie ;
+- les couleurs du jour et du lendemain, la période tarifaire en cours, et un
+  **calendrier** des couleurs passées, mois par mois, avec le nombre de jours
+  rouges, blancs et bleus ; un clic sur un jour l'ouvre dans l'onglet Énergie ;
+- l'énergie du jour en heures creuses et pleines, en kWh et en €, et ce qui a
+  été économisé ;
+- la batterie domestique, la voiture, le départ prévu du lave-vaisselle et les
+  jours rouges et blancs restants de l'année Tempo ;
+- ce qui est délesté en ce moment.
 
-![The Energy tab on a blue day: the car and the battery charging from 22:00, hatched over the off-peak bars](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-day.png)
+![L'onglet Énergie un jour bleu : la voiture et la batterie qui chargent à partir de 22 h, hachurées sur les barres des heures creuses](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-day.png)
 
-**Energy**: the six Tempo prices, the one in force highlighted, and the energy of a
-day, a week, a month or a Tempo year, browsed with previous and next. For each
-colour and period: kWh and €, what charged the car and the battery (hatched), and
-the savings of solar, the battery, the shedding (estimated) and the energy sold.
-The bars show the period's hours, days or months; a click opens one.
+**Énergie** : les six tarifs Tempo, celui en cours mis en avant, et l'énergie
+d'un jour, d'une semaine, d'un mois ou d'une année Tempo, parcourus avec
+précédent / suivant. Pour chaque couleur et période : les kWh et les €, ce qui a
+chargé la voiture et la batterie (hachuré), et les économies du solaire, de la
+batterie, du délestage (estimées) et de l'énergie revendue. Les barres montrent
+les heures, les jours ou les mois de la période ; un clic sur l'une l'ouvre.
+Voir [Énergie](#énergie).
 
-![The Energy tab over a month: a bar a day, stacked by colour and period, with the car, the battery, solar and the shedding](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-month.png)
+![L'onglet Énergie sur un mois : une barre par jour, empilée par couleur et période, avec la voiture, la batterie, le solaire et le délestage](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-month.png)
 
-**Appliances** and **Announcements**: see [Load shedding](#load-shedding) and
-[Announcements](#announcements).
+**Appareils** : la puissance en direct face aux seuils, l'ordre de délestage et
+les appareils à délester ; voir [Délestage](#délestage).
 
-**Settings**: everything the planner needs, one card per subject — Tempo
-(colours, off-peak hours, prices), house and power (meters, power for the
-planned loads, load shedding thresholds), home battery, car, solar and
-dishwasher. Saving a card reloads the integration in a few seconds; the panel
-stays open. The integration's *Configure* button opens the panel.
+**Annonces** : la couleur de demain par notification et à la voix ; voir
+[Annonces](#annonces).
 
-## What it plans
+**Réglages** : tout ce dont le planificateur a besoin, une carte par sujet :
+- *Tempo* : les couleurs, les heures creuses, les tarifs ;
+- *Maison et puissance* : les compteurs, la puissance pour les charges de la
+  nuit, les seuils de délestage ;
+- *Batterie domestique*, *Voiture*, *Solaire* ;
+- *Lave-vaisselle* : la durée du programme, le seuil solaire et le départ
+  différé.
 
-A Tempo day runs from 06:00 to 06:00 and its off-peak hours (22:00–06:00) are
-at its end. Each evening, the planner looks at the colour of the next Tempo day
-and the solar forecast:
+Enregistrer une carte recharge l'intégration en quelques secondes, sans fermer
+le panneau. Le bouton *Configurer* de l'intégration ouvre le panneau.
 
-- **Home battery** — charge in off-peak hours what the house will use during
-  peak hours minus what the sun will give, but only when it pays. The night is
-  billed at *today's* off-peak price and replaces *tomorrow's* peak hours, so the
-  saving per kWh is tomorrow's peak price minus today's off-peak price divided
-  by the battery's efficiency. The battery charges when that saving beats a
-  threshold you set to what a cycle costs in wear (3 c/kWh by default). With
-  the default prices, that means before every red day and on blue → white
-  nights (about 4 c); not on white → white (about 2 c) or before a blue day.
-- **Car** — charge up to the target. By default the car is expected to start
-  as soon as the off-peak hours open, as a car on its own charge program does;
-  for a charger the planner will drive, it can instead finish just before
-  their end. An unplugged car gets no slot.
-- **Car target advice** — on a blue night, the usual target; on a white or red
-  night, only what keeps a reserve until the next blue night (tomorrow night if
-  tomorrow is blue, otherwise Sunday night, always blue), from the energy the car
-  uses a day, learnt from the reviews. Before a trip (an event in a calendar
-  whose title contains "Voyage", adjustable): 100 % the night before, or
-  already tonight if tonight is blue and tomorrow night is not. The planner only
-  recommends: an automation can copy the target into the car or notify you. The
-  usual target is the planner's setting, not the car's, so that copying does not
-  feed back.
-- **Solar charge of the car** — from the hourly solar forecast (the energy
-  platform of Forecast.Solar, Solcast…), the house's hourly consumption and the
-  home battery, which takes the surplus first, the planner finds tomorrow's
-  hours when the energy *sold* covers enough of the car's power to beat
-  charging it the next night: `(1 − s) × peak + s × resale < off-peak`. The rest
-  comes from the grid or the battery, both priced at the peak price; the hybrid
-  inverter caps solar and battery together. About a quarter of the car's power
-  on blue and white days, out of reach on red days.
-- **Dishwasher** — on a blue day with enough sun forecast, run it around the
-  solar peak; otherwise start it at night, after the battery.
-  This one can act: in the *Settings* tab, *Dishwasher* card, give the entity that turns on
-  when the dishwasher is prepared (its power switch, say) and its delayed start
-  (a `number`, in s, min or h, as Home Connect has); when it turns on outside
-  off-peak hours, the delayed start is set to the planned time, 3 s later so as
-  to come after the appliance's own app.
+## Ce qu'elle planifie
 
-Each day it also reviews the day before against what actually happened: the
-peak-hour consumption measured by the house meter, and whether the battery
-charged during the night (from the recorder's history of its level). Run it
-next to the EcoFlow AI mode for a while: if both agree night after night, the
-planner can be trusted with more.
+Un jour Tempo va de 6 h à 6 h, et ses heures creuses (22 h – 6 h) sont à la fin.
+Chaque soir, le planificateur regarde la couleur du prochain jour Tempo et la
+prévision solaire :
 
-It also estimates the night's peak power and flags a plan that goes over the
-power you allow.
+- **Batterie domestique** : charger en heures creuses ce que la maison
+  consommera en heures pleines, moins ce que donnera le soleil, mais seulement
+  si c'est rentable. La nuit est facturée au tarif heures creuses *du jour* et
+  remplace les heures pleines *du lendemain* : le gain par kWh est le prix des
+  heures pleines de demain moins celui des heures creuses du jour divisé par
+  le rendement de la batterie. La batterie charge quand ce gain dépasse un seuil
+  réglé sur ce que coûte un cycle en usure (3 c/kWh par défaut). Avec les
+  tarifs par défaut : avant chaque jour rouge et les nuits bleu → blanc
+  (environ 4 c) ; ni blanc → blanc (environ 2 c), ni avant un jour bleu.
+  Quand, même pleine, la batterie ne couvre pas les heures pleines de demain,
+  le capteur *Heures pleines au-delà de la batterie* dit combien il manque et ce
+  que cela coûte ; les annonces de la veille le rappellent les jours blancs et
+  rouges.
+- **Voiture** : charger jusqu'à l'objectif. Par défaut, la voiture démarre dès
+  l'ouverture des heures creuses, comme une voiture qui suit son propre
+  programme ; pour une borne que le planificateur pilotera, la charge peut
+  plutôt finir juste avant leur fin. Débranchée, pas de créneau.
+- **Objectif de charge conseillé** : une nuit bleue, l'objectif habituel ; une
+  nuit blanche ou rouge, juste de quoi garder une réserve jusqu'à la prochaine
+  nuit bleue (demain soir si demain est bleu, sinon dimanche soir, toujours
+  bleu), d'après l'énergie quotidienne de la voiture apprise par les bilans.
+  Avant un voyage (un événement d'un calendrier dont le titre contient
+  « Voyage », réglable) : 100 % la veille, ou dès ce soir si ce soir est bleu et
+  pas demain soir. Le planificateur conseille seulement : une automatisation
+  peut recopier l'objectif dans la voiture ou vous prévenir. L'objectif habituel
+  est celui des réglages, pas celui de la voiture, pour que la copie ne
+  revienne pas en boucle.
+- **Recharge solaire de la voiture** : d'après la prévision solaire heure par
+  heure (la plateforme énergie de Forecast.Solar, Solcast…), la consommation
+  horaire de la maison et la batterie, servie en premier, le planificateur
+  repère les heures de demain où l'énergie *revendue* couvre assez de la
+  puissance de la voiture pour battre la charge de la nuit suivante :
+  `(1 − s) × heures pleines + s × revente < heures creuses`. Le reste vient du
+  réseau ou de la batterie, tous deux comptés au prix des heures pleines ;
+  l'onduleur hybride plafonne solaire et batterie ensemble. Environ un quart
+  de la puissance de la voiture les jours bleus et blancs, hors d'atteinte les
+  jours rouges.
+- **Lave-vaisselle** : un jour bleu avec assez de soleil prévu, autour du pic
+  solaire ; sinon la nuit, après la batterie.
+  Celui-ci peut agir : dans l'onglet *Réglages*, carte *Lave-vaisselle*,
+  indiquez l'entité qui passe à « on » quand il est préparé (son alimentation,
+  par exemple) et son départ différé (un `number` en s, min ou h, comme chez
+  Home Connect). Mis en route hors heures creuses, son départ différé est réglé
+  sur l'heure prévue, 3 s plus tard pour passer après l'application du
+  fabricant ; en heures creuses, il démarre tout de suite.
 
-## Sensors
+Chaque jour, il compare aussi la veille à ce qui s'est réellement passé : la
+consommation en heures pleines mesurée par le compteur de la maison, et la
+charge ou non de la batterie pendant la nuit (d'après l'historique de son
+niveau). Faites-le tourner un moment à côté du mode IA d'EcoFlow : s'ils sont
+d'accord nuit après nuit, le planificateur peut se voir confier davantage.
 
-| Sensor | Value |
+Il estime aussi la pointe de puissance de la nuit et signale un plan qui
+dépasse la puissance que vous autorisez.
+
+## Capteurs
+
+| Capteur | Valeur |
 | --- | --- |
-| Tomorrow | colour of the next Tempo day; attributes: the night's window, the reasons behind the plan and their explanation in your language |
-| Peak-hour consumption | what the house should use during tomorrow's peak hours, kWh; attributes: `source` (`history` or `setting`), the number of `days` behind it and their `color` (`blue`/`white`/`red`, or `all`) |
-| Home battery target | state of charge to reach, % |
-| Home battery grid charge | energy to take from the grid, kWh; attributes: tonight's off-peak price, tomorrow's peak price and the saving per kWh |
-| Peak hours beyond the home battery | what tomorrow's peak hours need beyond a full battery (above its reserve), kWh; attributes: its `cost` at the `peak_price`. When it is not zero, the eve's announcements say so on white and red days |
-| Home battery charge start / end | the battery's slot |
-| Car charge energy | energy to take from the grid, kWh |
-| Car charge start / end | the car's slot |
-| Dishwasher start / end | the dishwasher's slot (`mode`: `night` or `solar`) |
-| Recommended car target | what the car should be charged to tonight, %; attributes: `advice`, its `explanation`, the next `trip` and the car's `daily_energy` |
-| Plug in the car tonight (binary) | on when tonight's recommendation is worth a charge (at least the car's minimum charge) |
-| Solar car charge tomorrow | energy the car can take from tomorrow's surplus, kWh; attributes: window `start` and `end`, energy `sold_energy` without the car, `min_share` of the car's power the surplus must cover, % |
-| Last day's peak-hour consumption | measured on the last Tempo day over, kWh; attributes: `day`, `color`, the `forecast` frozen when its night started, the `error` (forecast − measured), the `mean_abs_error` over the last 14 days reviewed |
-| Last night's battery | the plan against the battery during the night before that day: `agreed_charge`, `agreed_idle`, `planner_only` or `battery_only` (a rise of 5 points or more counts as a charge); attributes: the levels at the start, highest and end, and the `agreement` rate over the last 14 nights |
-| Last night's car charge | grid energy the car took during the night before the last day reviewed, kWh (from its level and capacity); attributes: actual `start` and `end` (from the car charging entity), levels, planned start, end and energy, and the `start_offset` in minutes |
-| Night peak power | sum of the planned loads at their highest, kW |
+| Demain | couleur du prochain jour Tempo ; attributs : la fenêtre de la nuit, les raisons du plan et leur explication dans votre langue |
+| Consommation en heures pleines | ce que la maison devrait consommer pendant les heures pleines de demain, kWh ; attributs : `source` (`history` ou `setting`), le nombre de jours (`days`) derrière et leur couleur (`color` : `blue`/`white`/`red`, ou `all`) |
+| Objectif de la batterie domestique | niveau de charge à atteindre, % |
+| Charge de la batterie sur le réseau | énergie à prendre au réseau, kWh ; attributs : le prix des heures creuses de la nuit, celui des heures pleines de demain et le gain par kWh |
+| Heures pleines au-delà de la batterie | ce que les heures pleines de demain demandent au-delà d'une batterie pleine (au-dessus de sa réserve), kWh ; attributs : son coût (`cost`) au prix des heures pleines (`peak_price`). Quand il n'est pas nul, les annonces de la veille le disent les jours blancs et rouges |
+| Début / Fin de charge de la batterie | le créneau de la batterie |
+| Énergie à charger dans la voiture | énergie à prendre au réseau, kWh |
+| Début / Fin de charge de la voiture | le créneau de la voiture |
+| Départ / Fin du lave-vaisselle | le créneau du lave-vaisselle (`mode` : `night` ou `solar`) |
+| Objectif de charge conseillé | jusqu'où charger la voiture ce soir, % ; attributs : `advice`, son explication (`explanation`), le prochain voyage (`trip`) et l'énergie quotidienne de la voiture (`daily_energy`) |
+| Brancher la voiture ce soir (binaire) | actif quand le conseil de ce soir vaut une charge (au moins la charge minimale de la voiture) |
+| Recharge solaire de la voiture demain | énergie que la voiture peut prendre au surplus de demain, kWh ; attributs : fenêtre `start` et `end`, énergie revendue sans la voiture (`sold_energy`), part minimale de la puissance de la voiture que le surplus doit couvrir (`min_share`), % |
+| Consommation en heures pleines de la veille | mesurée sur le dernier jour Tempo écoulé, kWh ; attributs : `day`, `color`, la prévision (`forecast`) figée au début de sa nuit, l'écart (`error` : prévision − mesure), l'écart moyen absolu (`mean_abs_error`) sur les 14 derniers jours examinés |
+| Batterie la nuit dernière | le plan face à la batterie pendant la nuit d'avant ce jour : `agreed_charge`, `agreed_idle`, `planner_only` ou `battery_only` (une hausse de 5 points ou plus compte comme une charge) ; attributs : les niveaux au début, au plus haut et à la fin, et le taux d'accord (`agreement`) sur les 14 dernières nuits |
+| Charge de la voiture la nuit dernière | énergie prise au réseau par la voiture la nuit d'avant le dernier jour examiné, kWh (d'après son niveau et sa capacité) ; attributs : début et fin réels (`start`, `end`, d'après l'entité de charge de la voiture), niveaux, début, fin et énergie prévus, et le décalage du début (`start_offset`) en minutes |
+| Pointe de la nuit | somme des charges planifiées à leur plus haut, kW |
 
-## Load shedding
+## Délestage
 
-The appliances you add are shed on the days of their colours (red by default,
-white too if you want), during peak hours or for the whole Tempo day. It needs
-today's colour entity. Each appliance has one behaviour:
+Les appareils ajoutés sont délestés les jours de leurs couleurs (rouge par
+défaut, blanc aussi si vous voulez), en heures pleines ou toute la journée
+Tempo. Il faut l'entité de la couleur du jour. Chaque appareil a un
+comportement :
 
-- **Off**: turned off (`light`, `switch`, `fan`, `input_boolean`, `climate`,
-  `water_heater`, `humidifier`, `media_player`), and back on afterwards if it
-  was on. Turned on by someone while shed, it is turned off again, with a
-  notification: turn its shedding switch off to keep it on.
-- **Reduced mode**: an option, preset or operation mode is forced
-  (`select`, `input_select`, `climate` preset, `water_heater`), the previous one
-  restored afterwards.
-- **Alert only**: for what can't be driven, such as a car. A state or power
-  sensor tells when it runs (a number above 50 W, or `on`, or the states you
-  give); a notification goes out when it starts running while shed.
+- **Coupé** : éteint (`light`, `switch`, `fan`, `input_boolean`, `climate`,
+  `water_heater`, `humidifier`, `media_player`), puis rallumé ensuite s'il
+  l'était. Rallumé par quelqu'un pendant le délestage, il est recoupé, avec une
+  notification : coupez son interrupteur de délestage pour le garder allumé.
+- **Mode réduit** : une option, un preset ou un mode est imposé (`select`,
+  `input_select`, preset de `climate`, `water_heater`), le précédent remis
+  ensuite.
+- **Alerte seulement** : pour ce qui ne se pilote pas, comme une voiture. Un
+  capteur d'état ou de puissance dit quand il fonctionne (un nombre au-dessus de
+  50 W, ou `on`, ou les états que vous donnez) ; une notification part quand il
+  se met en route pendant le délestage.
 
-**Schedules by colour** (optional, not for alerts): a `schedule` entity per
-colour. On a day of that colour, the appliance is turned on (or put in its
-normal mode, such as `Confort`) when the schedule turns on, and off (or
-reduced) when it turns off; the day's schedule also applies when the Tempo day
-changes at 06:00. Between those changes, a manual change is left alone. A
-colour without a schedule leaves the appliance alone; shedding always wins,
-and when it ends the schedule says what the appliance does next. The
-appliance's switch turns its schedules off too.
+**Plannings par couleur** (facultatif, pas pour les alertes) : une entité
+`schedule` par couleur. Un jour de cette couleur, l'appareil est allumé (ou mis
+dans son mode normal, comme `Confort`) quand le planning s'active, et éteint (ou
+réduit) quand il se désactive ; le planning du jour s'applique aussi au
+changement de jour Tempo, à 6 h. Entre ces changements, une modification à la
+main est respectée. Une couleur sans planning laisse l'appareil tranquille ; le
+délestage passe toujours avant, et quand il finit, le planning dit ce que fait
+l'appareil ensuite. L'interrupteur de l'appareil coupe aussi ses plannings.
 
-**Load shedding by power** (optional): from a sensor of the power drawn from
-the grid, two limits keep the house under its subscription. Over the **soft
-limit** (not above, if possible; it can differ by colour and period, e.g. 3 kW
-on red peak hours) appliances are shed one at a time by priority, after a delay
-(2 min by default), a reduced mode being a step of its own; appliances marked
-*hard limit only* (a car's charge) are left alone. Over the **hard limit** (the
-subscription's) as many as needed are shed after a few seconds, from their power
-sensor or declared power. They come back one at a time, the last one first, once
-the power plus theirs stays a margin under the soft limit for a while (5 min by
-default). Alert-only appliances can't be shed by power; an appliance shed by
-power when a red day starts is taken over by the tariff. Entities: *Power load
-shedding* (switch), *Power headroom* (kW before the soft limit) and *Load
-shedding level* (`none`, `soft`, `hard`). The panel's *Appliances* tab shows
-the power now against the limits and the shedding order (up/down); the
-thresholds are in the *Settings* tab. The *Now*
-tab charts the last 6 or 24 hours: the power drawn from the grid, the limits,
-each appliance's power stacked, the power avoided by shedding (hatched, above
-the grid line) and a row per appliance with its shedding periods
-(`tempo_planner/power/history`). With a *house consumption* power sensor in the
-power settings, the chart also draws what the house uses: the gap with the grid
-is what the battery and the solar panels supply, or, when the grid draws more, the
-battery charging. The off-peak hours are shaded behind the curves, and a band under
-them gives the colour of each Tempo day.
+**Délestage en puissance** (facultatif) : d'après un capteur de la puissance
+tirée du réseau, deux seuils gardent la maison sous son abonnement. Au-dessus du
+**seuil souple** (à ne pas dépasser si possible ; il peut changer selon la
+couleur et la période, par exemple 3 kW en heures pleines rouges), les appareils
+sont délestés un par un par priorité, après une temporisation (2 min par
+défaut), un mode réduit étant une étape à lui seul ; les appareils marqués
+*seuil dur seulement* (la charge d'une voiture) sont laissés tranquilles.
+Au-dessus du **seuil dur** (celui de l'abonnement), autant qu'il faut sont
+délestés en quelques secondes, d'après leur capteur de puissance ou leur
+puissance déclarée. Ils reviennent un par un, le dernier d'abord, quand la
+puissance plus la leur reste un moment sous le seuil souple, avec une marge
+(5 min par défaut). Les appareils en alerte seulement ne peuvent pas être
+délestés en puissance ; un appareil délesté en puissance quand commence un jour
+rouge passe au délestage tarifaire. Entités : *Délestage en puissance*
+(interrupteur), *Marge de puissance* (kW avant le seuil souple) et *Niveau de
+délestage* (`none`, `soft`, `hard`).
 
-The *Energy* tab recalls the six Tempo prices (the one in force highlighted) and
-totals, in kWh and €, each colour and period over a day, a week, a month or a Tempo
-year (from 1 September, with the number of days of each colour), browsed with
-previous / next; the bars show its hours, days or months, and a click on one opens
-it (`tempo_planner/energy/history`, with `first`, `last` and `hourly`).
-The energy is the grid import of Home Assistant's Energy dashboard, what is
-billed; without it, the house energy meter of the setup. Each hour counts in the
-colour of its Tempo day and in its period, priced at the current prices.
+L'onglet *Appareils* du panneau montre la puissance face aux seuils et l'ordre
+de délestage (monter / descendre), et permet d'ajouter, modifier, supprimer et
+activer ou non le délestage de chaque appareil ; les seuils se règlent dans
+l'onglet *Réglages*. L'onglet *Maintenant* trace les 6 ou 24 dernières heures :
+la puissance tirée du réseau, les seuils, la puissance de chaque appareil
+empilée, la puissance évitée par le délestage (hachurée, au-dessus de la courbe
+du réseau) et une ligne par appareil avec ses périodes de délestage. Avec un
+capteur de *puissance de la maison* dans la carte *Maison et puissance*, le
+graphique trace aussi ce que consomme la maison : l'écart avec le réseau, c'est
+ce que fournissent la batterie et les panneaux solaires ou, quand le réseau
+donne plus, la charge de la batterie.
 
-With solar and a battery in the Energy dashboard, the bars and the totals add what
-they supplied, and what it saved: the solar used as it was produced saves the
-purchase at the hour's price; the battery saves the purchase when it gives energy
-back, less what that energy cost when it was charged (the grid's price at that hour,
-or the resale price for solar, the battery's efficiency included). The energy sold
-is counted at the resale price. The shedding's savings are estimated: what each
-appliance drew over the hour before it was shed (its set power without a power
-sensor), less what it still drew while shed, priced at each hour shed; an appliance
-that catches up later still uses that energy. The shedder keeps a log of its
-sheddings for this (400 days), completed by the recorder's history before it.
+À 6 h, la couleur actuelle de RTE Tempo a quelques secondes de retard : la
+couleur annoncée la veille sert jusqu'à ce qu'elle suive.
 
-The grid's bars and the summary tell apart what charged the car (the car energy
-meter of the setup) and the battery, hatched over the tranche's colour.
+Le délestage en cours est conservé au redémarrage.
 
-The *Now* tab sums up today's energy: off-peak and peak hours in kWh and €, and
-what was saved.
-
-At 06:00 the current colour entity of RTE Tempo lags a few seconds behind: the
-colour announced the day before is used until it catches up.
-
-The shedding in progress is kept across restarts. Each appliance also has a
-priority and a power, used by the power-based shedding to come.
-
-| Entity | Value |
+| Entité | Valeur |
 | --- | --- |
-| Shed *appliance* (switch) | whether the appliance may be shed |
-| *Appliance* shed (binary) | on while shed; for an alert-only appliance, on while it runs when it should not; attributes: `reason` (`tariff`), `until`, `behaviour`, `appliance_entity` |
-| Shed appliances | how many appliances are shed now (alert-only ones, only watched, left out); attribute: the list |
+| Délester *appareil* (interrupteur) | si l'appareil peut être délesté |
+| *Appareil* délesté (binaire) | actif pendant le délestage ; pour un appareil en alerte seulement, actif quand il fonctionne alors qu'il ne devrait pas ; attributs : `reason` (`tariff` ou `power`), `until`, `behaviour`, `appliance_entity` |
+| Appareils délestés | combien d'appareils sont délestés (sans ceux en alerte seulement, juste surveillés) ; attribut : la liste |
 
-Appliances are managed in the **Tempo Planner** panel, in the sidebar (admins
-only): the *Now* tab shows today's and tomorrow's colours, the current tariff
-period and what is shed until when; the *Appliances* tab adds, edits, deletes
-and turns their shedding on and off. The panel follows Home Assistant's theme
-and language (English, French).
+## Énergie
 
-The same is available with WebSocket commands (admin only):
-`tempo_planner/subscribe` (a snapshot now, then on every change),
-`tempo_planner/appliances/list`,
-`tempo_planner/appliances/save` with an `appliance` (`name`, `entity_id`,
-`behaviour`: `off`/`reduced`/`alert`, `reduced_option`, `running_entity`,
-`running_above`, `running_states`, `colors`, `hours`: `peak`/`day`, `notify`
-such as `notify.mobile_app_phone`, `priority`, `power_entity`, `power_kw`,
-`enabled`; with its `id` to change it), and `tempo_planner/appliances/delete`
-with an `appliance_id`.
+L'onglet *Énergie* totalise chaque couleur et période. L'énergie est celle
+soutirée au réseau selon le tableau de bord Énergie de Home Assistant, ce qui
+est facturé ; à défaut, le compteur d'énergie de la maison des réglages. Chaque
+heure compte dans la couleur de son jour Tempo et dans sa période, aux prix
+actuels. L'année Tempo commence le 1er septembre.
 
-## Announcements
+Avec le solaire et une batterie dans le tableau de bord Énergie, les barres et
+les totaux ajoutent ce qu'ils ont fourni et ce qu'ils ont fait économiser :
 
-The panel's *Announcements* tab announces tomorrow's colour, once per day and
-colour, with the appliances shed that day and, on the eve of a red day, a
-reminder to plug the car in when its charge (the car battery entity) is under a
-threshold (80 % by default):
+- le **solaire** consommé directement : l'achat évité, au prix de l'heure ;
+- la **batterie** : l'achat évité quand elle rend de l'énergie, moins ce qu'a
+  coûté cette énergie au moment de la charge (le prix du réseau à cette
+  heure-là, ou le prix de revente pour le solaire, rendement compris) ;
+- l'**énergie revendue**, au prix de revente ;
+- le **délestage**, estimé : ce que chaque appareil consommait l'heure avant le
+  délestage (sa puissance réglée sans capteur), moins ce qu'il consommait encore
+  pendant, au prix de chaque heure délestée. Un appareil qui rattrape ensuite
+  consomme quand même cette énergie. Le délesteur garde pour cela un journal de
+  ses délestages (400 jours), complété avant lui par l'historique de Home
+  Assistant.
 
-- by **notification**, to one or more `notify.*` services, as soon as tomorrow's
-  colour is known (white and red by default);
-- by **voice**, with `tts.speak` on the chosen speakers at a set time (19:00 by
-  default), only when someone is at home (`zone.home`) unless told otherwise;
-  with a volume, the speakers are set to it for the announcement and put back
-  once they stop playing (a minute at most).
+Les barres et le bilan distinguent ce qui a chargé la voiture (le compteur
+d'énergie de la borne des réglages) et la batterie, hachurés sur la couleur de
+la tranche.
 
-*Try it* announces tomorrow at once (a red day when not known yet) with the saved
-settings. Over WebSocket: `tempo_planner/announcements/save` with
-`announcements` (`notify_enabled`, `notify_colors`, `notify_targets`,
-`voice_enabled`, `voice_colors`, `voice_time`, `tts_entity`, `media_players`,
-`voice_only_home`, `voice_volume`, `car_reminder_pct`) and `tempo_planner/announcements/test`
-with a `channel` (`notify` or `voice`); the settings are in the
-`tempo_planner/subscribe` snapshot.
+## Annonces
+
+L'onglet *Annonces* annonce la couleur de demain, une fois par jour et par
+couleur, avec les appareils délestés ce jour-là et, la veille d'un jour rouge,
+un rappel de brancher la voiture si sa charge est sous un seuil (80 % par
+défaut) :
+
+- par **notification**, vers un ou plusieurs services `notify.*`, dès que la
+  couleur de demain est connue (blanc et rouge par défaut) ;
+- à la **voix**, avec `tts.speak` sur les enceintes choisies à l'heure choisie
+  (19 h par défaut), seulement si quelqu'un est à la maison (`zone.home`), sauf
+  avis contraire ; avec un volume, les enceintes y sont réglées pour l'annonce
+  puis remises comme avant dès qu'elles ont fini (une minute au plus).
+
+*Essayer* annonce demain tout de suite (un jour rouge s'il n'est pas encore
+connu) avec les réglages enregistrés.
 
 ## Installation
 
-HACS → ⋮ → *Custom repositories* → `https://github.com/Aarklendoia/ha-tempo-planner`,
-category *Integration*. Install **Tempo Planner**, restart Home Assistant, then
-*Settings → Devices & services → Add integration → Tempo Planner*.
+HACS → ⋮ → *Dépôts personnalisés* → `https://github.com/Aarklendoia/ha-tempo-planner`,
+catégorie *Intégration*. Installez **Tempo Planner**, redémarrez Home
+Assistant, puis *Paramètres → Appareils et services → Ajouter une intégration →
+Tempo Planner*.
 
 ## Configuration
 
-Setting up asks only for the Tempo colours; everything else is set in the
-panel's *Settings* tab (and *Reconfigure* changes the colours should the panel
-not open). Only tomorrow's colour is required: any sensor that reads `Bleu`/`Blanc`/`Rouge`
-or `blue`/`white`/`red`, such as the next colour of the
-[RTE Tempo](https://github.com/hekmon/rtetempo) integration. Optional entities:
-the solar forecast for tomorrow and its peak time (Forecast.Solar, Solcast…),
-today's colour (the current colour of RTE Tempo; without it the night is
-priced as white), the home battery and car states of charge, whether the car is
-plugged in, the car's charge target, the house consumption meter, the car's
-charging meter, and the six Tempo prices in EUR/kWh (without them, default
-prices are used).
+L'installation ne demande que les couleurs Tempo ; tout le reste se règle dans
+l'onglet *Réglages* du panneau (et *Reconfigurer* change les couleurs si le
+panneau ne s'ouvre pas). Seule la couleur de demain est obligatoire : n'importe
+quel capteur qui vaut `Bleu`/`Blanc`/`Rouge` ou `blue`/`white`/`red`, comme la
+prochaine couleur de l'intégration [RTE Tempo](https://github.com/hekmon/rtetempo).
+Sans la couleur du jour (la couleur actuelle de RTE Tempo), la nuit est comptée
+comme blanche et le délestage ne fonctionne pas.
 
-With a house consumption meter (an energy sensor of what the house uses, with
-long-term statistics — not the grid import, which already nets out solar and the
-battery), the peak-hour consumption is learnt from the recorder: the average of
-the last 14 days (adjustable) **of tomorrow's colour** whose peak hours are all
-recorded, read once a day. While fewer than 3 days of that colour are known, the
-most recent days of any colour are used instead. The colour of each day comes
-from today's colour entity: the planner remembers it from day to day, and fills
-in the first days from the recorder's state history. Without a meter, or until
-a full day is recorded, the setting applies.
+Les autres entités sont facultatives : la prévision solaire de demain et
+l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
+batterie et de la voiture, le branchement et la charge de la voiture, son
+objectif de charge, le compteur d'énergie de la maison, celui de la borne, et
+les six tarifs Tempo en €/kWh (sans eux, des tarifs par défaut servent).
 
-When the house meter measures the whole panel, the car's charger is part of it.
-Set the car's charging meter (an energy sensor of the charger, with long-term
-statistics) and its consumption is taken out of the house history, hour by hour:
-a charge in the sun during peak hours then no longer counts as house load.
+Avec un **compteur d'énergie de la maison** (un capteur d'énergie de ce que
+consomme la maison, avec statistiques à long terme ; pas le soutirage réseau,
+qui retranche déjà le solaire et la batterie), la consommation en heures pleines
+est apprise de l'historique : la moyenne des 14 derniers jours (réglable) **de
+la couleur de demain** dont les heures pleines sont toutes enregistrées, lue une
+fois par jour. Tant que moins de 3 jours de cette couleur sont connus, ce sont
+les jours les plus récents, toutes couleurs confondues. La couleur de chaque
+jour vient de l'entité de la couleur du jour : le planificateur la retient de
+jour en jour, et reprend les premiers jours dans l'historique de Home Assistant.
+Sans compteur, ou tant qu'aucun jour complet n'est enregistré, le réglage
+s'applique.
 
-The house itself (capacities, powers, consumption during peak hours, programme
-length…) is set in the same tab.
+Quand le compteur de la maison mesure tout le tableau électrique, la borne de la
+voiture en fait partie. Indiquez le **compteur d'énergie de la borne** (avec
+statistiques à long terme) : sa consommation est retirée de l'historique de la
+maison, heure par heure, et une charge au soleil en heures pleines ne compte
+plus comme consommation de la maison.
 
-## Releases
+## Commandes WebSocket
 
-Versions follow [Conventional Commits](https://www.conventionalcommits.org/):
-`feat:` bumps the minor version, `fix:` the patch. On each push to `main`,
-[release-please](https://github.com/googleapis/release-please) keeps a release
-pull request up to date (changelog and `manifest.json` version); merging it tags
-the version and publishes the GitHub release that HACS offers.
+Le panneau s'appuie sur des commandes WebSocket (administrateurs), utilisables
+aussi ailleurs :
 
-Release-please uses the token in the secret `RELEASE_PLEASE_TOKEN` (a personal
-access token with *Contents* and *Pull requests* read and write on this
-repository): its pull requests then run their checks at once. Without it, it uses
-the `GITHUB_TOKEN`, whose pull requests wait for someone to approve their
-workflows.
+- `tempo_planner/subscribe` : un instantané tout de suite, puis à chaque
+  changement (il continue après un rechargement de l'intégration) ;
+- `tempo_planner/settings/get`, et `tempo_planner/settings/save` avec
+  `settings` (les clés à changer) : les réglages de l'intégration, leur
+  formulaire et leurs valeurs ; enregistrer recharge l'intégration ;
+- `tempo_planner/appliances/list`, `tempo_planner/appliances/save` avec un
+  `appliance` (`name`, `entity_id`, `behaviour` : `off`/`reduced`/`alert`,
+  `reduced_option`, `running_entity`, `running_above`, `running_states`,
+  `colors`, `hours` : `peak`/`day`, `notify` comme `notify.mobile_app_phone`,
+  `priority`, `power_entity`, `power_kw`, `enabled` ; avec son `id` pour le
+  modifier) et `tempo_planner/appliances/delete` avec un `appliance_id` ;
+- `tempo_planner/power/save` avec `power` : le délestage en puissance ;
+- `tempo_planner/dishwasher/save` avec `dishwasher` (`enabled`,
+  `trigger_entity`, `delay_entity`) : le départ différé du lave-vaisselle ;
+- `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,
+  `notify_colors`, `notify_targets`, `voice_enabled`, `voice_colors`,
+  `voice_time`, `tts_entity`, `media_players`, `voice_only_home`,
+  `voice_volume`, `car_reminder_pct`), et `tempo_planner/announcements/test`
+  avec un `channel` (`notify` ou `voice`) ;
+- `tempo_planner/power/history` : la puissance des dernières heures, pour le
+  graphique ;
+- `tempo_planner/energy/history` avec `first`, `last` et `hourly` : l'énergie
+  par jour Tempo (et par heure).
 
-## Development
+## Versions
+
+Les versions suivent les [Conventional Commits](https://www.conventionalcommits.org/) :
+`feat:` fait monter la version mineure, `fix:` le correctif. À chaque push sur
+`main`, [release-please](https://github.com/googleapis/release-please) tient à
+jour une pull request de version (journal des modifications et version du
+`manifest.json`) ; la fusionner crée l'étiquette et publie la version GitHub que
+HACS propose.
+
+Release-please utilise le jeton du secret `RELEASE_PLEASE_TOKEN` (un jeton
+d'accès personnel avec *Contents* et *Pull requests* en lecture et écriture sur
+ce dépôt) : ses pull requests lancent alors leurs vérifications tout de suite.
+Sans lui, il utilise le `GITHUB_TOKEN`, dont les pull requests attendent que
+quelqu'un approuve leurs workflows.
+
+## Développement
 
 ```sh
 python3.13 -m venv .venv && . .venv/bin/activate
@@ -305,135 +352,35 @@ pip install -r requirements_test.txt ruff
 pytest && ruff check . && ruff format --check .
 ```
 
-`planner.py` has no Home Assistant import: the planning rules are tested on
-their own in `tests/test_planner.py`.
+`planner.py` et `energy.py` n'importent rien de Home Assistant : les règles de
+planification et de calcul se testent seules, dans `tests/test_planner.py` et
+`tests/test_energy.py`.
 
 ---
 
-## Français
+## English
 
-Une intégration Home Assistant qui planifie les consommations de la nuit pour
-l'option **Tempo** d'EDF : quand charger la batterie domestique sur le réseau,
-quand charger la voiture, quand faire tourner le lave-vaisselle.
+**Tempo Planner** is a Home Assistant integration for the French EDF **Tempo**
+tariff (blue, white and red days, off-peak hours 22:00–06:00). Each evening it
+plans the night: when to charge the home battery from the grid (only when the
+saving beats the battery's wear), how far to charge the car (with a recommended
+target that accounts for trips), how much the car can take from tomorrow's
+solar surplus, and when the dishwasher should run, whose delayed start it can
+set. It sheds the appliances you choose on red days or above power thresholds,
+announces tomorrow's colour by notification and voice, and totals the energy and
+its cost by colour and period, with what solar, the battery and the shedding
+saved.
 
-**Le plan se contente d'observer** : il est exposé en capteurs, sans rien
-piloter. Comparez-le pendant une ou deux semaines avec ce que vous auriez fait,
-puis servez-vous des capteurs dans vos automatisations. **Le délestage, lui,
-agit**, mais seulement sur les appareils que vous lui confiez.
+The plan is exposed as sensors and controls nothing; only the load shedding and
+the dishwasher's delayed start act, on the appliances you give them.
 
-Le panneau **Tempo Planner** de la barre latérale (administrateurs) montre où en
-est la maison et ce que coûte son énergie ; voir [les captures plus
-haut](#the-panel).
-
-- **Batterie** : elle charge en heures creuses ce que la maison consommera en
-  heures pleines, moins le solaire prévu, mais seulement si c'est rentable. La
-  nuit est facturée au tarif heures creuses du jour et remplace les heures
-  pleines du lendemain : la charge n'a lieu que si l'écart, pertes comprises,
-  dépasse un seuil d'usure réglable (3 c/kWh par défaut). Avec les tarifs par
-  défaut : avant chaque jour rouge et les nuits bleu → blanc, jamais blanc →
-  blanc ni avant un jour bleu. La consommation en heures pleines est apprise de
-  l'historique d'un compteur de consommation de la maison : moyenne des 14
-  derniers jours de la couleur de demain (des jours les plus récents tant qu'il
-  y en a moins de 3), ou à défaut tirée du réglage. Si ce compteur inclut la
-  borne, un compteur de charge de la voiture en retire la recharge, heure par
-  heure.
-- **Voiture** : charge jusqu'à l'objectif. Par défaut, elle démarre dès
-  l'ouverture des heures creuses, comme une voiture qui suit son propre
-  programme ; pour une borne pilotée plus tard, elle peut finir juste avant la
-  fin. Débranchée, pas de créneau. Le bilan quotidien montre quand elle a
-  réellement chargé.
-- **Objectif de charge conseillé** : une nuit bleue, l'objectif habituel ; une
-  nuit blanche ou rouge, juste de quoi garder une réserve jusqu'à la prochaine
-  nuit bleue (demain soir si demain est bleu, sinon dimanche soir), d'après
-  l'énergie quotidienne de la voiture apprise par les bilans. Avant un voyage
-  (événement « Voyage » dans un calendrier) : 100 % la veille, ou dès ce soir si
-  ce soir est bleu et pas demain. Un capteur « Brancher la voiture ce soir »
-  l'accompagne. Le planificateur conseille seulement : une automatisation peut
-  recopier l'objectif dans la voiture ou vous prévenir.
-- **Recharge solaire de la voiture** : d'après la prévision solaire heure par
-  heure, la consommation horaire de la maison et la batterie (servie en
-  premier), le planificateur repère les heures de demain où le surplus *vendu*
-  couvre assez de la puissance de la voiture pour battre la charge de la nuit
-  suivante. L'onduleur hybride plafonne solaire et batterie ensemble.
-- **Lave-vaisselle** : un jour bleu bien ensoleillé, autour du pic solaire ;
-  sinon la nuit, après la batterie.
-  Celui-ci peut agir : dans l'onglet *Réglages*, carte *Lave-vaisselle*, indiquez l'entité qui passe à
-  « on » quand il est préparé (son alimentation, par exemple) et son départ
-  différé (un `number` en s, min ou h, comme chez Home Connect) ; mis en route
-  hors heures creuses, son départ différé est réglé sur l'heure prévue, 3 s plus
-  tard pour passer après l'application du fabricant.
-
-Chaque jour, elle compare aussi la veille à ce qui s'est réellement passé : la
-consommation mesurée en heures pleines face à la prévision, et la charge ou non
-de la batterie pendant la nuit face au plan. De quoi vérifier qu'elle prend les
-mêmes décisions que le mode IA d'EcoFlow avant de lui confier quoi que ce soit.
-
-**Délestage** : les appareils ajoutés sont délestés les jours de leurs couleurs
-(rouge par défaut, blanc en option), en heures pleines ou toute la journée
-Tempo. Selon l'appareil : coupé puis rallumé s'il l'était (et recoupé, avec une
-notification, si quelqu'un le rallume entre-temps), passé en mode réduit (Eco,
-preset…) puis remis dans son mode, ou simplement surveillé avec une alerte
-quand il fonctionne (la voiture). Chaque appareil peut aussi suivre un
-**planning par couleur** (une entité `schedule` pour les jours bleus, blancs,
-rouges) : allumé ou en mode normal tant que le planning est actif, éteint ou
-réduit sinon ; le délestage passe avant. Un interrupteur par appareil active ou
-non son délestage et ses plannings, un capteur dit s'il est délesté et jusqu'à quand. Les appareils
-se gèrent dans le panneau **Tempo Planner** de la barre latérale (administrateurs) :
-l'onglet *Maintenant* montre les couleurs du jour et du lendemain, la période
-tarifaire et ce qui est délesté jusqu'à quand ; l'onglet *Appareils* permet
-d'ajouter, modifier, supprimer et activer ou non leur délestage.
-
-**Délestage en puissance** : d'après un capteur de la puissance tirée du
-réseau, au-dessus d'un **seuil souple** (à ne pas dépasser si possible,
-réglable par couleur et période) les appareils sont délestés un par un par
-priorité après une temporisation, le mode réduit d'abord ; au-dessus d'un
-**seuil dur** (l'abonnement), autant qu'il faut, en quelques secondes, y compris
-ceux marqués « seuil dur seulement » (la borne de la voiture). Ils reviennent un
-par un, le dernier d'abord, quand il y a la place. L'onglet *Appareils* du
-panneau montre la puissance face aux seuils et l'ordre de délestage, les seuils
-se règlent dans l'onglet *Réglages* ; l'onglet *Maintenant* trace les 6 ou 24 dernières heures : la
-puissance tirée du réseau, la consommation de la maison (l'écart, c'est la
-batterie : ce qu'elle fournit ou ce qu'elle charge), les seuils, la
-consommation de chaque appareil et ce que le délestage a évité, avec les heures
-creuses grisées et un bandeau de la couleur de chaque jour Tempo.
-
-**Énergie** : l'onglet *Énergie* rappelle les six tarifs Tempo (celui en cours
-mis en avant) et totalise, en kWh et en €, chaque couleur et période sur un
-jour, une semaine, un mois ou une année Tempo (depuis le 1er septembre, avec le
-nombre de jours de chaque couleur), parcourus avec précédent / suivant ; les
-barres montrent ses heures, jours ou mois, et un clic sur l'une l'ouvre. L'énergie est celle soutirée au réseau selon le tableau
-de bord Énergie de Home Assistant (ce qui est facturé), à défaut le compteur de
-la maison de la configuration ; chaque heure compte dans la couleur de son jour
-Tempo et dans sa période, aux prix actuels. Avec le solaire et une batterie dans
-le tableau de bord Énergie, les barres et les totaux ajoutent ce qu'ils ont
-fourni et ce qu'ils ont fait économiser : le solaire consommé directement,
-l'achat évité au prix de l'heure ; la batterie, l'achat évité quand elle se
-décharge, moins ce qu'a coûté cette énergie au moment de la charge (le prix du
-réseau à cette heure-là, ou le prix de revente pour le solaire, rendement
-compris). L'énergie revendue compte au prix de revente. Les économies du
-délestage sont estimées : ce que chaque appareil consommait l'heure avant le
-délestage (sa puissance réglée sans capteur), moins ce qu'il consommait encore
-pendant, au prix de chaque heure délestée ; un appareil qui rattrape ensuite
-consomme quand même cette énergie. Les barres et le bilan distinguent ce qui a rechargé la voiture (le
-compteur de la voiture de la configuration) et la batterie, hachurés sur la
-couleur de la tranche. L'onglet *Maintenant* résume l'énergie du
-jour : heures creuses et pleines en kWh et en €, et les économies.
-
-**Annonces** : l'onglet *Annonces* annonce la couleur de demain, une fois par
-jour et par couleur, avec les appareils délestés ce jour-là et, la veille d'un
-jour rouge, un rappel de brancher la voiture si sa charge est sous un seuil
-(80 % par défaut) : par **notification** dès que la couleur est connue, et à la
-**voix** sur les enceintes choisies à l'heure choisie (19 h par défaut),
-seulement si quelqu'un est à la maison, au volume choisi s'il y en a un (remis
-ensuite). *Essayer* annonce demain tout de suite.
-
-Installation par HACS (dépôt personnalisé ci-dessus), puis *Paramètres →
-Appareils et services → Ajouter une intégration → Tempo Planner*. Seule la
-couleur de demain est obligatoire. Tout le reste se règle dans l'onglet
-*Réglages* du panneau, une carte par sujet (Tempo, maison et puissance,
-batterie, voiture, solaire, lave-vaisselle) ; enregistrer recharge
-l'intégration en quelques secondes, sans fermer le panneau. Le bouton
-*Configurer* de l'intégration ouvre le panneau.
+Install it from HACS as a custom repository
+(`https://github.com/Aarklendoia/ha-tempo-planner`, category *Integration*),
+then add the integration: setting up asks only for the Tempo colours (for
+example from the [RTE Tempo](https://github.com/hekmon/rtetempo) integration).
+Everything else is set in the **Tempo Planner** panel in the sidebar (admins
+only), *Settings* tab. The panel, the entities and their explanations are in
+English as well as French.
 
 ## Licence
 
