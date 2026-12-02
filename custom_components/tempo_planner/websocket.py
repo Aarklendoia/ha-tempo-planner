@@ -13,6 +13,7 @@ import voluptuous as vol
 
 from . import const
 from .announcements import AnnouncementSettings, Channel
+from .config_flow import config_errors, config_schema, config_values
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .dishwasher import DishwasherSettings
 from .energy_history import async_energy_history
@@ -107,6 +108,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_announcements_save)
     websocket_api.async_register_command(hass, ws_announcements_test)
     websocket_api.async_register_command(hass, ws_dishwasher_save)
+    websocket_api.async_register_command(hass, ws_settings_get)
+    websocket_api.async_register_command(hass, ws_settings_save)
 
 
 def _coordinator(hass: HomeAssistant) -> TempoPlannerCoordinator | None:
@@ -219,28 +222,89 @@ async def ws_delete(
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """The snapshot now, then again whenever the plan or the shedding changes."""
+    """The snapshot now, then again whenever the plan or the shedding changes.
+
+    The integration may reload meanwhile (its settings saved): each snapshot
+    comes from the coordinator loaded then.
+    """
     if (coordinator := _coordinator(hass)) is None:
         _not_loaded(connection, msg)
         return
 
     @callback
     def _send() -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], snapshot(coordinator)))
+        if (current := _coordinator(hass)) is not None:
+            connection.send_message(websocket_api.event_message(msg["id"], snapshot(current)))
 
-    unsubs = [
-        async_dispatcher_connect(hass, signal_update(coordinator.shedder.entry_id), _send),
-        coordinator.async_add_listener(_send),
-    ]
-
-    @callback
-    def _unsubscribe() -> None:
-        for unsub in unsubs:
-            unsub()
-
-    connection.subscriptions[msg["id"]] = _unsubscribe
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, signal_update(coordinator.config_entry.entry_id), _send
+    )
     connection.send_result(msg["id"])
     _send()
+
+
+def _serialize(schema: vol.Schema) -> list[dict[str, Any]]:
+    """A schema as forms read it, the way Home Assistant serializes its flows."""
+    try:
+        # Home Assistant 2026.10 and later validate with probatio.
+        import probatio
+
+        return probatio.to_field_list(schema, custom_serializer=cv.custom_serializer)
+    except ImportError:
+        import voluptuous_serialize
+
+        return voluptuous_serialize.convert(schema, custom_serializer=cv.custom_serializer)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "tempo_planner/settings/get"})
+@callback
+def ws_settings_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The entities and the house's settings: their form, and their values."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "schema": _serialize(config_schema()),
+            "values": config_values(entry_config(coordinator.config_entry)),
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "tempo_planner/settings/save", vol.Required("settings"): dict}
+)
+@websocket_api.async_response
+async def ws_settings_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Some settings changed: the others kept, the integration reloaded."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    entry = coordinator.config_entry
+    values = {
+        key: value
+        for key, value in {**config_values(entry_config(entry)), **msg["settings"]}.items()
+        if value is not None and value != ""
+    }
+    try:
+        values = config_schema()(values)
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    if errors := config_errors(values):
+        connection.send_error(msg["id"], "invalid_settings", ", ".join(errors.values()))
+        return
+    # All in the options: an entity cleared there must not come back from the data.
+    hass.config_entries.async_update_entry(entry, data={}, options=values)
+    await hass.config_entries.async_reload(entry.entry_id)
+    connection.send_result(msg["id"], {"values": config_values(entry_config(entry))})
 
 
 @websocket_api.require_admin

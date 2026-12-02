@@ -91,6 +91,17 @@ const TEXTS = {
     soft_limit: "Soft limit {value} kW",
     hard_limit: "Hard limit {value} kW",
     power_settings: "Settings",
+    settings: "Settings",
+    settings_tempo: "Tempo",
+    settings_prices: "Prices (entities)",
+    settings_house: "House and power",
+    settings_shedding: "Load shedding",
+    settings_battery: "Home battery",
+    settings_car: "Car",
+    settings_solar: "Solar",
+    settings_dishwasher: "Dishwasher",
+    settings_delayed: "Delayed start",
+    settings_reload: "Saving reloads the integration: a few seconds.",
     power_help:
       "Over the soft limit, appliances are shed one at a time by priority, after a delay; a reduced mode first. Over the hard limit, as many as needed, fast. They come back one at a time, the last first, once there is room for them.",
     power_order: "Shedding order",
@@ -125,7 +136,7 @@ const TEXTS = {
     chart_house: "House",
     chart_supply: "Battery and solar",
     chart_charge: "Charging the battery",
-    field_house_entity: "House consumption (power sensor, for the chart)",
+    field_house_entity: "House power (kW, for the chart)",
     chart_summary: "Power drawn from the grid over the last {hours} hours, with the limits and the appliances.",
     help_off: "Turned off, back on afterwards if it was on. Turned back on by someone: off again, with a notification.",
     help_reduced: "A mode is forced (Eco, a preset…), the previous one restored afterwards.",
@@ -302,6 +313,17 @@ const TEXTS = {
     soft_limit: "Seuil souple {value} kW",
     hard_limit: "Seuil dur {value} kW",
     power_settings: "Réglages",
+    settings: "Réglages",
+    settings_tempo: "Tempo",
+    settings_prices: "Tarifs (entités)",
+    settings_house: "Maison et puissance",
+    settings_shedding: "Délestage",
+    settings_battery: "Batterie domestique",
+    settings_car: "Voiture",
+    settings_solar: "Solaire",
+    settings_dishwasher: "Lave-vaisselle",
+    settings_delayed: "Départ différé",
+    settings_reload: "Enregistrer recharge l'intégration : quelques secondes.",
     power_help:
       "Au-dessus du seuil souple, les appareils sont délestés un par un par priorité, après une temporisation ; le mode réduit d'abord. Au-dessus du seuil dur, autant qu'il faut, vite. Ils reviennent un par un, le dernier d'abord, quand il y a la place.",
     power_order: "Ordre de délestage",
@@ -337,7 +359,7 @@ const TEXTS = {
     chart_house: "Maison",
     chart_supply: "Batterie et photovoltaïque",
     chart_charge: "Charge de la batterie",
-    field_house_entity: "Consommation de la maison (capteur de puissance, pour le graphique)",
+    field_house_entity: "Puissance de la maison (kW, pour le graphique)",
     chart_summary: "Puissance tirée du réseau sur les {hours} dernières heures, avec les seuils et les appareils.",
     help_off: "Coupé, puis rallumé s'il l'était. Rallumé par quelqu'un : recoupé, avec une notification.",
     help_reduced: "Un mode est imposé (Eco, un preset…), puis le précédent est remis.",
@@ -502,6 +524,230 @@ const TAKERS = ["car", "charge"];
 const TAKER_COLORS = { car: "#7e57c2", charge: "#00a888" };
 // The power form shares some field names with the appliance form.
 const POWER_LABELS = { power_entity: "field_power_entity_grid", enabled: "field_power_enabled" };
+const DISHWASHER_LABELS = { enabled: "field_dishwasher_enabled" };
+
+// The Settings tab: one card per subject. `keys` are the integration's own
+// settings (saved in its config entry); `extra` adds the shedding's or the
+// dishwasher's, saved apart.
+const SETTINGS_CARDS = [
+  {
+    id: "tempo",
+    icon: "mdi:calendar-star",
+    keys: ["tomorrow_color_entity", "today_color_entity", "offpeak_start", "offpeak_end"],
+    group: {
+      title: "settings_prices",
+      keys: ["blue", "white", "red"].flatMap((c) =>
+        ["offpeak", "peak"].map((p) => `price_${c}_${p}_entity`),
+      ),
+    },
+  },
+  {
+    id: "house",
+    icon: "mdi:home-lightning-bolt",
+    keys: ["house_energy_entity", "car_energy_entity", "peak_load_kwh", "peak_load_days", "max_power_kw"],
+    extra: "power",
+  },
+  {
+    id: "battery",
+    icon: "mdi:home-battery",
+    keys: [
+      "battery_soc_entity",
+      "battery_capacity_kwh",
+      "battery_reserve_pct",
+      "battery_charge_kw",
+      "inverter_kw",
+      "battery_min_gain_ct",
+    ],
+  },
+  {
+    id: "car",
+    icon: "mdi:car-electric",
+    keys: [
+      "car_soc_entity",
+      "car_plugged_entity",
+      "car_charging_entity",
+      "car_target_entity",
+      "car_capacity_kwh",
+      "car_charge_kw",
+      "car_target_pct",
+      "car_min_kwh",
+      "car_reserve_pct",
+      "car_daily_kwh",
+      "car_starts_at_offpeak",
+      "trip_calendar_entity",
+      "trip_keyword",
+    ],
+  },
+  {
+    id: "solar",
+    icon: "mdi:solar-power",
+    keys: ["solar_tomorrow_entity", "solar_peak_entity", "resale_ct"],
+  },
+  {
+    id: "dishwasher",
+    icon: "mdi:dishwasher",
+    keys: ["dishwasher_minutes", "dishwasher_solar_kwh"],
+    extra: "dishwasher",
+  },
+];
+
+// The settings' names and help, by language.
+const SETTING_TEXTS = {
+  "en": {
+    "label": {
+      "tomorrow_color_entity": "Tomorrow's Tempo colour",
+      "today_color_entity": "Today's Tempo colour",
+      "solar_tomorrow_entity": "Solar forecast for tomorrow",
+      "solar_peak_entity": "Solar peak time tomorrow",
+      "battery_soc_entity": "Home battery charge",
+      "car_soc_entity": "Car battery charge",
+      "car_plugged_entity": "Car plugged in",
+      "car_charging_entity": "Car charging",
+      "trip_calendar_entity": "Trip calendar",
+      "car_target_entity": "Car charge target",
+      "house_energy_entity": "House energy meter (kWh, for the history)",
+      "car_energy_entity": "Charger energy meter (kWh)",
+      "price_blue_offpeak_entity": "Price, blue off-peak",
+      "price_blue_peak_entity": "Price, blue peak",
+      "price_white_offpeak_entity": "Price, white off-peak",
+      "price_white_peak_entity": "Price, white peak",
+      "price_red_offpeak_entity": "Price, red off-peak",
+      "price_red_peak_entity": "Price, red peak",
+      "offpeak_start": "Off-peak start",
+      "offpeak_end": "Off-peak end",
+      "max_power_kw": "Power for the night's planned loads",
+      "peak_load_kwh": "House consumption during peak hours",
+      "peak_load_days": "Days of history",
+      "battery_capacity_kwh": "Home battery capacity",
+      "battery_reserve_pct": "Home battery reserve",
+      "battery_charge_kw": "Home battery grid charging power",
+      "inverter_kw": "Inverter rated power",
+      "resale_ct": "Resale price",
+      "battery_min_gain_ct": "Minimum saving to charge the battery from the grid",
+      "car_capacity_kwh": "Car battery capacity",
+      "car_charge_kw": "Charger power",
+      "car_target_pct": "Car charge target",
+      "dishwasher_minutes": "Dishwasher programme length",
+      "dishwasher_solar_kwh": "Solar forecast for a daytime dishwasher run",
+      "car_min_kwh": "Minimum car charge",
+      "car_reserve_pct": "Car reserve",
+      "car_daily_kwh": "Car energy a day",
+      "trip_keyword": "Trip keyword",
+      "car_starts_at_offpeak": "The car starts charging when the off-peak hours open"
+    },
+    "help": {
+      "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
+      "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white.",
+      "solar_tomorrow_entity": "Energy expected tomorrow, in kWh.",
+      "solar_peak_entity": "Time of tomorrow's highest solar power.",
+      "battery_soc_entity": "State of charge of the home battery, in %.",
+      "car_soc_entity": "State of charge of the car, in %.",
+      "car_plugged_entity": "A binary sensor, or a plug status that reads \"plugged\" when connected.",
+      "car_charging_entity": "A binary sensor that is on while the car charges. With the car's level, it shows in the daily review when the car actually charged.",
+      "trip_calendar_entity": "Events whose title contains the trip keyword mark a long trip: the car is filled the night before.",
+      "car_target_entity": "The car's own target, in %. Without it, the target in the settings is used.",
+      "house_energy_entity": "An energy meter of what the house uses (kWh, with long-term statistics), not the grid import. Its history replaces the peak-hour consumption setting.",
+      "car_energy_entity": "An energy meter of the car's charger (kWh, with long-term statistics). Only when the house meter above includes the charger: its hourly consumption is then taken out of the house history.",
+      "price_red_peak_entity": "Prices in EUR/kWh. Without an entity, a default Tempo price is used (blue 0.1356 / 0.1654, white 0.1536 / 0.1921, red 0.1611 / 0.73).",
+      "max_power_kw": "The battery, the car and the dishwasher together: the hard threshold (the subscription) minus what the house uses at night.",
+      "peak_load_kwh": "Energy the house uses between the end and the start of the off-peak hours, before solar. Used when no house consumption entity is chosen or its history is still empty.",
+      "peak_load_days": "How many past days are averaged to learn the peak-hour consumption: days of tomorrow's colour when at least 3 are known, otherwise the most recent days.",
+      "battery_min_gain_ct": "Per kWh given back by the battery, after its losses. Set it to what a cycle costs in wear: battery price divided by its guaranteed cycles and capacity.",
+      "car_target_pct": "Used when no target entity is set.",
+      "dishwasher_solar_kwh": "On a blue day with at least this much solar forecast, the dishwasher runs around the solar peak.",
+      "car_min_kwh": "Below this, no charge is planned.",
+      "car_reserve_pct": "Level always kept on white and red nights, for the unexpected.",
+      "car_daily_kwh": "Used until the daily reviews have learnt it from the car's level.",
+      "trip_keyword": "Calendar events whose title contains it are trips.",
+      "car_starts_at_offpeak": "On for a car that follows its own charge program (it starts at the start of the off-peak hours). Off for a charger the planner drives: the charge then ends just before the end of the off-peak hours.",
+      "inverter_kw": "Solar and battery reach the house through the hybrid inverter: together, they never deliver more.",
+      "resale_ct": "What the grid pays for the energy sold."
+    }
+  },
+  "fr": {
+    "label": {
+      "tomorrow_color_entity": "Couleur Tempo de demain",
+      "today_color_entity": "Couleur Tempo du jour",
+      "solar_tomorrow_entity": "Prévision solaire de demain",
+      "solar_peak_entity": "Heure du pic solaire de demain",
+      "battery_soc_entity": "Charge de la batterie domestique",
+      "car_soc_entity": "Charge de la voiture",
+      "car_plugged_entity": "Voiture branchée",
+      "car_charging_entity": "Voiture en charge",
+      "trip_calendar_entity": "Calendrier des voyages",
+      "car_target_entity": "Objectif de charge de la voiture",
+      "house_energy_entity": "Compteur d'énergie de la maison (kWh, pour l'historique)",
+      "car_energy_entity": "Compteur d'énergie de la borne (kWh)",
+      "price_blue_offpeak_entity": "Tarif bleu heures creuses",
+      "price_blue_peak_entity": "Tarif bleu heures pleines",
+      "price_white_offpeak_entity": "Tarif blanc heures creuses",
+      "price_white_peak_entity": "Tarif blanc heures pleines",
+      "price_red_offpeak_entity": "Tarif rouge heures creuses",
+      "price_red_peak_entity": "Tarif rouge heures pleines",
+      "offpeak_start": "Début des heures creuses",
+      "offpeak_end": "Fin des heures creuses",
+      "max_power_kw": "Puissance pour les charges planifiées de la nuit",
+      "peak_load_kwh": "Consommation de la maison en heures pleines",
+      "peak_load_days": "Jours d'historique",
+      "battery_capacity_kwh": "Capacité de la batterie domestique",
+      "battery_reserve_pct": "Réserve de la batterie domestique",
+      "battery_charge_kw": "Puissance de charge de la batterie sur le réseau",
+      "inverter_kw": "Puissance de l'onduleur",
+      "resale_ct": "Prix de revente",
+      "battery_min_gain_ct": "Gain minimal pour charger la batterie sur le réseau",
+      "car_capacity_kwh": "Capacité de la batterie de la voiture",
+      "car_charge_kw": "Puissance de la borne",
+      "car_target_pct": "Objectif de charge de la voiture",
+      "dishwasher_minutes": "Durée du programme du lave-vaisselle",
+      "dishwasher_solar_kwh": "Prévision solaire pour un lavage en journée",
+      "car_min_kwh": "Charge minimale de la voiture",
+      "car_reserve_pct": "Réserve de la voiture",
+      "car_daily_kwh": "Énergie de la voiture par jour",
+      "trip_keyword": "Mot-clé de voyage",
+      "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses"
+    },
+    "help": {
+      "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
+      "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc.",
+      "solar_tomorrow_entity": "Énergie attendue demain, en kWh.",
+      "solar_peak_entity": "Heure de la plus forte puissance solaire prévue demain.",
+      "battery_soc_entity": "Niveau de charge de la batterie de la maison, en %.",
+      "car_soc_entity": "Niveau de charge de la voiture, en %.",
+      "car_plugged_entity": "Un capteur binaire, ou un état du branchement qui vaut « plugged » quand elle est branchée.",
+      "car_charging_entity": "Un capteur binaire actif pendant la charge de la voiture. Avec le niveau de la voiture, il montre dans le bilan quotidien quand elle a réellement chargé.",
+      "trip_calendar_entity": "Les événements dont le titre contient le mot-clé de voyage signalent un long trajet : la voiture est remplie la veille.",
+      "car_target_entity": "L'objectif réglé dans la voiture, en %. Sans lui, celui des réglages est utilisé.",
+      "house_energy_entity": "Un compteur d'énergie de ce que consomme la maison (kWh, avec statistiques à long terme), pas le soutirage réseau. Son historique remplace le réglage de consommation en heures pleines.",
+      "car_energy_entity": "Un compteur d'énergie de la borne de la voiture (kWh, avec statistiques à long terme). Seulement si le compteur de la maison ci-dessus inclut la borne : sa consommation horaire est alors retirée de l'historique de la maison.",
+      "price_red_peak_entity": "Tarifs en €/kWh. Sans entité, un tarif Tempo par défaut est utilisé (bleu 0,1356 / 0,1654, blanc 0,1536 / 0,1921, rouge 0,1611 / 0,73).",
+      "max_power_kw": "La batterie, la voiture et le lave-vaisselle ensemble : le seuil dur (l'abonnement) moins ce que la maison consomme la nuit.",
+      "peak_load_kwh": "Énergie consommée entre la fin et le début des heures creuses, avant le solaire. Utilisée sans entité de consommation de la maison, ou tant que son historique est vide.",
+      "peak_load_days": "Nombre de jours passés dont la moyenne donne la consommation en heures pleines : des jours de la couleur de demain s'il y en a au moins 3, sinon les plus récents.",
+      "battery_min_gain_ct": "Par kWh restitué par la batterie, après ses pertes. À régler sur ce que coûte un cycle en usure : prix de la batterie divisé par ses cycles garantis et sa capacité.",
+      "car_target_pct": "Utilisé quand aucune entité d'objectif n'est choisie.",
+      "dishwasher_solar_kwh": "Un jour bleu avec au moins cette prévision solaire, le lave-vaisselle tourne autour du pic solaire.",
+      "car_min_kwh": "En dessous, aucune charge n'est prévue.",
+      "car_reserve_pct": "Niveau toujours gardé les nuits blanches et rouges, pour l'imprévu.",
+      "car_daily_kwh": "Utilisée tant que les bilans quotidiens ne l'ont pas apprise à partir du niveau de la voiture.",
+      "trip_keyword": "Les événements du calendrier dont le titre le contient sont des voyages.",
+      "car_starts_at_offpeak": "Activé pour une voiture qui suit son propre programme de charge (elle démarre au début des heures creuses). Désactivé pour une borne pilotée par le planificateur : la charge finit alors juste avant la fin des heures creuses.",
+      "inverter_kw": "Le solaire et la batterie passent par l'onduleur hybride : ensemble, ils ne fournissent jamais plus.",
+      "resale_ct": "Ce que le réseau paie pour l'énergie vendue."
+    }
+  }
+};
+
+// Power settings as the backend takes them: empty fields cleared.
+function cleanPower(power) {
+  const clean = { ...power };
+  for (const key of Object.keys(clean)) {
+    if (clean[key] === "" || clean[key] === undefined) clean[key] = null;
+  }
+  clean.soft_limits = Object.fromEntries(
+    Object.entries(clean.soft_limits || {}).filter(([, v]) => v !== null && v !== "" && v !== undefined),
+  );
+  return clean;
+}
 
 const EMPTY = {
   name: "",
@@ -672,9 +918,6 @@ class TempoPlannerPanel extends LitElement {
     _formError: { state: true },
     _saving: { state: true },
     _formsReady: { state: true },
-    _powerDraft: { state: true },
-    _powerError: { state: true },
-    _powerSaved: { state: true },
     _chart: { state: true },
     _chartHours: { state: true },
     _chartWidth: { state: true },
@@ -683,15 +926,17 @@ class TempoPlannerPanel extends LitElement {
     _announceDraft: { state: true },
     _announceError: { state: true },
     _announceNote: { state: true },
-    _dishDraft: { state: true },
-    _dishError: { state: true },
-    _dishNote: { state: true },
     _energy: { state: true },
     _energyError: { state: true },
     _energyScale: { state: true },
     _energyAnchor: { state: true },
     _energyUnit: { state: true },
     _calMonth: { state: true },
+    _settings: { state: true },
+    _setDrafts: { state: true },
+    _setErrors: { state: true },
+    _setNotes: { state: true },
+    _setSaving: { state: true },
     _energyWidth: { state: true },
     _energyHover: { state: true },
     _todayEnergy: { state: true },
@@ -933,7 +1178,7 @@ class TempoPlannerPanel extends LitElement {
         <div class="title">Tempo Planner</div>
       </div>
       <div class="tabs" role="tablist">
-        ${["now", "energy", "appliances", "power", "announcements"].map(
+        ${["now", "energy", "appliances", "settings", "announcements"].map(
           (tab) => html`
             <button
               role="tab"
@@ -958,8 +1203,8 @@ class TempoPlannerPanel extends LitElement {
               ? this._renderEnergy()
               : this._tab === "appliances"
               ? this._renderAppliances()
-              : this._tab === "power"
-                ? this._renderPower()
+              : this._tab === "settings"
+                ? this._renderSettings()
                 : this._renderAnnouncements()}
       </div>
     `;
@@ -2243,6 +2488,7 @@ class TempoPlannerPanel extends LitElement {
   _renderAppliances() {
     const appliances = this._snapshot.appliances;
     return html`
+      ${this._renderPowerLive()}
       ${this._draft && !this._draft.id ? this._renderEditor() : nothing}
       ${appliances.length === 0 && !this._draft
         ? html`<div class="card"><p class="muted">${this._t("no_appliance")}</p></div>`
@@ -2257,82 +2503,7 @@ class TempoPlannerPanel extends LitElement {
         : html`<button class="primary add" @click=${() => this._edit(null)}>
             <ha-icon icon="mdi:plus"></ha-icon>${this._t("add")}
           </button>`}
-      ${this._snapshot.dishwasher ? this._renderDishwasher() : nothing}
     `;
-  }
-
-  // The dishwasher's delayed start, set to the planned time when it is prepared.
-  _renderDishwasher() {
-    if (!this._formsReady) return nothing;
-    const { last, ...saved } = this._snapshot.dishwasher;
-    const draft = this._dishDraft || saved;
-    const change = (values) => {
-      this._dishDraft = { ...draft, ...values };
-      this._dishNote = null;
-    };
-    return html`<div class="card ${draft.enabled ? "" : "disabled"} dishwasher">
-      <div class="section-head">
-        <h2><ha-icon icon="mdi:dishwasher"></ha-icon> ${this._t("dishwasher_title")}</h2>
-        <label class="switch" title=${this._t("field_dishwasher_enabled")}>
-          <input
-            type="checkbox"
-            .checked=${!!draft.enabled}
-            aria-label=${this._t("field_dishwasher_enabled")}
-            @change=${(ev) => change({ enabled: ev.target.checked })}
-          />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <p class="muted">${this._t("dishwasher_help")}</p>
-      <ha-form
-        .hass=${this.hass}
-        .data=${draft}
-        .schema=${[
-          { name: "trigger_entity", selector: { entity: {} } },
-          { name: "delay_entity", selector: { entity: { domain: ["number", "input_number"] } } },
-        ]}
-        .computeLabel=${(field) => this._t(`field_${field.name}`)}
-        @value-changed=${(ev) => change(ev.detail.value)}
-      ></ha-form>
-      ${last
-        ? html`<p class="muted">
-            ${this._t("dishwasher_last", { at: this._time(last.at), start: this._time(last.start) })}
-          </p>`
-        : nothing}
-      ${this._dishError
-        ? html`<div class="banner error">${this._t("error", { message: this._dishError })}</div>`
-        : nothing}
-      <div class="actions">
-        ${this._dishNote ? html`<span class="muted">${this._t(this._dishNote)}</span>` : nothing}
-        <button
-          ?disabled=${!this._dishDraft}
-          @click=${() => {
-            this._dishDraft = null;
-            this._dishError = null;
-          }}
-        >
-          ${this._t("cancel")}
-        </button>
-        <button class="primary" ?disabled=${!this._dishDraft} @click=${this._saveDishwasher}>
-          ${this._t("save")}
-        </button>
-      </div>
-    </div>`;
-  }
-
-  async _saveDishwasher() {
-    this._dishError = null;
-    const dishwasher = { ...this._dishDraft };
-    for (const key of ["trigger_entity", "delay_entity"]) {
-      if (!dishwasher[key]) dishwasher[key] = null;
-    }
-    try {
-      await this.hass.callWS({ type: "tempo_planner/dishwasher/save", dishwasher });
-      this._dishDraft = null;
-      this._dishNote = "saved";
-    } catch (err) {
-      this._dishError = err.message || String(err);
-    }
   }
 
   _renderAppliance(a) {
@@ -2656,14 +2827,15 @@ class TempoPlannerPanel extends LitElement {
 
   async _select(tab) {
     this._tab = tab;
-    if (["appliances", "power", "announcements"].includes(tab) && !this._formsReady) {
+    if (["appliances", "settings", "announcements"].includes(tab) && !this._formsReady) {
       try {
         await loadForms();
         this._formsReady = true;
       } catch (err) {
-        this._powerError = err.message || String(err);
+        this._error = err.message || String(err);
       }
     }
+    if (tab === "settings") this._loadSettings();
   }
 
   _powerSettings() {
@@ -2684,9 +2856,9 @@ class TempoPlannerPanel extends LitElement {
     return Number(value).toLocaleString(this.hass?.language, { maximumFractionDigits: 1 });
   }
 
-  _renderPower() {
+  // The power now, and the order appliances are shed in.
+  _renderPowerLive() {
     const p = this._snapshot.power;
-    const draft = this._powerDraft || this._powerSettings();
     const order = this._snapshot.appliances.filter((a) => a.behaviour !== "alert");
     return html`
       <div class="grid">
@@ -2737,40 +2909,6 @@ class TempoPlannerPanel extends LitElement {
           })}
         </ol>
       </div>
-      </div>
-      <div class="card editor">
-        <h2>${this._t("power_settings")}</h2>
-        <p class="muted">${this._t("power_help")}</p>
-        ${this._formsReady
-          ? html`<ha-form
-              .hass=${this.hass}
-              .data=${draft}
-              .schema=${this._powerSchema()}
-              .computeLabel=${(field) => this._t(POWER_LABELS[field.name] || `field_${field.name}`)}
-              @value-changed=${(ev) => {
-                this._powerDraft = { ...draft, ...ev.detail.value };
-                this._powerSaved = false;
-              }}
-            ></ha-form>`
-          : html`<div class="loading">…</div>`}
-        ${this._powerError
-          ? html`<div class="banner error">${this._t("error", { message: this._powerError })}</div>`
-          : nothing}
-        <div class="actions">
-          ${this._powerSaved ? html`<span class="muted">${this._t("saved")}</span>` : nothing}
-          <button
-            ?disabled=${!this._powerDraft}
-            @click=${() => {
-              this._powerDraft = null;
-              this._powerError = null;
-            }}
-          >
-            ${this._t("cancel")}
-          </button>
-          <button class="primary" ?disabled=${!this._powerDraft} @click=${this._savePower}>
-            ${this._t("save")}
-          </button>
-        </div>
       </div>
     `;
   }
@@ -2827,21 +2965,170 @@ class TempoPlannerPanel extends LitElement {
     ];
   }
 
-  async _savePower() {
-    this._powerError = null;
-    const power = { ...this._powerDraft };
-    for (const key of Object.keys(power)) {
-      if (power[key] === "" || power[key] === undefined) power[key] = null;
-    }
-    power.soft_limits = Object.fromEntries(
-      Object.entries(power.soft_limits || {}).filter(([, v]) => v !== null && v !== "" && v !== undefined),
-    );
+  // --- Settings -------------------------------------------------------------
+
+  async _loadSettings() {
     try {
-      await this.hass.callWS({ type: "tempo_planner/power/save", power });
-      this._powerDraft = null;
-      this._powerSaved = true;
+      this._settings = await this.hass.callWS({ type: "tempo_planner/settings/get" });
     } catch (err) {
-      this._powerError = err.message || String(err);
+      this._error = err.message || String(err);
+    }
+  }
+
+  _settingText(kind, name) {
+    const language = (this.hass?.language || "en").split("-")[0];
+    const texts = SETTING_TEXTS[language] || SETTING_TEXTS.en;
+    return texts[kind][name] ?? SETTING_TEXTS.en[kind][name] ?? (kind === "label" ? name : "");
+  }
+
+  _renderSettings() {
+    if (!this._formsReady || !this._settings) return html`<div class="loading">…</div>`;
+    return html`
+      <p class="muted note">${this._t("settings_reload")}</p>
+      <div class="grid">${SETTINGS_CARDS.map((card) => this._renderSettingsCard(card))}</div>
+    `;
+  }
+
+  _renderSettingsCard(card) {
+    const fields = Object.fromEntries(this._settings.schema.map((f) => [f.name, f]));
+    const pick = (names) => names.filter((name) => fields[name]).map((name) => fields[name]);
+    const drafts = this._setDrafts || {};
+    const draft = drafts[card.id] || {};
+    const change = (part, value) => {
+      this._setDrafts = { ...drafts, [card.id]: { ...draft, [part]: { ...draft[part], ...value } } };
+      this._setNotes = { ...this._setNotes, [card.id]: null };
+    };
+    const schema = [
+      ...pick(card.keys),
+      ...(card.group
+        ? [
+            {
+              type: "expandable",
+              name: "",
+              flatten: true,
+              title: this._t(card.group.title),
+              schema: pick(card.group.keys),
+            },
+          ]
+        : []),
+    ];
+    const error = this._setErrors?.[card.id];
+    const note = this._setNotes?.[card.id];
+    const saving = this._setSaving === card.id;
+    return html`<div class="card settings-card">
+      <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(`settings_${card.id}`)}</h2>
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ ...this._settings.values, ...draft.options }}
+        .schema=${schema}
+        .computeLabel=${(field) => this._settingText("label", field.name)}
+        .computeHelper=${(field) => this._settingText("help", field.name)}
+        @value-changed=${(ev) => change("options", ev.detail.value)}
+      ></ha-form>
+      ${card.extra === "power" ? this._renderPowerSettings(draft, change) : nothing}
+      ${card.extra === "dishwasher" ? this._renderDishwasherSettings(draft, change) : nothing}
+      ${error ? html`<div class="banner error">${this._t("error", { message: error })}</div>` : nothing}
+      <div class="actions">
+        ${note ? html`<span class="muted">${this._t(note)}</span>` : nothing}
+        <button
+          ?disabled=${!drafts[card.id] || saving}
+          @click=${() => {
+            const { [card.id]: _, ...rest } = drafts;
+            this._setDrafts = rest;
+            this._setErrors = { ...this._setErrors, [card.id]: null };
+          }}
+        >
+          ${this._t("cancel")}
+        </button>
+        <button
+          class="primary"
+          ?disabled=${!drafts[card.id] || saving}
+          @click=${() => this._saveSettingsCard(card)}
+        >
+          ${saving ? "…" : this._t("save")}
+        </button>
+      </div>
+    </div>`;
+  }
+
+  _renderPowerSettings(draft, change) {
+    return html`
+      <h3>${this._t("settings_shedding")}</h3>
+      <p class="muted">${this._t("power_help")}</p>
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ ...this._powerSettings(), ...draft.extra }}
+        .schema=${this._powerSchema()}
+        .computeLabel=${(field) => this._t(POWER_LABELS[field.name] || `field_${field.name}`)}
+        @value-changed=${(ev) => change("extra", ev.detail.value)}
+      ></ha-form>
+    `;
+  }
+
+  // The dishwasher's delayed start, set to the planned time when it is prepared.
+  _renderDishwasherSettings(draft, change) {
+    const { last, ...saved } = this._snapshot.dishwasher || {};
+    return html`
+      <h3>${this._t("settings_delayed")}</h3>
+      <p class="muted">${this._t("dishwasher_help")}</p>
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ ...saved, ...draft.extra }}
+        .schema=${[
+          { name: "enabled", selector: { boolean: {} } },
+          { name: "trigger_entity", selector: { entity: {} } },
+          { name: "delay_entity", selector: { entity: { domain: ["number", "input_number"] } } },
+        ]}
+        .computeLabel=${(field) => this._t(DISHWASHER_LABELS[field.name] || `field_${field.name}`)}
+        @value-changed=${(ev) => change("extra", ev.detail.value)}
+      ></ha-form>
+      ${last
+        ? html`<p class="muted">
+            ${this._t("dishwasher_last", { at: this._time(last.at), start: this._time(last.start) })}
+          </p>`
+        : nothing}
+    `;
+  }
+
+  // The shedding's or the dishwasher's part first: saving the rest reloads the integration.
+  async _saveSettingsCard(card) {
+    const draft = (this._setDrafts || {})[card.id];
+    if (!draft) return;
+    this._setSaving = card.id;
+    this._setErrors = { ...this._setErrors, [card.id]: null };
+    try {
+      if (draft.extra && card.extra === "power") {
+        await this.hass.callWS({
+          type: "tempo_planner/power/save",
+          power: cleanPower({ ...this._powerSettings(), ...draft.extra }),
+        });
+      }
+      if (draft.extra && card.extra === "dishwasher") {
+        const { last, ...saved } = this._snapshot.dishwasher || {};
+        const dishwasher = { ...saved, ...draft.extra };
+        for (const key of ["trigger_entity", "delay_entity"]) {
+          if (!dishwasher[key]) dishwasher[key] = null;
+        }
+        await this.hass.callWS({ type: "tempo_planner/dishwasher/save", dishwasher });
+      }
+      if (draft.options) {
+        const keys = [...card.keys, ...(card.group?.keys || [])];
+        const settings = Object.fromEntries(
+          keys.map((key) => {
+            const value = draft.options[key];
+            return [key, value === "" || value === undefined ? null : value];
+          }),
+        );
+        const result = await this.hass.callWS({ type: "tempo_planner/settings/save", settings });
+        this._settings = { ...this._settings, values: result.values };
+      }
+      const { [card.id]: _, ...rest } = this._setDrafts || {};
+      this._setDrafts = rest;
+      this._setNotes = { ...this._setNotes, [card.id]: "saved" };
+    } catch (err) {
+      this._setErrors = { ...this._setErrors, [card.id]: err.message || String(err) };
+    } finally {
+      this._setSaving = null;
     }
   }
 

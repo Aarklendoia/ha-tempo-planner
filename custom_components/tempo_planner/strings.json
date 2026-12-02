@@ -3,178 +3,32 @@
     "step": {
       "user": {
         "title": "Tempo Planner",
+        "description": "Choose the Tempo colours. Everything else (the house, the battery, the car, the prices…) is set in the Tempo Planner panel, in the sidebar.",
         "data": {
           "tomorrow_color_entity": "Tomorrow's Tempo colour",
-          "today_color_entity": "Today's Tempo colour",
-          "solar_tomorrow_entity": "Solar forecast for tomorrow",
-          "solar_peak_entity": "Solar peak time tomorrow",
-          "battery_soc_entity": "Home battery charge",
-          "car_soc_entity": "Car battery charge",
-          "car_plugged_entity": "Car plugged in",
-          "car_charging_entity": "Car charging",
-          "trip_calendar_entity": "Trip calendar",
-          "car_target_entity": "Car charge target",
-          "house_energy_entity": "House consumption",
-          "car_energy_entity": "Car charging energy",
-          "price_blue_offpeak_entity": "Price, blue off-peak",
-          "price_blue_peak_entity": "Price, blue peak",
-          "price_white_offpeak_entity": "Price, white off-peak",
-          "price_white_peak_entity": "Price, white peak",
-          "price_red_offpeak_entity": "Price, red off-peak",
-          "price_red_peak_entity": "Price, red peak"
+          "today_color_entity": "Today's Tempo colour"
         },
         "data_description": {
           "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
-          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white.",
-          "solar_tomorrow_entity": "Energy expected tomorrow, in kWh.",
-          "solar_peak_entity": "Time of tomorrow's highest solar power.",
-          "battery_soc_entity": "State of charge of the home battery, in %.",
-          "car_soc_entity": "State of charge of the car, in %.",
-          "car_plugged_entity": "A binary sensor, or a plug status that reads \"plugged\" when connected.",
-          "car_charging_entity": "A binary sensor that is on while the car charges. With the car's level, it shows in the daily review when the car actually charged.",
-          "trip_calendar_entity": "Events whose title contains the trip keyword mark a long trip: the car is filled the night before.",
-          "car_target_entity": "The car's own target, in %. Without it, the target in the settings is used.",
-          "house_energy_entity": "An energy meter of what the house uses (kWh, with long-term statistics), not the grid import. Its history replaces the peak-hour consumption setting.",
-          "car_energy_entity": "An energy meter of the car's charger (kWh, with long-term statistics). Only when the house meter above includes the charger: its hourly consumption is then taken out of the house history.",
-          "price_red_peak_entity": "Prices in EUR/kWh. Without an entity, a default Tempo price is used (blue 0.1356 / 0.1654, white 0.1536 / 0.1921, red 0.1611 / 0.73)."
-        },
-        "description": "Choose the entities the planner reads. Only tomorrow's colour is required."
-      },
-      "settings": {
-        "title": "House",
-        "data": {
-          "offpeak_start": "Off-peak start",
-          "offpeak_end": "Off-peak end",
-          "max_power_kw": "Power available for the planned loads",
-          "peak_load_kwh": "House consumption during peak hours",
-          "peak_load_days": "Days of history",
-          "battery_capacity_kwh": "Home battery capacity",
-          "battery_reserve_pct": "Home battery reserve",
-          "battery_charge_kw": "Home battery grid charging power",
-          "inverter_kw": "Inverter rated power",
-          "resale_ct": "Resale price",
-          "battery_min_gain_ct": "Minimum saving to charge the battery from the grid",
-          "car_capacity_kwh": "Car battery capacity",
-          "car_charge_kw": "Charger power",
-          "car_target_pct": "Car charge target",
-          "dishwasher_minutes": "Dishwasher programme length",
-          "dishwasher_solar_kwh": "Solar forecast for a daytime dishwasher run",
-          "car_min_kwh": "Minimum car charge",
-          "car_reserve_pct": "Car reserve",
-          "car_daily_kwh": "Car energy a day",
-          "trip_keyword": "Trip keyword",
-          "car_starts_at_offpeak": "The car starts charging when the off-peak hours open"
-        },
-        "data_description": {
-          "max_power_kw": "What the subscription allows, minus what the house keeps for itself.",
-          "peak_load_kwh": "Energy the house uses between the end and the start of the off-peak hours, before solar. Used when no house consumption entity is chosen or its history is still empty.",
-          "peak_load_days": "How many past days are averaged to learn the peak-hour consumption: days of tomorrow's colour when at least 3 are known, otherwise the most recent days.",
-          "battery_min_gain_ct": "Per kWh given back by the battery, after its losses. Set it to what a cycle costs in wear: battery price divided by its guaranteed cycles and capacity.",
-          "car_target_pct": "Used when no target entity is set.",
-          "dishwasher_solar_kwh": "On a blue day with at least this much solar forecast, the dishwasher runs around the solar peak.",
-          "car_min_kwh": "Below this, no charge is planned.",
-          "car_reserve_pct": "Level always kept on white and red nights, for the unexpected.",
-          "car_daily_kwh": "Used until the daily reviews have learnt it from the car's level.",
-          "trip_keyword": "Calendar events whose title contains it are trips.",
-          "car_starts_at_offpeak": "On for a car that follows its own charge program (it starts at the start of the off-peak hours). Off for a charger the planner drives: the charge then ends just before the end of the off-peak hours.",
-          "inverter_kw": "Solar and battery reach the house through the hybrid inverter: together, they never deliver more.",
-          "resale_ct": "What the grid pays for the energy sold."
-        },
-        "description": "What the planner needs to know about the house. Every value can be changed later in the integration's options."
-      }
-    },
-    "error": {
-      "same_meter": "The car's meter is taken out of the house's: pick the charger's own meter, not the house one."
-    },
-    "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_service%]"
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Entities",
-        "data": {
-          "tomorrow_color_entity": "Tomorrow's Tempo colour",
-          "today_color_entity": "Today's Tempo colour",
-          "solar_tomorrow_entity": "Solar forecast for tomorrow",
-          "solar_peak_entity": "Solar peak time tomorrow",
-          "battery_soc_entity": "Home battery charge",
-          "car_soc_entity": "Car battery charge",
-          "car_plugged_entity": "Car plugged in",
-          "car_charging_entity": "Car charging",
-          "trip_calendar_entity": "Trip calendar",
-          "car_target_entity": "Car charge target",
-          "house_energy_entity": "House consumption",
-          "car_energy_entity": "Car charging energy",
-          "price_blue_offpeak_entity": "Price, blue off-peak",
-          "price_blue_peak_entity": "Price, blue peak",
-          "price_white_offpeak_entity": "Price, white off-peak",
-          "price_white_peak_entity": "Price, white peak",
-          "price_red_offpeak_entity": "Price, red off-peak",
-          "price_red_peak_entity": "Price, red peak"
-        },
-        "data_description": {
-          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
-          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white.",
-          "solar_tomorrow_entity": "Energy expected tomorrow, in kWh.",
-          "solar_peak_entity": "Time of tomorrow's highest solar power.",
-          "battery_soc_entity": "State of charge of the home battery, in %.",
-          "car_soc_entity": "State of charge of the car, in %.",
-          "car_plugged_entity": "A binary sensor, or a plug status that reads \"plugged\" when connected.",
-          "car_charging_entity": "A binary sensor that is on while the car charges. With the car's level, it shows in the daily review when the car actually charged.",
-          "trip_calendar_entity": "Events whose title contains the trip keyword mark a long trip: the car is filled the night before.",
-          "car_target_entity": "The car's own target, in %. Without it, the target in the settings is used.",
-          "house_energy_entity": "An energy meter of what the house uses (kWh, with long-term statistics), not the grid import. Its history replaces the peak-hour consumption setting.",
-          "car_energy_entity": "An energy meter of the car's charger (kWh, with long-term statistics). Only when the house meter above includes the charger: its hourly consumption is then taken out of the house history.",
-          "price_red_peak_entity": "Prices in EUR/kWh. Without an entity, a default Tempo price is used (blue 0.1356 / 0.1654, white 0.1536 / 0.1921, red 0.1611 / 0.73)."
+          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white."
         }
       },
-      "settings": {
-        "title": "House",
+      "reconfigure": {
+        "title": "Tempo colours",
+        "description": "The other settings are in the Tempo Planner panel.",
         "data": {
-          "offpeak_start": "Off-peak start",
-          "offpeak_end": "Off-peak end",
-          "max_power_kw": "Power available for the planned loads",
-          "peak_load_kwh": "House consumption during peak hours",
-          "peak_load_days": "Days of history",
-          "battery_capacity_kwh": "Home battery capacity",
-          "battery_reserve_pct": "Home battery reserve",
-          "battery_charge_kw": "Home battery grid charging power",
-          "inverter_kw": "Inverter rated power",
-          "resale_ct": "Resale price",
-          "battery_min_gain_ct": "Minimum saving to charge the battery from the grid",
-          "car_capacity_kwh": "Car battery capacity",
-          "car_charge_kw": "Charger power",
-          "car_target_pct": "Car charge target",
-          "dishwasher_minutes": "Dishwasher programme length",
-          "dishwasher_solar_kwh": "Solar forecast for a daytime dishwasher run",
-          "car_min_kwh": "Minimum car charge",
-          "car_reserve_pct": "Car reserve",
-          "car_daily_kwh": "Car energy a day",
-          "trip_keyword": "Trip keyword",
-          "car_starts_at_offpeak": "The car starts charging when the off-peak hours open"
+          "tomorrow_color_entity": "Tomorrow's Tempo colour",
+          "today_color_entity": "Today's Tempo colour"
         },
         "data_description": {
-          "max_power_kw": "What the subscription allows, minus what the house keeps for itself.",
-          "peak_load_kwh": "Energy the house uses between the end and the start of the off-peak hours, before solar. Used when no house consumption entity is chosen or its history is still empty.",
-          "peak_load_days": "How many past days are averaged to learn the peak-hour consumption: days of tomorrow's colour when at least 3 are known, otherwise the most recent days.",
-          "battery_min_gain_ct": "Per kWh given back by the battery, after its losses. Set it to what a cycle costs in wear: battery price divided by its guaranteed cycles and capacity.",
-          "car_target_pct": "Used when no target entity is set.",
-          "dishwasher_solar_kwh": "On a blue day with at least this much solar forecast, the dishwasher runs around the solar peak.",
-          "car_min_kwh": "Below this, no charge is planned.",
-          "car_reserve_pct": "Level always kept on white and red nights, for the unexpected.",
-          "car_daily_kwh": "Used until the daily reviews have learnt it from the car's level.",
-          "trip_keyword": "Calendar events whose title contains it are trips.",
-          "car_starts_at_offpeak": "On for a car that follows its own charge program (it starts at the start of the off-peak hours). Off for a charger the planner drives: the charge then ends just before the end of the off-peak hours.",
-          "inverter_kw": "Solar and battery reach the house through the hybrid inverter: together, they never deliver more.",
-          "resale_ct": "What the grid pays for the energy sold."
-        },
-        "description": "What the planner needs to know about the house."
+          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
+          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white."
+        }
       }
     },
-    "error": {
-      "same_meter": "The car's meter is taken out of the house's: pick the charger's own meter, not the house one."
+    "abort": {
+      "already_configured": "Tempo Planner is already set up.",
+      "reconfigure_successful": "The colours are saved."
     }
   },
   "entity": {

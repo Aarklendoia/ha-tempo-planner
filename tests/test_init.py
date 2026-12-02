@@ -48,44 +48,43 @@ SETTINGS = {
 }
 
 
+COLORS = {k: ENTITIES[k] for k in (const.CONF_TOMORROW_COLOR, const.CONF_TODAY_COLOR)}
+
+
 async def test_config_flow(hass: HomeAssistant, house) -> None:
+    """Only the Tempo colours: the rest is set in the panel."""
     result = await hass.config_entries.flow.async_init(const.DOMAIN, context={"source": "user"})
     assert result["type"] is FlowResultType.FORM
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], ENTITIES)
-    # The house comes right after the entities.
-    assert result["step_id"] == "settings"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], SETTINGS)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], COLORS)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == ENTITIES
-    assert result["options"] == SETTINGS
+    assert result["data"] == COLORS
+    assert result["options"] == {}
 
     # Only one planner per house.
     result = await hass.config_entries.flow.async_init(const.DOMAIN, context={"source": "user"})
     assert result["type"] is FlowResultType.ABORT
 
 
-async def test_flows_refuse_the_house_meter_as_the_car_meter(hass: HomeAssistant, house) -> None:
-    meter = "sensor.house_energy"
-    same = {**ENTITIES, const.CONF_HOUSE_ENERGY: meter, const.CONF_CAR_ENERGY: meter}
-
-    result = await hass.config_entries.flow.async_init(const.DOMAIN, context={"source": "user"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], same)
-    assert result["step_id"] == "user"
-    assert result["errors"] == {const.CONF_CAR_ENERGY: "same_meter"}
-    hass.config_entries.flow.async_abort(result["flow_id"])
-
-    entry = MockConfigEntry(domain=const.DOMAIN, data=ENTITIES, unique_id=const.DOMAIN)
+async def test_reconfigure_the_colours(hass: HomeAssistant, house) -> None:
+    entry = MockConfigEntry(
+        domain=const.DOMAIN, data=ENTITIES, options=SETTINGS, unique_id=const.DOMAIN
+    )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], same)
-    assert result["step_id"] == "init"
-    assert result["errors"] == {const.CONF_CAR_ENERGY: "same_meter"}
-    # Fixed: the flow goes on.
-    fixed = {**same, const.CONF_CAR_ENERGY: "sensor.car_energy"}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], fixed)
-    assert result["step_id"] == "settings"
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    # Today's colour left empty: cleared; the rest kept.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {const.CONF_TOMORROW_COLOR: "sensor.next_color"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.options[const.CONF_TOMORROW_COLOR] == "sensor.next_color"
+    assert entry.options[const.CONF_TODAY_COLOR] is None
+    assert entry.options[const.CONF_CAR_SOC] == "sensor.car_battery"
+    assert entry.options[const.CONF_MAX_POWER] == 9
 
 
 async def test_sensors_follow_the_inputs(
@@ -132,26 +131,6 @@ async def test_sensors_follow_the_inputs(
     assert hass.states.get("sensor.tempo_planner_home_battery_target").state == "5"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_options_flow(hass: HomeAssistant, house) -> None:
-    entry = MockConfigEntry(domain=const.DOMAIN, data=ENTITIES, unique_id=const.DOMAIN)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["step_id"] == "init"
-    # Drop the car target entity: the settings' target applies.
-    entities = {k: v for k, v in ENTITIES.items() if k != const.CONF_CAR_TARGET}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], entities)
-    assert result["step_id"] == "settings"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], SETTINGS)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-    assert entry.options[const.CONF_CAR_TARGET] is None
-    # 10 % of 87 kWh at 90 %: 9.67 kWh.
-    assert hass.states.get("sensor.tempo_planner_car_charge_energy").state == "9.67"
 
 
 async def test_car_advice_and_trips(hass: HomeAssistant, house) -> None:

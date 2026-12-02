@@ -3,178 +3,32 @@
     "step": {
       "user": {
         "title": "Tempo Planner",
+        "description": "Choisissez les couleurs Tempo. Tout le reste (la maison, la batterie, la voiture, les tarifs…) se règle dans le panneau Tempo Planner, dans la barre latérale.",
         "data": {
           "tomorrow_color_entity": "Couleur Tempo de demain",
-          "today_color_entity": "Couleur Tempo du jour",
-          "solar_tomorrow_entity": "Prévision solaire de demain",
-          "solar_peak_entity": "Heure du pic solaire de demain",
-          "battery_soc_entity": "Charge de la batterie domestique",
-          "car_soc_entity": "Charge de la voiture",
-          "car_plugged_entity": "Voiture branchée",
-          "car_charging_entity": "Voiture en charge",
-          "trip_calendar_entity": "Calendrier des voyages",
-          "car_target_entity": "Objectif de charge de la voiture",
-          "house_energy_entity": "Consommation de la maison",
-          "car_energy_entity": "Énergie de charge de la voiture",
-          "price_blue_offpeak_entity": "Tarif bleu heures creuses",
-          "price_blue_peak_entity": "Tarif bleu heures pleines",
-          "price_white_offpeak_entity": "Tarif blanc heures creuses",
-          "price_white_peak_entity": "Tarif blanc heures pleines",
-          "price_red_offpeak_entity": "Tarif rouge heures creuses",
-          "price_red_peak_entity": "Tarif rouge heures pleines"
+          "today_color_entity": "Couleur Tempo du jour"
         },
         "data_description": {
           "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
-          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc.",
-          "solar_tomorrow_entity": "Énergie attendue demain, en kWh.",
-          "solar_peak_entity": "Heure de la plus forte puissance solaire prévue demain.",
-          "battery_soc_entity": "Niveau de charge de la batterie de la maison, en %.",
-          "car_soc_entity": "Niveau de charge de la voiture, en %.",
-          "car_plugged_entity": "Un capteur binaire, ou un état du branchement qui vaut « plugged » quand elle est branchée.",
-          "car_charging_entity": "Un capteur binaire actif pendant la charge de la voiture. Avec le niveau de la voiture, il montre dans le bilan quotidien quand elle a réellement chargé.",
-          "trip_calendar_entity": "Les événements dont le titre contient le mot-clé de voyage signalent un long trajet : la voiture est remplie la veille.",
-          "car_target_entity": "L'objectif réglé dans la voiture, en %. Sans lui, celui des réglages est utilisé.",
-          "house_energy_entity": "Un compteur d'énergie de ce que consomme la maison (kWh, avec statistiques à long terme), pas le soutirage réseau. Son historique remplace le réglage de consommation en heures pleines.",
-          "car_energy_entity": "Un compteur d'énergie de la borne de la voiture (kWh, avec statistiques à long terme). Seulement si le compteur de la maison ci-dessus inclut la borne : sa consommation horaire est alors retirée de l'historique de la maison.",
-          "price_red_peak_entity": "Tarifs en €/kWh. Sans entité, un tarif Tempo par défaut est utilisé (bleu 0,1356 / 0,1654, blanc 0,1536 / 0,1921, rouge 0,1611 / 0,73)."
-        },
-        "description": "Choisissez les entités que le planificateur lit. Seule la couleur de demain est obligatoire."
-      },
-      "settings": {
-        "title": "Maison",
-        "data": {
-          "offpeak_start": "Début des heures creuses",
-          "offpeak_end": "Fin des heures creuses",
-          "max_power_kw": "Puissance disponible pour les charges planifiées",
-          "peak_load_kwh": "Consommation de la maison en heures pleines",
-          "peak_load_days": "Jours d'historique",
-          "battery_capacity_kwh": "Capacité de la batterie domestique",
-          "battery_reserve_pct": "Réserve de la batterie domestique",
-          "battery_charge_kw": "Puissance de charge de la batterie sur le réseau",
-          "inverter_kw": "Puissance de l'onduleur",
-          "resale_ct": "Prix de revente",
-          "battery_min_gain_ct": "Gain minimal pour charger la batterie sur le réseau",
-          "car_capacity_kwh": "Capacité de la batterie de la voiture",
-          "car_charge_kw": "Puissance de la borne",
-          "car_target_pct": "Objectif de charge de la voiture",
-          "dishwasher_minutes": "Durée du programme du lave-vaisselle",
-          "dishwasher_solar_kwh": "Prévision solaire pour un lavage en journée",
-          "car_min_kwh": "Charge minimale de la voiture",
-          "car_reserve_pct": "Réserve de la voiture",
-          "car_daily_kwh": "Énergie de la voiture par jour",
-          "trip_keyword": "Mot-clé de voyage",
-          "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses"
-        },
-        "data_description": {
-          "max_power_kw": "Ce que permet l'abonnement, moins ce que la maison garde pour elle.",
-          "peak_load_kwh": "Énergie consommée entre la fin et le début des heures creuses, avant le solaire. Utilisée sans entité de consommation de la maison, ou tant que son historique est vide.",
-          "peak_load_days": "Nombre de jours passés dont la moyenne donne la consommation en heures pleines : des jours de la couleur de demain s'il y en a au moins 3, sinon les plus récents.",
-          "battery_min_gain_ct": "Par kWh restitué par la batterie, après ses pertes. À régler sur ce que coûte un cycle en usure : prix de la batterie divisé par ses cycles garantis et sa capacité.",
-          "car_target_pct": "Utilisé quand aucune entité d'objectif n'est choisie.",
-          "dishwasher_solar_kwh": "Un jour bleu avec au moins cette prévision solaire, le lave-vaisselle tourne autour du pic solaire.",
-          "car_min_kwh": "En dessous, aucune charge n'est prévue.",
-          "car_reserve_pct": "Niveau toujours gardé les nuits blanches et rouges, pour l'imprévu.",
-          "car_daily_kwh": "Utilisée tant que les bilans quotidiens ne l'ont pas apprise à partir du niveau de la voiture.",
-          "trip_keyword": "Les événements du calendrier dont le titre le contient sont des voyages.",
-          "car_starts_at_offpeak": "Activé pour une voiture qui suit son propre programme de charge (elle démarre au début des heures creuses). Désactivé pour une borne pilotée par le planificateur : la charge finit alors juste avant la fin des heures creuses.",
-          "inverter_kw": "Le solaire et la batterie passent par l'onduleur hybride : ensemble, ils ne fournissent jamais plus.",
-          "resale_ct": "Ce que le réseau paie pour l'énergie vendue."
-        },
-        "description": "Ce que le planificateur doit savoir de la maison. Tout se change plus tard dans les options de l'intégration."
-      }
-    },
-    "error": {
-      "same_meter": "Le compteur de la voiture est retiré de celui de la maison : choisissez le compteur de la borne, pas celui de la maison."
-    },
-    "abort": {
-      "already_configured": "Tempo Planner est déjà configuré."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Entités",
-        "data": {
-          "tomorrow_color_entity": "Couleur Tempo de demain",
-          "today_color_entity": "Couleur Tempo du jour",
-          "solar_tomorrow_entity": "Prévision solaire de demain",
-          "solar_peak_entity": "Heure du pic solaire de demain",
-          "battery_soc_entity": "Charge de la batterie domestique",
-          "car_soc_entity": "Charge de la voiture",
-          "car_plugged_entity": "Voiture branchée",
-          "car_charging_entity": "Voiture en charge",
-          "trip_calendar_entity": "Calendrier des voyages",
-          "car_target_entity": "Objectif de charge de la voiture",
-          "house_energy_entity": "Consommation de la maison",
-          "car_energy_entity": "Énergie de charge de la voiture",
-          "price_blue_offpeak_entity": "Tarif bleu heures creuses",
-          "price_blue_peak_entity": "Tarif bleu heures pleines",
-          "price_white_offpeak_entity": "Tarif blanc heures creuses",
-          "price_white_peak_entity": "Tarif blanc heures pleines",
-          "price_red_offpeak_entity": "Tarif rouge heures creuses",
-          "price_red_peak_entity": "Tarif rouge heures pleines"
-        },
-        "data_description": {
-          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
-          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc.",
-          "solar_tomorrow_entity": "Énergie attendue demain, en kWh.",
-          "solar_peak_entity": "Heure de la plus forte puissance solaire prévue demain.",
-          "battery_soc_entity": "Niveau de charge de la batterie de la maison, en %.",
-          "car_soc_entity": "Niveau de charge de la voiture, en %.",
-          "car_plugged_entity": "Un capteur binaire, ou un état du branchement qui vaut « plugged » quand elle est branchée.",
-          "car_charging_entity": "Un capteur binaire actif pendant la charge de la voiture. Avec le niveau de la voiture, il montre dans le bilan quotidien quand elle a réellement chargé.",
-          "trip_calendar_entity": "Les événements dont le titre contient le mot-clé de voyage signalent un long trajet : la voiture est remplie la veille.",
-          "car_target_entity": "L'objectif réglé dans la voiture, en %. Sans lui, celui des réglages est utilisé.",
-          "house_energy_entity": "Un compteur d'énergie de ce que consomme la maison (kWh, avec statistiques à long terme), pas le soutirage réseau. Son historique remplace le réglage de consommation en heures pleines.",
-          "car_energy_entity": "Un compteur d'énergie de la borne de la voiture (kWh, avec statistiques à long terme). Seulement si le compteur de la maison ci-dessus inclut la borne : sa consommation horaire est alors retirée de l'historique de la maison.",
-          "price_red_peak_entity": "Tarifs en €/kWh. Sans entité, un tarif Tempo par défaut est utilisé (bleu 0,1356 / 0,1654, blanc 0,1536 / 0,1921, rouge 0,1611 / 0,73)."
+          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
         }
       },
-      "settings": {
-        "title": "Maison",
+      "reconfigure": {
+        "title": "Couleurs Tempo",
+        "description": "Les autres réglages sont dans le panneau Tempo Planner.",
         "data": {
-          "offpeak_start": "Début des heures creuses",
-          "offpeak_end": "Fin des heures creuses",
-          "max_power_kw": "Puissance disponible pour les charges planifiées",
-          "peak_load_kwh": "Consommation de la maison en heures pleines",
-          "peak_load_days": "Jours d'historique",
-          "battery_capacity_kwh": "Capacité de la batterie domestique",
-          "battery_reserve_pct": "Réserve de la batterie domestique",
-          "battery_charge_kw": "Puissance de charge de la batterie sur le réseau",
-          "inverter_kw": "Puissance de l'onduleur",
-          "resale_ct": "Prix de revente",
-          "battery_min_gain_ct": "Gain minimal pour charger la batterie sur le réseau",
-          "car_capacity_kwh": "Capacité de la batterie de la voiture",
-          "car_charge_kw": "Puissance de la borne",
-          "car_target_pct": "Objectif de charge de la voiture",
-          "dishwasher_minutes": "Durée du programme du lave-vaisselle",
-          "dishwasher_solar_kwh": "Prévision solaire pour un lavage en journée",
-          "car_min_kwh": "Charge minimale de la voiture",
-          "car_reserve_pct": "Réserve de la voiture",
-          "car_daily_kwh": "Énergie de la voiture par jour",
-          "trip_keyword": "Mot-clé de voyage",
-          "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses"
+          "tomorrow_color_entity": "Couleur Tempo de demain",
+          "today_color_entity": "Couleur Tempo du jour"
         },
         "data_description": {
-          "max_power_kw": "Ce que permet l'abonnement, moins ce que la maison garde pour elle.",
-          "peak_load_kwh": "Énergie consommée entre la fin et le début des heures creuses, avant le solaire. Utilisée sans entité de consommation de la maison, ou tant que son historique est vide.",
-          "peak_load_days": "Nombre de jours passés dont la moyenne donne la consommation en heures pleines : des jours de la couleur de demain s'il y en a au moins 3, sinon les plus récents.",
-          "battery_min_gain_ct": "Par kWh restitué par la batterie, après ses pertes. À régler sur ce que coûte un cycle en usure : prix de la batterie divisé par ses cycles garantis et sa capacité.",
-          "car_target_pct": "Utilisé quand aucune entité d'objectif n'est choisie.",
-          "dishwasher_solar_kwh": "Un jour bleu avec au moins cette prévision solaire, le lave-vaisselle tourne autour du pic solaire.",
-          "car_min_kwh": "En dessous, aucune charge n'est prévue.",
-          "car_reserve_pct": "Niveau toujours gardé les nuits blanches et rouges, pour l'imprévu.",
-          "car_daily_kwh": "Utilisée tant que les bilans quotidiens ne l'ont pas apprise à partir du niveau de la voiture.",
-          "trip_keyword": "Les événements du calendrier dont le titre le contient sont des voyages.",
-          "car_starts_at_offpeak": "Activé pour une voiture qui suit son propre programme de charge (elle démarre au début des heures creuses). Désactivé pour une borne pilotée par le planificateur : la charge finit alors juste avant la fin des heures creuses.",
-          "inverter_kw": "Le solaire et la batterie passent par l'onduleur hybride : ensemble, ils ne fournissent jamais plus.",
-          "resale_ct": "Ce que le réseau paie pour l'énergie vendue."
-        },
-        "description": "Ce que le planificateur doit savoir de la maison."
+          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
+          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
+        }
       }
     },
-    "error": {
-      "same_meter": "Le compteur de la voiture est retiré de celui de la maison : choisissez le compteur de la borne, pas celui de la maison."
+    "abort": {
+      "already_configured": "Tempo Planner est déjà configuré.",
+      "reconfigure_successful": "Les couleurs sont enregistrées."
     }
   },
   "entity": {
