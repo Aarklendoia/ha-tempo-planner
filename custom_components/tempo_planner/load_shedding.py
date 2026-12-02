@@ -51,6 +51,8 @@ _MISSING = (None, STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 # The power delays are counted on this tick, between readings.
 POWER_TICK = timedelta(seconds=5)
+# Finished sheddings kept, to estimate what they saved.
+SHEDS_KEPT = timedelta(days=400)
 # Below this, an appliance draws nothing worth shedding.
 IDLE_KW = 0.05
 
@@ -111,6 +113,8 @@ class ShedState:
     # Shed by power: when, and what it drew then.
     since: datetime | None = None
     power_kw: float | None = None
+    # When the shedding started, whatever its reason.
+    started: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -122,6 +126,7 @@ class ShedState:
             "seen": self.seen,
             "since": self.since.isoformat() if self.since else None,
             "power_kw": self.power_kw,
+            "started": self.started.isoformat() if self.started else None,
         }
 
     @classmethod
@@ -135,6 +140,7 @@ class ShedState:
             seen=data.get("seen"),
             since=dt_util.parse_datetime(t) if (t := data.get("since")) else None,
             power_kw=data.get("power_kw"),
+            started=dt_util.parse_datetime(t) if (t := data.get("started")) else None,
         )
 
 
@@ -154,6 +160,8 @@ class LoadShedder:
         )
         self.appliances: dict[str, Appliance] = {}
         self.states: dict[str, ShedState] = {}
+        # Finished sheddings: the appliance, its start and its end.
+        self.sheds: list[tuple[str, datetime, datetime]] = []
         self._lock = asyncio.Lock()
         self._unsubs: list[Callable[[], None]] = []
         self._unsub_watch: Callable[[], None] | None = None
@@ -188,6 +196,9 @@ class LoadShedder:
             self.power = PowerSettings.from_dict(stored.get("power") or {})
         except (TypeError, ValueError):
             _LOGGER.warning("Ignoring stored power settings that cannot be read")
+        for appliance_id, start, end in stored.get("sheds", []):
+            if (begin := dt_util.parse_datetime(start)) and (finish := dt_util.parse_datetime(end)):
+                self.sheds.append((appliance_id, begin, finish))
         for day, color in stored.get("announced", {}).items():
             try:
                 self._announced[date.fromisoformat(day)] = Color(color)
@@ -414,6 +425,7 @@ class LoadShedder:
         reason: ShedReason = ShedReason.TARIFF,
     ) -> None:
         state.shed, state.reason, state.until = True, reason, until
+        state.started = dt_util.now()
         if (seen := self.hass.states.get(appliance.watched_entity)) is not None:
             state.seen = seen.context.id
         current = self.hass.states.get(appliance.entity_id)
@@ -437,6 +449,7 @@ class LoadShedder:
         self, appliance: Appliance, state: ShedState, follow_schedule: bool = True
     ) -> None:
         self.states[appliance.id] = ShedState()
+        self._log_shed(appliance, state)
         # With a schedule for today's colour, it says what the appliance does next.
         if follow_schedule and await self._follow_schedule(appliance, self.color()):
             return
@@ -448,6 +461,34 @@ class LoadShedder:
             mode = _mode(appliance, current)
             if state.saved and mode == appliance.reduced_option and state.saved != mode:
                 await self._set_mode(appliance, state.saved)
+
+    def _log_shed(self, appliance: Appliance, state: ShedState) -> None:
+        """Remember a finished shedding; an alert-only appliance avoided nothing."""
+        if state.started is None or appliance.behaviour is Behaviour.ALERT:
+            return
+        now = dt_util.now()
+        oldest = now - SHEDS_KEPT
+        self.sheds = [s for s in self.sheds if s[2] >= oldest]
+        self.sheds.append((appliance.id, state.started, now))
+
+    def shed_spells(self, start: datetime, end: datetime) -> list[tuple[str, datetime, datetime]]:
+        """The sheddings within [start, end], the ones in progress included."""
+        now = dt_util.now()
+        spells = list(self.sheds)
+        for appliance_id, state in self.states.items():
+            appliance = self.appliances.get(appliance_id)
+            if (
+                state.shed
+                and state.started is not None
+                and appliance is not None
+                and appliance.behaviour is not Behaviour.ALERT
+            ):
+                spells.append((appliance_id, state.started, now))
+        return [
+            (appliance_id, max(begin, start), min(finish, end))
+            for appliance_id, begin, finish in spells
+            if begin < end and finish > start
+        ]
 
     # --- Schedules --------------------------------------------------------
 
@@ -733,6 +774,7 @@ class LoadShedder:
             "states": {k: s.to_dict() for k, s in self.states.items() if s.shed},
             "announced": {d.isoformat(): str(c) for d, c in self._announced.items()},
             "power": self.power.to_dict(),
+            "sheds": [[a, s.isoformat(), e.isoformat()] for a, s, e in self.sheds],
         }
 
     def status(self, appliance_id: str) -> ShedState:

@@ -142,7 +142,14 @@ they supplied, and what it saved: the solar used as it was produced saves the
 purchase at the hour's price; the battery saves the purchase when it gives energy
 back, less what that energy cost when it was charged (the grid's price at that hour,
 or the resale price for solar, the battery's efficiency included). The energy sold
-is counted at the resale price.
+is counted at the resale price. The shedding's savings are estimated: what each
+appliance drew over the hour before it was shed (its set power without a power
+sensor), less what it still drew while shed, priced at each hour shed; an appliance
+that catches up later still uses that energy. The shedder keeps a log of its
+sheddings for this (400 days), completed by the recorder's history before it.
+
+The *Now* tab sums up today's energy: off-peak and peak hours in kWh and €, and
+what was saved.
 
 At 06:00 the current colour entity of RTE Tempo lags a few seconds behind: the
 colour announced the day before is used until it catches up.
@@ -342,7 +349,12 @@ fourni et ce qu'ils ont fait économiser : le solaire consommé directement,
 l'achat évité au prix de l'heure ; la batterie, l'achat évité quand elle se
 décharge, moins ce qu'a coûté cette énergie au moment de la charge (le prix du
 réseau à cette heure-là, ou le prix de revente pour le solaire, rendement
-compris). L'énergie revendue compte au prix de revente.
+compris). L'énergie revendue compte au prix de revente. Les économies du
+délestage sont estimées : ce que chaque appareil consommait l'heure avant le
+délestage (sa puissance réglée sans capteur), moins ce qu'il consommait encore
+pendant, au prix de chaque heure délestée ; un appareil qui rattrape ensuite
+consomme quand même cette énergie. L'onglet *Maintenant* résume l'énergie du
+jour : heures creuses et pleines en kWh et en €, et les économies.
 
 **Annonces** : l'onglet *Annonces* annonce la couleur de demain, une fois par
 jour et par couleur, avec les appareils délestés ce jour-là et, la veille d'un
