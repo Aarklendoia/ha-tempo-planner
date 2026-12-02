@@ -28,6 +28,9 @@ const TEXTS = {
     unknown: "Unknown",
     peak_until: "Peak hours until {time}",
     offpeak_until: "Off-peak hours until {time}",
+    cal_previous: "Previous month",
+    cal_next: "Next month",
+    cal_day: "{date}: {color}",
     shed_now: "Shed now",
     nothing_shed: "No appliance is shed.",
     no_today_color:
@@ -235,6 +238,9 @@ const TEXTS = {
     unknown: "Inconnu",
     peak_until: "Heures pleines jusqu'à {time}",
     offpeak_until: "Heures creuses jusqu'à {time}",
+    cal_previous: "Mois précédent",
+    cal_next: "Mois suivant",
+    cal_day: "{date} : {color}",
     shed_now: "Délestés en ce moment",
     nothing_shed: "Aucun appareil délesté.",
     no_today_color:
@@ -685,6 +691,7 @@ class TempoPlannerPanel extends LitElement {
     _energyScale: { state: true },
     _energyAnchor: { state: true },
     _energyUnit: { state: true },
+    _calMonth: { state: true },
     _energyWidth: { state: true },
     _energyHover: { state: true },
     _todayEnergy: { state: true },
@@ -962,6 +969,89 @@ class TempoPlannerPanel extends LitElement {
     return html`<span class="chip ${color || "unknown"}">${this._t(color || "unknown")}</span>`;
   }
 
+  // A month of Tempo days in their colours; a day opens in the Energy tab.
+  _renderCalendar() {
+    const s = this._snapshot;
+    const today = this._tempoToday();
+    const colors = { ...(s.colors || {}), [today]: s.today };
+    const tomorrow = addDays(today, 1);
+    if (s.tomorrow && s.tomorrow !== "unknown") colors[tomorrow] = s.tomorrow;
+    const month = this._calMonth || `${today.slice(0, 7)}-01`;
+    const date = localDay(month);
+    const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    // Monday first: the blank cells before the 1st.
+    const blanks = (date.getDay() + 6) % 7;
+    const known = Object.keys(colors).sort();
+    const earliest = known.length ? `${known[0].slice(0, 7)}-01` : month;
+    const latest = `${(colors[tomorrow] ? tomorrow : today).slice(0, 7)}-01`;
+    const shift = (step) => {
+      const next = shiftPeriod("month", month, step);
+      this._calMonth = next === `${today.slice(0, 7)}-01` ? null : next;
+    };
+    // Weekday initials, from a known Monday.
+    const weekdays = [...Array(7)].map((_, i) =>
+      this._date(addDays("2024-01-01", i), { weekday: "narrow" }),
+    );
+    const count = { red: 0, white: 0, blue: 0 };
+    const cells = [...Array(days)].map((_, i) => {
+      const iso = isoDay(new Date(date.getFullYear(), date.getMonth(), i + 1));
+      const color = colors[iso];
+      if (color in count) count[color] += 1;
+      const label = this._t("cal_day", {
+        date: this._date(iso, { weekday: "long", day: "numeric", month: "long" }),
+        color: this._t(color || "unknown"),
+      });
+      const classes = `cal-day ${color || "none"}${iso === today ? " today" : ""}`;
+      return iso <= today && color
+        ? html`<button
+            class=${classes}
+            title=${label}
+            aria-label=${label}
+            @click=${() => {
+              this._select("energy");
+              this._showEnergy("day", iso === today ? null : iso);
+            }}
+          >
+            ${i + 1}
+          </button>`
+        : html`<span class=${classes} title=${color ? label : nothing}>${i + 1}</span>`;
+    });
+    return html`<div class="calendar">
+      <div class="cal-head">
+        <button
+          class="icon-button"
+          title=${this._t("cal_previous")}
+          aria-label=${this._t("cal_previous")}
+          ?disabled=${month <= earliest}
+          @click=${() => shift(-1)}
+        >
+          <ha-icon icon="mdi:chevron-left"></ha-icon>
+        </button>
+        <span class="period-name">${this._date(month, { month: "long", year: "numeric" })}</span>
+        <button
+          class="icon-button"
+          title=${this._t("cal_next")}
+          aria-label=${this._t("cal_next")}
+          ?disabled=${month >= latest}
+          @click=${() => shift(1)}
+        >
+          <ha-icon icon="mdi:chevron-right"></ha-icon>
+        </button>
+      </div>
+      <div class="cal-grid">
+        ${weekdays.map((d) => html`<span class="cal-weekday">${d}</span>`)}
+        ${[...Array(blanks)].map(() => html`<span></span>`)} ${cells}
+      </div>
+      <div class="cal-counts">
+        ${Object.entries(count).map(
+          ([color, n]) => html`<span title=${this._t(color)}
+            ><i class="cal-day ${color}"></i>${n}</span
+          >`,
+        )}
+      </div>
+    </div>`;
+  }
+
   _renderNow() {
     const s = this._snapshot;
     const shed = s.appliances.filter((a) => a.status.shed);
@@ -990,6 +1080,7 @@ class TempoPlannerPanel extends LitElement {
           <ha-icon icon=${s.offpeak ? "mdi:weather-night" : "mdi:white-balance-sunny"}></ha-icon>
           ${period}
         </div>
+        ${this._renderCalendar()}
       </div>
       ${this._renderTodayEnergy()} ${this._renderHome()}
       <div class="card">
@@ -3502,6 +3593,94 @@ class TempoPlannerPanel extends LitElement {
       gap: 8px;
       margin-top: 16px;
       color: var(--secondary-text-color);
+    }
+    .calendar {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--divider-color);
+    }
+    .cal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+    .cal-weekday {
+      text-align: center;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+      text-transform: uppercase;
+    }
+    .cal-day {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font: inherit;
+      font-size: 12px;
+      padding: 0;
+      color: var(--secondary-text-color);
+      background: none;
+    }
+    button.cal-day {
+      cursor: pointer;
+    }
+    button.cal-day:hover {
+      filter: brightness(1.1);
+      outline: 2px solid var(--primary-color);
+      outline-offset: 1px;
+    }
+    .cal-day.blue {
+      background: #1e88e5;
+      color: #fff;
+    }
+    .cal-day.white {
+      background: #fff;
+      color: #212121;
+      border-color: var(--divider-color);
+    }
+    .cal-day.red {
+      background: #e53935;
+      color: #fff;
+    }
+    .cal-day.none {
+      opacity: 0.6;
+    }
+    .cal-day.unknown {
+      border-color: var(--divider-color);
+    }
+    .cal-day.today {
+      box-shadow:
+        0 0 0 2px var(--card-background-color, #fff),
+        0 0 0 4px var(--primary-text-color);
+      font-weight: 700;
+    }
+    .cal-counts {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--secondary-text-color);
+    }
+    .cal-counts span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cal-counts .cal-day {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
     }
     .chip {
       display: inline-block;
