@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.17.0...v0.18.0) (2026-12-02)
+
+
+### Features
+
+* all the settings in the panel, one card per subject ([#96](https://github.com/Aarklendoia/ha-tempo-planner/issues/96)) ([998378b](https://github.com/Aarklendoia/ha-tempo-planner/commit/998378b700ac3433d0f0bcf1429d5c2cbd066e1a)), closes [#95](https://github.com/Aarklendoia/ha-tempo-planner/issues/95)
+
 ## [0.17.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.16.0...v0.17.0) (2026-12-02)
 
 
