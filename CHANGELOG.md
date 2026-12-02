@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.16.0...v0.17.0) (2026-12-02)
+
+
+### Features
+
+* a calendar of the days' colours on the Now tab ([#93](https://github.com/Aarklendoia/ha-tempo-planner/issues/93)) ([f41729f](https://github.com/Aarklendoia/ha-tempo-planner/commit/f41729f9e6451c4d4ed3aabb15a6b59df4552ced)), closes [#92](https://github.com/Aarklendoia/ha-tempo-planner/issues/92)
+
 ## [0.16.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.15.1...v0.16.0) (2026-12-02)
 
 
