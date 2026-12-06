@@ -19,9 +19,12 @@ async def reply(client) -> dict:
     return message
 
 
-async def setup(hass: HomeAssistant) -> MockConfigEntry:
+async def setup(hass: HomeAssistant, entities: dict | None = None) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=const.DOMAIN, data=ENTITIES, options=SETTINGS, unique_id=const.DOMAIN
+        domain=const.DOMAIN,
+        data={**ENTITIES, **(entities or {})},
+        options=SETTINGS,
+        unique_id=const.DOMAIN,
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -143,6 +146,51 @@ async def test_days_left_from_rte_tempo(hass: HomeAssistant, house, hass_ws_clie
     assert (await client.receive_json())["success"]
     home = (await client.receive_json())["event"]["house"]
     assert (home["red_left"], home["white_left"], home["days_left_source"]) == (20, 34, "rte")
+
+
+async def test_days_left_from_jour_tempo(hass: HomeAssistant, house, hass_ws_client) -> None:
+    """The Jour Tempo integration's own count, its colours in lower case."""
+    jourtempo = MockConfigEntry(domain="jourtempo")
+    jourtempo.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for key in (
+        "couleur_aujourdhui",
+        "couleur_demain",
+        "jours_restants_bleu",
+        "jours_restants_blanc",
+        "jours_restants_rouge",
+    ):
+        registry.async_get_or_create(
+            "sensor",
+            "jourtempo",
+            f"jourtempo_{key}",
+            config_entry=jourtempo,
+            suggested_object_id=f"jourtempo_{key}",
+        )
+    hass.states.async_set("sensor.jourtempo_couleur_aujourdhui", "bleu")
+    hass.states.async_set("sensor.jourtempo_couleur_demain", "blanc")
+    hass.states.async_set("sensor.jourtempo_jours_restants_bleu", "250")
+    hass.states.async_set("sensor.jourtempo_jours_restants_blanc", "40")
+    hass.states.async_set("sensor.jourtempo_jours_restants_rouge", "21")
+    await setup(
+        hass,
+        {
+            const.CONF_TODAY_COLOR: "sensor.jourtempo_couleur_aujourdhui",
+            const.CONF_TOMORROW_COLOR: "sensor.jourtempo_couleur_demain",
+        },
+    )
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "tempo_planner/subscribe"})
+    assert (await client.receive_json())["success"]
+    event = (await client.receive_json())["event"]
+    # Its lower-case colours are read like the others.
+    assert (event["today"], event["tomorrow"]) == ("blue", "white")
+    home = event["house"]
+    assert (home["red_left"], home["white_left"], home["days_left_source"]) == (
+        21,
+        40,
+        "jourtempo",
+    )
 
 
 async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:

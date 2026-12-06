@@ -42,8 +42,17 @@ from .review import (
 )
 from .solar import hourly_profile
 
-# The RTE Tempo integration's days left, by the end of their unique id.
-RTE_DAYS_LEFT = {Color.RED: "_days_left_red", Color.WHITE: "_days_left_white"}
+# The days left of the Tempo integrations, by the end of their unique id; each
+# integration by its domain, with the source the panel is told.
+DAYS_LEFT_SENSORS: dict[str, tuple[str, dict[Color, str]]] = {
+    # RTE Tempo, https://github.com/hekmon/rtetempo
+    "rtetempo": ("rte", {Color.RED: "_days_left_red", Color.WHITE: "_days_left_white"}),
+    # Jour Tempo, https://github.com/jourtempo/ha-jourtempo
+    "jourtempo": (
+        "jourtempo",
+        {Color.RED: "_jours_restants_rouge", Color.WHITE: "_jours_restants_blanc"},
+    ),
+}
 
 if TYPE_CHECKING:
     from .announcer import Announcer
@@ -180,25 +189,24 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         }
 
     def _days_left(self, inputs: Inputs) -> dict[str, Any]:
-        """From the RTE Tempo integration's sensors, else counted from the colours."""
+        """From the Tempo integration's sensors (RTE Tempo, Jour Tempo), else counted."""
         from homeassistant.helpers import entity_registry as er
 
         registry = er.async_get(self.hass)
         color_entity = self._config.get(const.CONF_TODAY_COLOR)
         entry = registry.async_get(color_entity) if color_entity else None
+        source, suffixes = DAYS_LEFT_SENSORS.get(entry.platform if entry else "", ("", {}))
         found: dict[Color, int] = {}
-        if entry is not None and entry.config_entry_id:
+        if entry is not None and entry.config_entry_id and suffixes:
             for other in er.async_entries_for_config_entry(registry, entry.config_entry_id):
-                for color, suffix in RTE_DAYS_LEFT.items():
+                for color, suffix in suffixes.items():
                     state = self.hass.states.get(other.entity_id)
                     if other.unique_id.endswith(suffix) and state is not None:
                         try:
                             found[color] = int(float(state.state))
                         except ValueError:
                             continue
-        if len(found) == len(RTE_DAYS_LEFT):
-            source = "rte"
-        else:
+        if not suffixes or len(found) != len(suffixes):
             source = "count"
             today = tempo_day(inputs.now, self._settings)
             found = days_left({**(self._colors or {}), today: inputs.today}, today, inputs.tomorrow)
