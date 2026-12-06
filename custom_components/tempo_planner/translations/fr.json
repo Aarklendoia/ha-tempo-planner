@@ -9,8 +9,8 @@
           "today_color_entity": "Couleur Tempo du jour"
         },
         "data_description": {
-          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
-          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
+          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo).",
+          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
         }
       },
       "reconfigure": {
@@ -21,8 +21,8 @@
           "today_color_entity": "Couleur Tempo du jour"
         },
         "data_description": {
-          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
-          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
+          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo).",
+          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
         }
       }
     },

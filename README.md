@@ -33,7 +33,8 @@ Assistant (français, anglais). *Captures sur des données d'exemple.*
 - l'énergie du jour en heures creuses et pleines, en kWh et en €, et ce qui a
   été économisé ;
 - la batterie domestique, la voiture, le départ prévu du lave-vaisselle et les
-  jours rouges et blancs restants de l'année Tempo ;
+  jours rouges et blancs restants de l'année Tempo (ceux de RTE Tempo ou de
+  Jour Tempo quand la couleur du jour en vient, sinon comptés) ;
 - ce qui est délesté en ce moment.
 
 ![L'onglet Énergie un jour bleu : la voiture et la batterie qui chargent à partir de 22 h, hachurées sur les barres des heures creuses](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-day.png)
@@ -271,10 +272,15 @@ Tempo Planner*.
 L'installation ne demande que les couleurs Tempo ; tout le reste se règle dans
 l'onglet *Réglages* du panneau (et *Reconfigurer* change les couleurs si le
 panneau ne s'ouvre pas). Seule la couleur de demain est obligatoire : n'importe
-quel capteur qui vaut `Bleu`/`Blanc`/`Rouge` ou `blue`/`white`/`red`, comme la
-prochaine couleur de l'intégration [RTE Tempo](https://github.com/hekmon/rtetempo).
-Sans la couleur du jour (la couleur actuelle de RTE Tempo), la nuit est comptée
-comme blanche et le délestage ne fonctionne pas.
+quel capteur qui vaut `Bleu`/`Blanc`/`Rouge` ou `blue`/`white`/`red` (la casse
+n'importe pas), comme la prochaine couleur de l'intégration
+[RTE Tempo](https://github.com/hekmon/rtetempo) ou la couleur de demain de
+[Jour Tempo](https://github.com/jourtempo/ha-jourtempo)
+(`sensor.jourtempo_couleur_demain`). Sans la couleur du jour (la couleur
+actuelle de RTE Tempo, ou `sensor.jourtempo_couleur_aujourdhui`), la nuit est
+comptée comme blanche et le délestage ne fonctionne pas. Quand la couleur du
+jour vient de l'une de ces deux intégrations, les jours rouges et blancs
+restants sont les siens.
 
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
@@ -377,7 +383,10 @@ the dishwasher's delayed start act, on the appliances you give them.
 Install it from HACS as a custom repository
 (`https://github.com/Aarklendoia/ha-tempo-planner`, category *Integration*),
 then add the integration: setting up asks only for the Tempo colours (for
-example from the [RTE Tempo](https://github.com/hekmon/rtetempo) integration).
+example from the [RTE Tempo](https://github.com/hekmon/rtetempo) or
+[Jour Tempo](https://github.com/jourtempo/ha-jourtempo) integration; when
+today's colour comes from one of them, its red and white days left are used
+too).
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

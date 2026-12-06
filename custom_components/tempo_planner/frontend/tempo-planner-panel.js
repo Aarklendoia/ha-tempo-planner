@@ -636,8 +636,8 @@ const SETTING_TEXTS = {
       "car_starts_at_offpeak": "The car starts charging when the off-peak hours open"
     },
     "help": {
-      "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
-      "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white.",
+      "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow).",
+      "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white.",
       "solar_tomorrow_entity": "Energy expected tomorrow, in kWh.",
       "solar_peak_entity": "Time of tomorrow's highest solar power.",
       "battery_soc_entity": "State of charge of the home battery, in %.",
@@ -707,8 +707,8 @@ const SETTING_TEXTS = {
       "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses"
     },
     "help": {
-      "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo).",
-      "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc.",
+      "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo).",
+      "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc.",
       "solar_tomorrow_entity": "Énergie attendue demain, en kWh.",
       "solar_peak_entity": "Heure de la plus forte puissance solaire prévue demain.",
       "battery_soc_entity": "Niveau de charge de la batterie de la maison, en %.",
