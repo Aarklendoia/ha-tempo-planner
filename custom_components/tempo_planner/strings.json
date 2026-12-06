@@ -9,8 +9,8 @@
           "today_color_entity": "Today's Tempo colour"
         },
         "data_description": {
-          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
-          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white."
+          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow).",
+          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white."
         }
       },
       "reconfigure": {
@@ -21,8 +21,8 @@
           "today_color_entity": "Today's Tempo colour"
         },
         "data_description": {
-          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour).",
-          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration). The night is billed at its off-peak price; unknown counts as white."
+          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow).",
+          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white."
         }
       }
     },

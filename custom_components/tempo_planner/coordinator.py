@@ -204,7 +204,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
                     if other.unique_id.endswith(suffix) and state is not None:
                         try:
                             found[color] = int(float(state.state))
-                        except ValueError:
+                        except (ValueError, OverflowError):
+                            # Not a number, or not a finite one ("inf").
                             continue
         if not suffixes or len(found) != len(suffixes):
             source = "count"

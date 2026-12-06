@@ -384,8 +384,9 @@ Install it from HACS as a custom repository
 (`https://github.com/Aarklendoia/ha-tempo-planner`, category *Integration*),
 then add the integration: setting up asks only for the Tempo colours (for
 example from the [RTE Tempo](https://github.com/hekmon/rtetempo) or
-[Jour Tempo](https://github.com/jourtempo/ha-jourtempo) integration, whose
-red and white days left are then used too).
+[Jour Tempo](https://github.com/jourtempo/ha-jourtempo) integration; when
+today's colour comes from one of them, its red and white days left are used
+too).
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

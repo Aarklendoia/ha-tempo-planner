@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tempo_planner import const
@@ -148,8 +149,15 @@ async def test_days_left_from_rte_tempo(hass: HomeAssistant, house, hass_ws_clie
     assert (home["red_left"], home["white_left"], home["days_left_source"]) == (20, 34, "rte")
 
 
-async def test_days_left_from_jour_tempo(hass: HomeAssistant, house, hass_ws_client) -> None:
-    """The Jour Tempo integration's own count, its colours in lower case."""
+@pytest.mark.parametrize(
+    ("red", "expected"),
+    [("21", (21, 40, "jourtempo")), ("inf", (22, 42, "count"))],
+)
+async def test_days_left_from_jour_tempo(
+    hass: HomeAssistant, house, hass_ws_client, red, expected
+) -> None:
+    """The Jour Tempo integration's own count, its colours in lower case; counted
+    when one of its figures is not a number."""
     jourtempo = MockConfigEntry(domain="jourtempo")
     jourtempo.add_to_hass(hass)
     registry = er.async_get(hass)
@@ -171,7 +179,7 @@ async def test_days_left_from_jour_tempo(hass: HomeAssistant, house, hass_ws_cli
     hass.states.async_set("sensor.jourtempo_couleur_demain", "blanc")
     hass.states.async_set("sensor.jourtempo_jours_restants_bleu", "250")
     hass.states.async_set("sensor.jourtempo_jours_restants_blanc", "40")
-    hass.states.async_set("sensor.jourtempo_jours_restants_rouge", "21")
+    hass.states.async_set("sensor.jourtempo_jours_restants_rouge", red)
     await setup(
         hass,
         {
@@ -186,11 +194,7 @@ async def test_days_left_from_jour_tempo(hass: HomeAssistant, house, hass_ws_cli
     # Its lower-case colours are read like the others.
     assert (event["today"], event["tomorrow"]) == ("blue", "white")
     home = event["house"]
-    assert (home["red_left"], home["white_left"], home["days_left_source"]) == (
-        21,
-        40,
-        "jourtempo",
-    )
+    assert (home["red_left"], home["white_left"], home["days_left_source"]) == expected
 
 
 async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
