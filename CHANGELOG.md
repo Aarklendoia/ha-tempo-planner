@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.18.1...v0.19.0) (2026-12-06)
+
+
+### Features
+
+* Jour Tempo as well as RTE Tempo, their days left included ([#103](https://github.com/Aarklendoia/ha-tempo-planner/issues/103)) ([71f9d3c](https://github.com/Aarklendoia/ha-tempo-planner/commit/71f9d3ccfefde6c390fea27d2f25a35905d69d85))
+
 ## [0.18.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.18.0...v0.18.1) (2026-12-02)
 
 
