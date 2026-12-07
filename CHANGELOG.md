@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.21.0...v0.22.0) (2026-12-07)
+
+
+### Features
+
+* raise Repairs issues for missing entities and silent failures ([#116](https://github.com/Aarklendoia/ha-tempo-planner/issues/116)) ([dca28de](https://github.com/Aarklendoia/ha-tempo-planner/commit/dca28def74d5cef17ab12d63abc6b412a89f3445)), closes [#114](https://github.com/Aarklendoia/ha-tempo-planner/issues/114)
+
 ## [0.21.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.20.0...v0.21.0) (2026-12-07)
 
 
