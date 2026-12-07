@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.23.0...v0.24.0) (2026-12-07)
+
+
+### Features
+
+* daily summary by device, in the panel and at the end of the day ([#124](https://github.com/Aarklendoia/ha-tempo-planner/issues/124)) ([6af14c3](https://github.com/Aarklendoia/ha-tempo-planner/commit/6af14c3258b5f12014cbd972bf36021b8107b082)), closes [#123](https://github.com/Aarklendoia/ha-tempo-planner/issues/123)
+* show the Energy dashboard's devices on the power chart ([#121](https://github.com/Aarklendoia/ha-tempo-planner/issues/121)) ([be02b7f](https://github.com/Aarklendoia/ha-tempo-planner/commit/be02b7f7b50809e44cdb1ef007649d3bb1c07070)), closes [#120](https://github.com/Aarklendoia/ha-tempo-planner/issues/120)
+
 ## [0.23.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.22.0...v0.23.0) (2026-12-07)
 
 
