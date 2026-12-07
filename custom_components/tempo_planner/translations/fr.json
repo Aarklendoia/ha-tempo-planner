@@ -322,5 +322,59 @@
         "name": "Délestage en puissance"
       }
     }
+  },
+  "issues": {
+    "missing_entity_settings": {
+      "title": "L'entité {target} n'existe plus",
+      "description": "Les réglages de Tempo Planner utilisent {target}, qui n'existe plus : une intégration l'a peut-être recréée sous un autre identifiant. Choisissez la nouvelle entité dans le panneau Tempo Planner, onglet Réglages. Cette alerte disparaît dès que le réglage désigne de nouveau une entité existante."
+    },
+    "missing_entity_appliance": {
+      "title": "L'entité {target} de {name} n'existe plus",
+      "description": "L'appareil {name} utilise {target}, qui n'existe plus : une intégration l'a peut-être recréée sous un autre identifiant. En attendant, {name} n'est pas délesté comme prévu. Choisissez la nouvelle entité dans le panneau Tempo Planner, onglet Appareils."
+    },
+    "missing_entity_announcements": {
+      "title": "L'entité {target} des annonces n'existe plus",
+      "description": "Les annonces utilisent {target}, qui n'existe plus : une intégration l'a peut-être recréée sous un autre identifiant. Choisissez la nouvelle entité dans le panneau Tempo Planner, onglet Annonces."
+    },
+    "missing_service_appliance": {
+      "title": "Le service de notification {target} de {name} n'existe plus",
+      "description": "L'appareil {name} notifie avec {target}, qui n'existe plus. Choisissez un autre service de notification dans le panneau Tempo Planner, onglet Appareils."
+    },
+    "missing_service_announcements": {
+      "title": "Le service de notification {target} des annonces n'existe plus",
+      "description": "Les annonces notifient avec {target}, qui n'existe plus. Choisissez un autre service de notification dans le panneau Tempo Planner, onglet Annonces."
+    },
+    "service_failed": {
+      "title": "Tempo Planner n'a pas pu appeler {service}",
+      "description": "L'appel à {service} a échoué : {error}. L'annonce ou la notification qu'il portait n'a pas été envoyée. Cette alerte disparaît au prochain appel réussi."
+    },
+    "appliance_failed": {
+      "title": "Tempo Planner n'a pas pu piloter {name}",
+      "description": "L'appel à {service} sur {target} a échoué : {error}. {name} n'est peut-être pas délesté, ou pas rendu, comme prévu. Cette alerte disparaît au prochain appel réussi."
+    },
+    "dishwasher_unavailable": {
+      "title": "Le départ différé du lave-vaisselle n'a pas pu être réglé",
+      "description": "{target} n'était pas disponible quand le lave-vaisselle a été préparé : il démarre peut-être tout de suite, au tarif du moment. Vérifiez l'entité dans le panneau Tempo Planner, onglet Réglages."
+    },
+    "dishwasher_unit": {
+      "title": "Le départ différé du lave-vaisselle n'a pas pu être réglé",
+      "description": "{target} est en {unit}, une unité que Tempo Planner ne connaît pas (s, min ou h) : le lave-vaisselle démarre peut-être tout de suite, au tarif du moment. Choisissez une autre entité dans le panneau Tempo Planner, onglet Réglages."
+    },
+    "dishwasher_failed": {
+      "title": "Le départ différé du lave-vaisselle n'a pas pu être réglé",
+      "description": "Le réglage de {target} a échoué : {error}. Le lave-vaisselle démarre peut-être tout de suite, au tarif du moment. Cette alerte disparaît au prochain départ différé réglé."
+    },
+    "unreadable_appliance": {
+      "title": "L'appareil {name} n'a pas pu être lu",
+      "description": "Les réglages enregistrés de l'appareil {name} n'ont pas pu être lus et ont été ignorés : il n'est plus délesté. Ajoutez-le de nouveau dans le panneau Tempo Planner, onglet Appareils, puis ignorez cette alerte."
+    },
+    "unreadable_power": {
+      "title": "Les réglages du délestage en puissance n'ont pas pu être lus",
+      "description": "Les réglages enregistrés du délestage en puissance n'ont pas pu être lus : les valeurs par défaut s'appliquent, le délestage en puissance est désactivé. Réglez-le de nouveau dans le panneau Tempo Planner, onglet Réglages."
+    },
+    "unreadable_announcements": {
+      "title": "Les réglages des annonces n'ont pas pu être lus",
+      "description": "Les réglages enregistrés des annonces n'ont pas pu être lus : les valeurs par défaut s'appliquent, rien n'est annoncé. Réglez-les de nouveau dans le panneau Tempo Planner, onglet Annonces."
+    }
   }
 }

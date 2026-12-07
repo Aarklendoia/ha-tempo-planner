@@ -23,7 +23,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import const
+from . import const, issues
 from .colors import dated_color, read_colors
 from .planner import Color, Settings, tempo_day
 from .shedding import (
@@ -195,8 +195,9 @@ class LoadShedder:
         for data in stored.get("appliances", []):
             try:
                 appliance = Appliance.from_dict(data)
-            except (KeyError, ValueError):
+            except (KeyError, ValueError, TypeError):
                 _LOGGER.warning("Ignoring a stored appliance that cannot be read: %s", data)
+                _report_unreadable(self.hass, data)
                 continue
             self.appliances[appliance.id] = appliance
         self.states = {
@@ -208,6 +209,7 @@ class LoadShedder:
             self.power = PowerSettings.from_dict(stored.get("power") or {})
         except (TypeError, ValueError):
             _LOGGER.warning("Ignoring stored power settings that cannot be read")
+            issues.report(self.hass, issues.UNREADABLE_POWER, "unreadable_power", persistent=True)
         for appliance_id, start, end in stored.get("sheds", []):
             if (begin := dt_util.parse_datetime(start)) and (finish := dt_util.parse_datetime(end)):
                 self.sheds.append((appliance_id, begin, finish))
@@ -289,6 +291,7 @@ class LoadShedder:
                 await self._release(old, state)
             self.appliances[appliance_id] = appliance
             self._save()
+        issues.resolve(self.hass, issues.UNREADABLE_APPLIANCE + appliance.name)
         self._watch()
         if old is None:
             async_dispatcher_send(self.hass, signal_added(self.entry_id), appliance)
@@ -314,6 +317,7 @@ class LoadShedder:
             del self.appliances[appliance_id]
             self.states.pop(appliance_id, None)
             self._save()
+        issues.resolve(self.hass, issues.APPLIANCE_FAILED + appliance_id)
         self._watch()
         registry = er.async_get(self.hass)
         for platform, suffix in (("switch", "shed_enabled"), ("binary_sensor", "shed")):
@@ -473,7 +477,7 @@ class LoadShedder:
         if appliance.behaviour is Behaviour.OFF:
             state.saved = None if _missing(current) else _on_off(current)
             if state.saved == "on":
-                await self._call(appliance.domain, "turn_off", appliance.entity_id)
+                await self._call(appliance, "turn_off")
         elif appliance.behaviour is Behaviour.REDUCED:
             mode = _mode(appliance, current)
             state.saved = mode
@@ -497,7 +501,7 @@ class LoadShedder:
         current = self.hass.states.get(appliance.entity_id)
         if appliance.behaviour is Behaviour.OFF:
             if state.saved == "on" and not _missing(current) and _on_off(current) == "off":
-                await self._call(appliance.domain, "turn_on", appliance.entity_id)
+                await self._call(appliance, "turn_on")
         elif appliance.behaviour is Behaviour.REDUCED:
             mode = _mode(appliance, current)
             if state.saved and mode == appliance.reduced_option and state.saved != mode:
@@ -569,7 +573,7 @@ class LoadShedder:
         if appliance.behaviour is Behaviour.OFF:
             if _on_off(current) != target:
                 service = "turn_on" if target == "on" else "turn_off"
-                await self._call(appliance.domain, service, appliance.entity_id)
+                await self._call(appliance, service)
         elif appliance.behaviour is Behaviour.REDUCED and _mode(appliance, current) != target:
             await self._set_mode(appliance, target)
 
@@ -613,7 +617,7 @@ class LoadShedder:
             if first:
                 # Unavailable when the shedding started: it was on.
                 state.saved = "on"
-            await self._call(appliance.domain, "turn_off", appliance.entity_id)
+            await self._call(appliance, "turn_off")
             if not first:
                 await self._notify(appliance, "turned_on", state.until)
             return first
@@ -676,6 +680,7 @@ class LoadShedder:
             self.power = settings
             self.level, self.power_kw = PowerLevel.NONE, None
             self._save()
+        issues.resolve(self.hass, issues.UNREADABLE_POWER)
         self._start_power()
         await self.async_power_step()
         async_dispatcher_send(self.hass, signal_update(self.entry_id))
@@ -776,7 +781,10 @@ class LoadShedder:
 
     # --- Service calls ----------------------------------------------------
 
-    async def _call(self, domain: str, service: str, entity_id: str, **data: Any) -> None:
+    async def _call(self, appliance: Appliance, service: str, **data: Any) -> None:
+        """Drive the appliance; a refusal is said in Repairs until a call goes through."""
+        domain, entity_id = appliance.domain, appliance.entity_id
+        issue_id = issues.APPLIANCE_FAILED + appliance.id
         try:
             await self.hass.services.async_call(
                 domain, service, {"entity_id": entity_id, **data}, blocking=True
@@ -785,10 +793,21 @@ class LoadShedder:
             _LOGGER.warning(
                 "Load shedding: %s.%s on %s failed: %s", domain, service, entity_id, err
             )
+            issues.report(
+                self.hass,
+                issue_id,
+                "appliance_failed",
+                name=appliance.name,
+                target=entity_id,
+                service=f"{domain}.{service}",
+                error=issues.error_text(err),
+            )
+            return
+        issues.resolve(self.hass, issue_id)
 
     async def _set_mode(self, appliance: Appliance, mode: str | None) -> None:
         service, field, _ = _MODES[appliance.domain]
-        await self._call(appliance.domain, service, appliance.entity_id, **{field: mode})
+        await self._call(appliance, service, **{field: mode})
 
     async def _notify(self, appliance: Appliance, key: str, until: datetime | None) -> None:
         if not appliance.notify:
@@ -803,6 +822,9 @@ class LoadShedder:
             )
         except HomeAssistantError as err:
             _LOGGER.warning("Load shedding: cannot notify with %s: %s", appliance.notify, err)
+            issues.report_service_failed(self.hass, appliance.notify, err)
+            return
+        issues.resolve_service_failed(self.hass, appliance.notify)
 
     # --- Storage ----------------------------------------------------------
 
@@ -847,6 +869,23 @@ class LoadShedder:
             }
             for a in sorted(self.appliances.values(), key=lambda a: (a.priority, a.name))
         ]
+
+
+def _unreadable_name(data: Any) -> str:
+    name = data.get("name") if isinstance(data, dict) else None
+    return str(name) if name else "?"
+
+
+def _report_unreadable(hass: HomeAssistant, data: Any) -> None:
+    """An appliance dropped: kept in Repairs until it is saved again, or the issue ignored."""
+    name = _unreadable_name(data)
+    issues.report(
+        hass,
+        issues.UNREADABLE_APPLIANCE + name,
+        "unreadable_appliance",
+        persistent=True,
+        name=name,
+    )
 
 
 def _schedules_of(appliance: Appliance) -> tuple:

@@ -348,6 +348,28 @@ statistiques à long terme) : sa consommation est retirée de l'historique de la
 maison, heure par heure, et une charge au soleil en heures pleines ne compte
 plus comme consommation de la maison.
 
+### Alertes dans Réparations
+
+Le planificateur garde des entités et des services de notification dans ses
+réglages, et pilote des appareils. Quand l'un d'eux lui manque, il le dit dans
+**Paramètres → Réparations** au lieu de s'arrêter en silence :
+
+- une entité ou un service de notification d'un réglage qui n'existe plus (une
+  intégration l'a recréé sous un autre identifiant, par exemple) : dans les
+  réglages, un appareil délesté actif ou les annonces actives. La vérification
+  attend la fin du démarrage de Home Assistant, puis suit les entités supprimées
+  ou renommées, les services qui vont et viennent, et chaque enregistrement ;
+- un appareil qui n'a pas pu être délesté ou rendu, une annonce ou une
+  notification qui n'est pas partie, un départ différé du lave-vaisselle qui n'a
+  pas pu être réglé ;
+- des réglages enregistrés illisibles, ignorés (un appareil, le délestage en
+  puissance, les annonces).
+
+Chaque alerte disparaît d'elle-même dès que le problème est réglé : le réglage
+désigne de nouveau une entité qui existe, l'appel suivant passe, ou le réglage
+est enregistré de nouveau. Un appareil illisible n'est plus enregistré : son
+alerte reste jusqu'à ce qu'il soit ajouté de nouveau, ou qu'elle soit ignorée.
+
 ## Commandes WebSocket
 
 Le panneau s'appuie sur des commandes WebSocket (administrateurs), utilisables
@@ -438,6 +460,9 @@ Since November 2026 the red days are RTE's peak (PP) days, which RTE signals two
 days ahead: the planner reads these signals too, treats a PP day as red until
 its Tempo colour is out, shows the day after tomorrow, notifies a red day as soon
 as it is signalled and has a *Next red day* sensor.
+When an entity or a notify service of its settings disappears, or an appliance,
+an announcement or the dishwasher's delayed start fails, it says so in
+*Settings → Repairs*; the issue goes once it is fixed.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

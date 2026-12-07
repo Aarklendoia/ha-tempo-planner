@@ -1,0 +1,273 @@
+"""Repairs issues: what the planner can no longer do, said where it shows."""
+
+from datetime import datetime
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState, HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
+
+from custom_components.tempo_planner import const
+from custom_components.tempo_planner.announcements import Channel
+
+from .conftest import PARIS
+from .test_init import ENTITIES, SETTINGS
+
+BATTERY = ENTITIES[const.CONF_BATTERY_SOC]
+MISSING_BATTERY = f"missing_settings_{const.CONF_BATTERY_SOC}_{BATTERY}"
+
+
+def issue(hass: HomeAssistant, issue_id: str) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id)
+
+
+def raised(hass: HomeAssistant) -> set[str]:
+    return {i for d, i in ir.async_get(hass).issues if d == const.DOMAIN}
+
+
+async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+    # Every entity of the settings exists.
+    hass.states.async_set(ENTITIES[const.CONF_PRICES["white_peak"]], "0.2")
+    entry = MockConfigEntry(
+        domain=const.DOMAIN,
+        data=ENTITIES,
+        options=SETTINGS,
+        unique_id=const.DOMAIN,
+        entry_id="planner",
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _send(client, message: dict) -> dict:
+    await client.send_json_auto_id(message)
+    reply = await client.receive_json()
+    assert reply["success"], reply
+    return reply
+
+
+async def test_entity_gone_and_back(hass: HomeAssistant, house) -> None:
+    registry = er.async_get(hass)
+    registry.async_get_or_create("sensor", "ecoflow", "soc", suggested_object_id="battery_soc")
+    await _setup(hass)
+    assert raised(hass) == set()
+
+    # Recreated under another id by its integration: the old one is gone.
+    registry.async_remove(BATTERY)
+    hass.states.async_remove(BATTERY)
+    await hass.async_block_till_done()
+    found = issue(hass, MISSING_BATTERY)
+    assert found.translation_key == "missing_entity_settings"
+    assert found.translation_placeholders == {"target": BATTERY}
+
+    # Recreated under another id, then renamed to the old one: the issue goes.
+    new = registry.async_get_or_create(
+        "sensor", "ecoflow", "soc", suggested_object_id="battery_soc"
+    )
+    await hass.async_block_till_done()
+    assert issue(hass, MISSING_BATTERY) is not None
+    registry.async_update_entity(new.entity_id, new_entity_id=BATTERY)
+    await hass.async_block_till_done()
+    assert issue(hass, MISSING_BATTERY) is None
+
+
+async def test_not_before_started(hass: HomeAssistant, house) -> None:
+    # Integrations slow to load are not taken for gone.
+    hass.set_state(CoreState.not_running)
+    hass.states.async_remove(BATTERY)
+    await _setup(hass)
+    assert issue(hass, MISSING_BATTERY) is None
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert issue(hass, MISSING_BATTERY) is not None
+
+
+async def test_appliance_entity_and_notify_service(
+    hass: HomeAssistant, house, hass_ws_client
+) -> None:
+    hass.states.async_set("switch.heater", "on")
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    reply = await _send(
+        client,
+        {
+            "type": "tempo_planner/appliances/save",
+            "appliance": {
+                "name": "Radiateur",
+                "entity_id": "switch.heater",
+                "running_entity": "sensor.heater_power",
+                "notify": "notify.phone",
+            },
+        },
+    )
+    appliance_id = reply["result"]["appliance"]["id"]
+    running = issue(hass, f"missing_appliance_{appliance_id}_running_entity_sensor.heater_power")
+    assert running.translation_key == "missing_entity_appliance"
+    assert running.translation_placeholders == {
+        "target": "sensor.heater_power",
+        "name": "Radiateur",
+    }
+    notify_id = f"missing_appliance_{appliance_id}_notify_notify.phone"
+    assert issue(hass, notify_id).translation_key == "missing_service_appliance"
+
+    # The service comes: its issue goes.
+    async_mock_service(hass, "notify", "phone")
+    await hass.async_block_till_done()
+    assert issue(hass, notify_id) is None
+
+    # A disabled appliance is not checked.
+    await _send(
+        client,
+        {
+            "type": "tempo_planner/appliances/save",
+            "appliance": {**reply["result"]["appliance"], "enabled": False},
+        },
+    )
+    assert not any(i.startswith("missing_appliance") for i in raised(hass))
+
+
+async def test_announcements(hass: HomeAssistant, house, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    announcements = {
+        "notify_enabled": True,
+        "notify_targets": ["notify.famille"],
+        "voice_enabled": True,
+        "tts_entity": "tts.google",
+        "media_players": ["media_player.cuisine"],
+    }
+    await _send(
+        client, {"type": "tempo_planner/announcements/save", "announcements": announcements}
+    )
+    assert {
+        "missing_announcements_notify_notify.famille",
+        "missing_announcements_tts_tts.google",
+        "missing_announcements_media_player_media_player.cuisine",
+    } <= raised(hass)
+
+    # A notify service that refuses: said until a call goes through.
+    def refuse(_: ServiceCall) -> None:
+        raise HomeAssistantError("phone unreachable")
+
+    hass.services.async_register("notify", "famille", refuse)
+    await hass.async_block_till_done()
+    assert "missing_announcements_notify_notify.famille" not in raised(hass)
+    await entry.runtime_data.announcer.async_test(Channel.NOTIFY)
+    failed = issue(hass, "service_failed_notify.famille")
+    assert failed.translation_placeholders == {
+        "service": "notify.famille",
+        "error": "phone unreachable",
+    }
+
+    hass.services.async_remove("notify", "famille")
+    async_mock_service(hass, "notify", "famille")
+    await entry.runtime_data.announcer.async_test(Channel.NOTIFY)
+    assert issue(hass, "service_failed_notify.famille") is None
+
+
+async def test_appliance_not_driven(hass: HomeAssistant, house) -> None:
+    entry = await _setup(hass)
+    shedder = entry.runtime_data.shedder
+    hass.states.async_set("switch.heater", "on")
+    appliance = await shedder.async_save_appliance(
+        {"name": "Radiateur", "entity_id": "switch.heater"}
+    )
+    calls: list[ServiceCall] = []
+
+    def turn_off(call: ServiceCall) -> None:
+        calls.append(call)
+        if len(calls) == 1:
+            raise HomeAssistantError("device offline")
+
+    hass.services.async_register("switch", "turn_off", turn_off)
+    await shedder._call(appliance, "turn_off")
+    found = issue(hass, f"appliance_failed_{appliance.id}")
+    assert found.translation_placeholders == {
+        "name": "Radiateur",
+        "target": "switch.heater",
+        "service": "switch.turn_off",
+        "error": "device offline",
+    }
+    await shedder._call(appliance, "turn_off")
+    assert issue(hass, f"appliance_failed_{appliance.id}") is None
+
+
+async def test_dishwasher_delay_not_set(
+    hass: HomeAssistant, house, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    hass.states.async_set("switch.dishwasher_power", "off")
+    hass.states.async_set("number.dishwasher_delay", "unavailable")
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    dishwasher = {
+        "enabled": True,
+        "trigger_entity": "switch.dishwasher_power",
+        "delay_entity": "number.dishwasher_delay",
+    }
+    await _send(client, {"type": "tempo_planner/dishwasher/save", "dishwasher": dishwasher})
+
+    hass.states.async_set("switch.dishwasher_power", "on")
+    await hass.async_block_till_done()
+    when = datetime(2026, 11, 23, 16, 0, 5, tzinfo=PARIS)
+    freezer.move_to(when)
+    async_fire_time_changed(hass, when)
+    await hass.async_block_till_done()
+    found = issue(hass, "dishwasher_delay")
+    assert found.translation_key == "dishwasher_unavailable"
+    assert found.translation_placeholders == {"target": "number.dishwasher_delay"}
+
+    # Saved again, with the right entity: the failure no longer tells.
+    await _send(client, {"type": "tempo_planner/dishwasher/save", "dishwasher": dishwasher})
+    assert issue(hass, "dishwasher_delay") is None
+
+
+async def test_unreadable_settings(
+    hass: HomeAssistant, house, hass_storage, hass_ws_client
+) -> None:
+    hass_storage["tempo_planner.planner.appliances"] = {
+        "version": 1,
+        "key": "tempo_planner.planner.appliances",
+        "data": {
+            "appliances": [{"name": "Radiateur", "entity_id": "switch.heater"}],
+            "power": {"soft_limit_kw": "beaucoup"},
+        },
+    }
+    hass_storage["tempo_planner.planner.announcements"] = {
+        "version": 1,
+        "key": "tempo_planner.planner.announcements",
+        "data": {"settings": {"voice_time": "au dîner"}},
+    }
+    await _setup(hass)
+    dropped = issue(hass, "unreadable_appliance_Radiateur")
+    assert dropped.translation_placeholders == {"name": "Radiateur"}
+    assert dropped.is_persistent
+    assert issue(hass, "unreadable_power") is not None
+    assert issue(hass, "unreadable_announcements") is not None
+
+    # Saved again: the issues go.
+    hass.states.async_set("switch.heater", "on")
+    client = await hass_ws_client(hass)
+    await _send(
+        client,
+        {
+            "type": "tempo_planner/appliances/save",
+            "appliance": {"name": "Radiateur", "entity_id": "switch.heater"},
+        },
+    )
+    await _send(client, {"type": "tempo_planner/power/save", "power": {}})
+    await _send(client, {"type": "tempo_planner/announcements/save", "announcements": {}})
+    assert not {
+        "unreadable_appliance_Radiateur",
+        "unreadable_power",
+        "unreadable_announcements",
+    } & (raised(hass))

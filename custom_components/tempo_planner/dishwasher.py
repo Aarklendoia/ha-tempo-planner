@@ -23,7 +23,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import const
+from . import const, issues
 from .energy import is_offpeak
 from .load_shedding import signal_update
 from .planner import Plan, Settings, next_night
@@ -142,6 +142,8 @@ class DishwasherStart:
     async def async_save(self, data: dict[str, Any]) -> DishwasherSettings:
         self.settings = DishwasherSettings.from_dict(data)
         self._save()
+        # New entities: the last failure no longer tells.
+        issues.resolve(self.hass, issues.DISHWASHER)
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -171,6 +173,7 @@ class DishwasherStart:
         delay = self.hass.states.get(entity_id) if entity_id else None
         if delay is None or delay.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             _LOGGER.warning("The dishwasher's delayed start %s is not available", entity_id)
+            self._failed("dishwasher_unavailable", target=entity_id)
             return
         now = dt_util.now()
         plan = self._plan()
@@ -184,9 +187,9 @@ class DishwasherStart:
             delay.attributes.get("max"),
         )
         if value is None:
-            _LOGGER.warning(
-                "Unknown unit %s for %s", delay.attributes.get("unit_of_measurement"), entity_id
-            )
+            unit = delay.attributes.get("unit_of_measurement")
+            _LOGGER.warning("Unknown unit %s for %s", unit, entity_id)
+            self._failed("dishwasher_unit", target=entity_id, unit=unit or "-")
             return
         try:
             await self.hass.services.async_call(
@@ -195,12 +198,18 @@ class DishwasherStart:
                 {"entity_id": entity_id, "value": value},
                 blocking=True,
             )
-        except HomeAssistantError:
+        except HomeAssistantError as err:
             _LOGGER.warning("Cannot set the dishwasher's delayed start", exc_info=True)
+            self._failed("dishwasher_failed", target=entity_id, error=issues.error_text(err))
             return
+        issues.resolve(self.hass, issues.DISHWASHER)
         self.last = {"at": now.isoformat(), "start": target.isoformat()}
         self._save()
         async_dispatcher_send(self.hass, signal_update(self.entry_id))
+
+    def _failed(self, translation_key: str, **placeholders: Any) -> None:
+        """The delay not set: the dishwasher starts at once, said in Repairs."""
+        issues.report(self.hass, issues.DISHWASHER, translation_key, **placeholders)
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 1)

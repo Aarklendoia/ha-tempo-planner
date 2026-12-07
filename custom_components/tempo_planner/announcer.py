@@ -20,7 +20,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import const
+from . import const, issues
 from .announcements import (
     AnnouncementSettings,
     Channel,
@@ -81,6 +81,12 @@ class Announcer:
             self.settings = AnnouncementSettings.from_dict(stored.get("settings") or {})
         except (TypeError, ValueError):
             _LOGGER.warning("Ignoring stored announcement settings that cannot be read")
+            issues.report(
+                self.hass,
+                issues.UNREADABLE_ANNOUNCEMENTS,
+                "unreadable_announcements",
+                persistent=True,
+            )
         for channel, (day, color) in (stored.get("sent") or {}).items():
             try:
                 self._sent[Channel(channel)] = (date.fromisoformat(day), Color(color))
@@ -115,6 +121,7 @@ class Announcer:
         """New settings; the voice follows its new time."""
         self.settings = AnnouncementSettings.from_dict(data)
         self._save()
+        issues.resolve(self.hass, issues.UNREADABLE_ANNOUNCEMENTS)
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -284,12 +291,15 @@ class Announcer:
     async def _call(
         self, domain: str, service: str, data: dict[str, Any], quiet: bool = False
     ) -> bool:
+        name = f"{domain}.{service}"
         try:
             await self.hass.services.async_call(domain, service, data, blocking=True)
         except HomeAssistantError as err:
             if not quiet:
-                _LOGGER.warning("Announcement: %s.%s failed: %s", domain, service, err)
+                _LOGGER.warning("Announcement: %s failed: %s", name, err)
+                issues.report_service_failed(self.hass, name, err)
             return False
+        issues.resolve_service_failed(self.hass, name)
         return True
 
     def _home(self) -> bool:

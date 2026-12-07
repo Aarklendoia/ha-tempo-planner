@@ -322,5 +322,59 @@
         "name": "Power load shedding"
       }
     }
+  },
+  "issues": {
+    "missing_entity_settings": {
+      "title": "Entity {target} no longer exists",
+      "description": "Tempo Planner's settings use {target}, which no longer exists: an integration may have recreated it under another id. Choose the new entity in the Tempo Planner panel, Settings tab. This issue goes away once the setting names an existing entity again."
+    },
+    "missing_entity_appliance": {
+      "title": "Entity {target} of {name} no longer exists",
+      "description": "The appliance {name} uses {target}, which no longer exists: an integration may have recreated it under another id. Until then, {name} is not shed as planned. Choose the new entity in the Tempo Planner panel, Appliances tab."
+    },
+    "missing_entity_announcements": {
+      "title": "Entity {target} of the announcements no longer exists",
+      "description": "The announcements use {target}, which no longer exists: an integration may have recreated it under another id. Choose the new entity in the Tempo Planner panel, Announcements tab."
+    },
+    "missing_service_appliance": {
+      "title": "Notify service {target} of {name} no longer exists",
+      "description": "The appliance {name} notifies with {target}, which no longer exists. Choose another notify service in the Tempo Planner panel, Appliances tab."
+    },
+    "missing_service_announcements": {
+      "title": "Notify service {target} of the announcements no longer exists",
+      "description": "The announcements notify with {target}, which no longer exists. Choose another notify service in the Tempo Planner panel, Announcements tab."
+    },
+    "service_failed": {
+      "title": "Tempo Planner could not call {service}",
+      "description": "Calling {service} failed: {error}. The announcement or notification it carried was not sent. This issue goes away at the next call that goes through."
+    },
+    "appliance_failed": {
+      "title": "Tempo Planner could not drive {name}",
+      "description": "Calling {service} on {target} failed: {error}. {name} may not be shed, or not handed back, as planned. This issue goes away at the next call that goes through."
+    },
+    "dishwasher_unavailable": {
+      "title": "The dishwasher's delayed start could not be set",
+      "description": "{target} was not available when the dishwasher was prepared: the dishwasher may start at once, at the current price. Check the entity in the Tempo Planner panel, Settings tab."
+    },
+    "dishwasher_unit": {
+      "title": "The dishwasher's delayed start could not be set",
+      "description": "{target} is in {unit}, a unit Tempo Planner does not know (s, min or h): the dishwasher may start at once, at the current price. Choose another entity in the Tempo Planner panel, Settings tab."
+    },
+    "dishwasher_failed": {
+      "title": "The dishwasher's delayed start could not be set",
+      "description": "Setting {target} failed: {error}. The dishwasher may start at once, at the current price. This issue goes away at the next delayed start set."
+    },
+    "unreadable_appliance": {
+      "title": "Appliance {name} could not be read",
+      "description": "The stored settings of the appliance {name} could not be read and were ignored: it is no longer shed. Add it again in the Tempo Planner panel, Appliances tab, then ignore this issue."
+    },
+    "unreadable_power": {
+      "title": "Load shedding by power settings could not be read",
+      "description": "The stored load shedding by power settings could not be read: the defaults apply, load shedding by power is off. Set it again in the Tempo Planner panel, Settings tab."
+    },
+    "unreadable_announcements": {
+      "title": "Announcement settings could not be read",
+      "description": "The stored announcement settings could not be read: the defaults apply, nothing is announced. Set them again in the Tempo Planner panel, Announcements tab."
+    }
   }
 }
