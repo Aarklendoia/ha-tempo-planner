@@ -162,6 +162,7 @@ const TEXTS = {
       "When the peak hours end ({time}): what they cost, what was saved and the devices that used the most. Sent to the notification targets, once per day of the colours chosen.",
     field_summary_enabled: "End-of-day summary",
     energy_devices_title: "What used it",
+    energy_devices_share: "Shares of the {kwh} the house used, battery and solar included.",
     energy_devices_help: "The Energy dashboard's devices, valued at the day's price, wherever their energy came from.",
     energy_unidentified: "Unidentified",
     energy_devices_more: "Show all ({count} more)",
@@ -194,6 +195,7 @@ const TEXTS = {
     prices_default: "Default prices: no price sensor in the setup.",
     offpeak_hours: "Off-peak hours {start} → {end}",
     energy_today: "Today",
+    energy_yesterday: "Yesterday",
     energy_season: "Tempo year since {date}",
     energy_total: "Total",
     energy_days: "{n} d",
@@ -242,7 +244,7 @@ const TEXTS = {
     energy_shed: "Shedding (estimated)",
     energy_shed_help:
       "Shedding: what the appliance drew the hour before, less what it still drew while shed, priced at each hour shed. An estimate: an appliance that catches up later still uses that energy, at the price of that time.",
-    energy_now_title: "Today's energy",
+    energy_now_title: "Energy of the day",
     energy_detail: "Details",
     energy_savings: "Savings",
     energy_saved_total: "Total saved",
@@ -401,6 +403,7 @@ const TEXTS = {
       "À la fin des heures pleines ({time}) : ce qu'elles ont coûté, ce qui a été économisé et les appareils qui ont le plus consommé. Envoyé aux destinataires des notifications, une fois par jour des couleurs choisies.",
     field_summary_enabled: "Bilan de fin de journée",
     energy_devices_title: "Ce qui a consommé",
+    energy_devices_share: "Parts des {kwh} consommés par la maison, batterie et solaire compris.",
     energy_devices_help: "Les appareils du tableau Énergie, valorisés au tarif du jour, d'où que vienne leur énergie.",
     energy_unidentified: "Non identifié",
     energy_devices_more: "Tout afficher ({count} de plus)",
@@ -433,6 +436,7 @@ const TEXTS = {
     prices_default: "Prix par défaut : aucun capteur de prix dans la configuration.",
     offpeak_hours: "Heures creuses {start} → {end}",
     energy_today: "Aujourd'hui",
+    energy_yesterday: "Hier",
     energy_season: "Année Tempo depuis le {date}",
     energy_total: "Total",
     energy_days: "{n} j",
@@ -991,6 +995,8 @@ class TempoPlannerPanel extends LitElement {
     _energyWidth: { state: true },
     _energyHover: { state: true },
     _todayEnergy: { state: true },
+    // The day the energy card shows; null: the Tempo day in progress.
+    _todayDay: { state: true },
   };
 
   constructor() {
@@ -1088,17 +1094,34 @@ class TempoPlannerPanel extends LitElement {
   }
 
   async _loadToday() {
-    const today = this._tempoToday();
+    const day = this._todayDay || this._tempoToday();
     try {
-      this._todayEnergy = await this.hass.callWS({
+      const data = await this.hass.callWS({
         type: "tempo_planner/energy/history",
-        first: today,
-        last: today,
+        first: day,
+        last: day,
         devices: true,
       });
+      // Another day asked for meanwhile: this one is no longer shown.
+      if (day === (this._todayDay || this._tempoToday())) this._todayEnergy = { ...data, day };
     } catch (err) {
       // The card stays as it was; the Energy tab tells the error.
     }
+  }
+
+  // Show the day before or after, never past today.
+  _shiftToday(step) {
+    const today = this._tempoToday();
+    const day = addDays(this._todayDay || today, step);
+    this._todayDay = day >= today ? null : day;
+    this._loadToday();
+  }
+
+  _dayName(day) {
+    const today = this._tempoToday();
+    if (day === today) return this._t("energy_today");
+    if (day === addDays(today, -1)) return this._t("energy_yesterday");
+    return this._date(day, { weekday: "long", day: "numeric", month: "long" });
   }
 
   _stopEnergy() {
@@ -1525,8 +1548,12 @@ class TempoPlannerPanel extends LitElement {
   _renderTodayEnergy() {
     const e = this._todayEnergy;
     if (!e?.source) return nothing;
+    const today = this._tempoToday();
+    const day = this._todayDay || today;
+    // Shown until the day asked for comes: dimmed.
+    const stale = e.day !== day;
     const { totals, saved, taken } = sumDays(e.days);
-    const color = e.days[0]?.color || this._snapshot.today || "unknown";
+    const color = e.days[0]?.color || (e.day === today && this._snapshot.today) || "unknown";
     const offpeak = plus(totals[`${color}_offpeak`] ?? { kwh: 0, eur: 0 });
     const peak = plus(totals[`${color}_peak`] ?? { kwh: 0, eur: 0 });
     const total = plus(offpeak, peak);
@@ -1539,16 +1566,36 @@ class TempoPlannerPanel extends LitElement {
       <span><i class="key" style="background: ${TRANCHE_COLORS[key] || "transparent"}"></i>${label}</span>
       <span><b>${this._kwh(t.kwh)}</b> · ${this._eur(t.eur)}</span>
     </div>`;
-    return html`<div class="card">
+    return html`<div class="card today-energy ${stale ? "loading" : ""}">
       <div class="chart-head">
         <h2>${this._t("energy_now_title")}</h2>
         <button
           @click=${() => {
             this._select("energy");
-            this._showEnergy("day", null);
+            this._showEnergy("day", this._todayDay);
           }}
         >
           ${this._t("energy_detail")}
+        </button>
+      </div>
+      <div class="stepper today-stepper">
+        <button
+          class="icon-button"
+          title=${this._t("energy_previous")}
+          aria-label=${this._t("energy_previous")}
+          @click=${() => this._shiftToday(-1)}
+        >
+          <ha-icon icon="mdi:chevron-left"></ha-icon>
+        </button>
+        <span class="period-name">${this._dayName(day)}</span>
+        <button
+          class="icon-button"
+          title=${this._t("energy_next")}
+          aria-label=${this._t("energy_next")}
+          ?disabled=${day >= today}
+          @click=${() => this._shiftToday(1)}
+        >
+          <ha-icon icon="mdi:chevron-right"></ha-icon>
         </button>
       </div>
       ${total.kwh > 0
@@ -1613,6 +1660,7 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
     return html`<div class="devices-used">
       <h3>${this._t("energy_devices_title")}</h3>
+      <p class="muted share">${this._t("energy_devices_share", { kwh: this._kwh(total) })}</p>
       ${shown.map(
         (u) => html`${row(u, false)}${uses.filter((p) => p.parent === u.id).map((p) => row(p, true))}`,
       )}
@@ -4026,9 +4074,21 @@ class TempoPlannerPanel extends LitElement {
       cursor: pointer;
     }
     .devices-used h3 {
-      margin: 4px 0 8px;
+      margin: 4px 0 2px;
       font-size: 15px;
       font-weight: 500;
+    }
+    .devices-used .share {
+      margin: 0 0 8px;
+    }
+    .today-stepper {
+      margin: 4px 0 8px;
+    }
+    .today-stepper .period-name {
+      min-width: 10em;
+    }
+    .today-energy.loading > :not(.chart-head):not(.today-stepper) {
+      opacity: 0.5;
     }
     .device-row {
       display: grid;

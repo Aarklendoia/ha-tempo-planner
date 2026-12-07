@@ -261,10 +261,13 @@ la tranche.
 **Ce qui a consommé** : la carte *Énergie du jour* et l'onglet *Énergie*, sur
 une journée, listent les appareils du tableau de bord Énergie, du plus coûteux
 au moins coûteux, avec leur énergie, sa valeur au prix de chaque heure (d'où
-qu'elle vienne : réseau, batterie ou solaire) et leur part. Un appareil inclus
+qu'elle vienne : réseau, batterie ou solaire) et leur part de tout ce que la
+maison a consommé, batterie et solaire compris. Un appareil inclus
 dans un autre (*inclus dans*, dans le tableau de bord Énergie) s'affiche sous
 lui, sans être compté deux fois ; *Non identifié* est ce que la maison a
-consommé en plus de ses appareils mesurés.
+consommé en plus de ses appareils mesurés. Les flèches de la carte *Énergie du
+jour* remontent aux jours précédents ; *Détail* ouvre l'onglet *Énergie* sur le
+jour affiché.
 
 ## Annonces
 
@@ -497,7 +500,7 @@ still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
 issue goes once it is fixed.
 The power chart also draws, dashed, the Energy dashboard's other devices that
 have a power sensor, to spot what draws power without being shed; one click
-starts a new appliance from it. The day's energy is broken down by device, and
+starts a new appliance from it. The energy of the day, today or a past one, is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
