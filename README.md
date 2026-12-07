@@ -209,6 +209,14 @@ graphique trace aussi ce que consomme la maison : l'écart avec le réseau, c'es
 ce que fournissent la batterie et les panneaux solaires ou, quand le réseau
 donne plus, la charge de la batterie.
 
+Les autres appareils du tableau Énergie de Home Assistant qui ont un capteur de
+puissance sont tracés en pointillés, sous le graphique : de quoi repérer ce qui
+consomme sans être délesté. Ceux qui ont tiré au moins 0,3 kW sur la période
+sont affichés d'emblée ; un clic sur leur nom les affiche ou les masque (le
+choix est gardé par le navigateur), et le bouton ➕ ouvre le formulaire d'un
+nouvel appareil, avec son nom et son capteur de puissance : il reste à choisir
+ce qui le coupe.
+
 À 6 h, la couleur actuelle de RTE Tempo a quelques secondes de retard : la
 couleur annoncée la veille sert jusqu'à ce qu'elle suive. Jour Tempo, lui,
 passe au jour suivant dès minuit : de minuit à 6 h, sa couleur d'aujourd'hui est
@@ -400,7 +408,7 @@ aussi ailleurs :
   `voice_volume`, `car_reminder_pct`), et `tempo_planner/announcements/test`
   avec un `channel` (`notify` ou `voice`) ;
 - `tempo_planner/power/history` : la puissance des dernières heures, pour le
-  graphique ;
+  graphique, avec celle des autres appareils du tableau Énergie (`devices`) ;
 - `tempo_planner/energy/history` avec `first`, `last` et `hourly` : l'énergie
   par jour Tempo (et par heure).
 
@@ -469,6 +477,9 @@ When an entity or a notify service of its settings disappears, or an appliance,
 an announcement or the dishwasher's delayed start fails, or tomorrow's colour is
 still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
 issue goes once it is fixed.
+The power chart also draws, dashed, the Energy dashboard's other devices that
+have a power sensor, to spot what draws power without being shed; one click
+starts a new appliance from it.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

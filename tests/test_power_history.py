@@ -178,3 +178,69 @@ async def test_power_history_from_statistics(
     grid = chart["grid"]
     assert grid[10] == 2.0  # 16:00, the mean
     assert grid[11] == 4.333  # 16:05-16:08, raw: 3 kW for 1 min, then 5 kW for 2
+
+
+async def test_power_history_devices(
+    recorder_mock, hass: HomeAssistant, house, freezer: FrozenDateTimeFactory
+) -> None:
+    """The Energy dashboard's devices with a power sensor, other than the appliances."""
+    hass.states.async_set("sensor.grid_power", "3000", W)
+    hass.states.async_set("sensor.radiator_power", "1500", W)
+    hass.states.async_set("sensor.oven_power", "2000", {**W, "friendly_name": "Oven sensor"})
+    hass.states.async_set("input_select.radiator", "Confort")
+    entry = MockConfigEntry(
+        domain=const.DOMAIN, data=ENTITIES, options=SETTINGS, unique_id=const.DOMAIN
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    shedder = entry.runtime_data.shedder
+    await shedder.async_save_power({"power_entity": "sensor.grid_power", "hard_limit_kw": 9})
+    await shedder.async_save_appliance(
+        {
+            "name": "Radiator",
+            "entity_id": "input_select.radiator",
+            "behaviour": "reduced",
+            "reduced_option": "Eco",
+            "power_entity": "sensor.radiator_power",
+        }
+    )
+
+    # Without the Energy dashboard: no device.
+    chart = await async_power_history(hass, entry.runtime_data, 1)
+    assert chart["devices"] == []
+
+    assert await async_setup_component(hass, "energy", {})
+    from homeassistant.components.energy.data import async_get_manager
+
+    manager = await async_get_manager(hass)
+    await manager.async_update(
+        {
+            "device_consumption": [
+                # An appliance already: drawn as one.
+                {
+                    "stat_consumption": "sensor.radiator_energy",
+                    "stat_rate": "sensor.radiator_power",
+                },
+                # Named after its sensor.
+                {"stat_consumption": "sensor.oven_energy", "stat_rate": "sensor.oven_power"},
+                {
+                    "stat_consumption": "sensor.fridge_energy",
+                    "name": "Fridge",
+                    "stat_rate": "sensor.fridge_power",
+                },
+                # An energy meter only.
+                {"stat_consumption": "sensor.rack_energy", "name": "Rack"},
+            ]
+        }
+    )
+    await async_wait_recording_done(hass)
+    freezer.move_to(datetime(2026, 11, 23, 16, 30, tzinfo=PARIS))
+
+    chart = await async_power_history(hass, entry.runtime_data, 1)
+    # The fridge's sensor has no history: left out.
+    assert [(d["name"], d["power_entity"]) for d in chart["devices"]] == [
+        ("Oven sensor", "sensor.oven_power")
+    ]
+    assert chart["devices"][0]["power"][-1] == 2.0
+    assert [a["name"] for a in chart["appliances"]] == ["Radiator"]

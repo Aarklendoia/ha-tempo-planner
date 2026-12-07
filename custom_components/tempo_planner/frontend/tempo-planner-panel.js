@@ -140,6 +140,9 @@ const TEXTS = {
     chart_house: "House",
     chart_supply: "Battery and solar",
     chart_charge: "Charging the battery",
+    chart_devices: "Other devices (Energy dashboard)",
+    chart_device_toggle: "Show or hide {name}",
+    chart_add_shedding: "Add {name} to load shedding",
     field_house_entity: "House power (kW, for the chart)",
     chart_summary: "Power drawn from the grid over the last {hours} hours, with the limits and the appliances.",
     help_off: "Turned off, back on afterwards if it was on. Turned back on by someone: off again, with a notification.",
@@ -367,6 +370,9 @@ const TEXTS = {
     chart_house: "Maison",
     chart_supply: "Batterie et photovoltaïque",
     chart_charge: "Charge de la batterie",
+    chart_devices: "Autres appareils (tableau Énergie)",
+    chart_device_toggle: "Afficher ou masquer {name}",
+    chart_add_shedding: "Ajouter {name} au délestage",
     field_house_entity: "Puissance de la maison (kW, pour le graphique)",
     chart_summary: "Puissance tirée du réseau sur les {hours} dernières heures, avec les seuils et les appareils.",
     help_off: "Coupé, puis rallumé s'il l'était. Rallumé par quelqu'un : recoupé, avec une notification.",
@@ -493,6 +499,19 @@ const SOURCES = {
   light: { supply: "#008a17", charge: "#6a4ce2" },
   dark: { supply: "#0aac23", charge: "#9887ef" },
 };
+// A device of the Energy dashboard is shown at first when it drew this much (kW).
+const DEVICE_NOTABLE_KW = 0.3;
+// The devices shown or hidden by hand, kept in the browser.
+const DEVICES_KEY = "tempo_planner.chart_devices";
+
+function storedDevices() {
+  try {
+    return JSON.parse(localStorage.getItem(DEVICES_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
 // The colour of each Tempo day under the power chart.
 const DAY_COLORS = {
   light: { blue: "#1e88e5", white: "#b0bec5", red: "#e53935" },
@@ -931,6 +950,7 @@ class TempoPlannerPanel extends LitElement {
     _chartWidth: { state: true },
     _chartError: { state: true },
     _hover: { state: true },
+    _devicesShown: { state: true },
     _announceDraft: { state: true },
     _announceError: { state: true },
     _announceNote: { state: true },
@@ -963,6 +983,7 @@ class TempoPlannerPanel extends LitElement {
     this._chart = chartCache.get(this._chartHours) ?? null;
     this._chartWidth = 0;
     this._hover = null;
+    this._devicesShown = storedDevices();
     this._energy = null;
     this._energyScale = "day";
     // A day of the period shown; null: today.
@@ -1582,8 +1603,16 @@ class TempoPlannerPanel extends LitElement {
   // Recomputed only when the data or the theme change, not on every hass update.
   _chartModel() {
     const dark = !!this.hass?.themes?.darkMode;
-    if (this._model && this._model.c === this._chart && this._modelDark === dark) return this._model;
+    if (
+      this._model &&
+      this._model.c === this._chart &&
+      this._modelDark === dark &&
+      this._modelShown === this._devicesShown
+    ) {
+      return this._model;
+    }
     this._modelDark = dark;
+    this._modelShown = this._devicesShown;
     this._model = this._buildModel();
     return this._model;
   }
@@ -1615,6 +1644,17 @@ class TempoPlannerPanel extends LitElement {
       stack.push({ appliance: a, low: below, high: top });
       below = top;
     }
+    // The Energy dashboard's other devices: lines, after the appliances' colours.
+    const devices = (c.devices || []).map((d, index) => {
+      const peak = Math.max(0, ...d.power.map((v) => v ?? 0));
+      return {
+        ...d,
+        peak,
+        color: palette[(c.appliances.length + index) % palette.length],
+        shown: this._devicesShown[d.power_entity] ?? peak >= DEVICE_NOTABLE_KW,
+      };
+    });
+    const lines = devices.filter((d) => d.shown);
     const house = c.house && c.house.some((v) => v !== null) ? c.house : null;
     // What shedding avoided comes on top of what was used: the house, or the grid.
     const avoided = [];
@@ -1631,10 +1671,24 @@ class TempoPlannerPanel extends LitElement {
       ...(c.grid || []).map((v) => v ?? 0),
       ...c.soft.map((v) => v ?? 0),
       c.hard ?? 0,
+      ...lines.map((d) => d.peak),
     );
     const sources = this.hass?.themes?.darkMode ? SOURCES.dark : SOURCES.light;
     const top = Math.max(peak, ...(house || []).map((v) => v ?? 0));
-    return { c, n, start, step, appliances, stack, avoided, house, sources, top: niceCeil(top * 1.05) };
+    return {
+      c,
+      n,
+      start,
+      step,
+      appliances,
+      stack,
+      avoided,
+      devices,
+      lines,
+      house,
+      sources,
+      top: niceCeil(top * 1.05),
+    };
   }
 
   _renderChart() {
@@ -1810,6 +1864,9 @@ class TempoPlannerPanel extends LitElement {
             fill=${`url(#hatch-${appliance.slot})`}
           ></path>`,
         )}
+        ${m.lines.map(
+          (d) => svg`<path class="device-line" d=${line(d.power)} stroke=${d.color}></path>`,
+        )}
         <path class="soft-line" d=${steps(c.soft)}></path>
         ${lastSoft !== undefined
           ? svg`<text class="limit-label" x=${W - mr - 2} y=${y(lastSoft) - 5} text-anchor="end">
@@ -1870,6 +1927,31 @@ class TempoPlannerPanel extends LitElement {
           ? html`<span><i class="key avoided"></i>${this._t("chart_avoided")}</span>`
           : nothing}
       </div>
+      ${m.devices.length
+        ? html`<div class="legend devices">
+            <span class="devices-title">${this._t("chart_devices")}</span>
+            ${m.devices.map(
+              (d) => html`<span class="device ${d.shown ? "" : "off"}">
+                <button
+                  class="device-toggle"
+                  aria-pressed=${d.shown}
+                  title=${this._t("chart_device_toggle", { name: d.name })}
+                  @click=${() => this._toggleDevice(d)}
+                >
+                  <i class="key device" style="border-color: ${d.color}"></i>${d.name}
+                </button>
+                <button
+                  class="device-add"
+                  title=${this._t("chart_add_shedding", { name: d.name })}
+                  aria-label=${this._t("chart_add_shedding", { name: d.name })}
+                  @click=${() => this._addDevice(d)}
+                >
+                  <ha-icon icon="mdi:plus-circle-outline"></ha-icon>
+                </button>
+              </span>`,
+            )}
+          </div>`
+        : nothing}
       ${shed.length
         ? html`<div class="timeline" style="--left: ${ml}px; --right: ${mr}px">
             ${shed.map(
@@ -1892,6 +1974,28 @@ class TempoPlannerPanel extends LitElement {
           </div>`
         : nothing}
     `;
+  }
+
+  _toggleDevice(device) {
+    this._devicesShown = { ...this._devicesShown, [device.power_entity]: !device.shown };
+    try {
+      localStorage.setItem(DEVICES_KEY, JSON.stringify(this._devicesShown));
+    } catch {
+      // Not kept: shown as chosen until the page reloads.
+    }
+  }
+
+  // A new appliance, with the device's name and power sensor: its switch remains to be chosen.
+  async _addDevice(device) {
+    await this._select("appliances");
+    await this._edit({
+      name: device.name,
+      power_entity: device.power_entity,
+      running_entity: device.power_entity,
+      running_states: ["on"],
+    });
+    await this.updateComplete;
+    this.shadowRoot.querySelector(".editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   _onHover(ev, ml, pw, n) {
@@ -1942,6 +2046,15 @@ class TempoPlannerPanel extends LitElement {
             <b>${value(appliance.power[i])}</b>
           </div>`,
       )}
+      ${m.lines
+        .filter((d) => (d.power[i] ?? 0) >= 0.01)
+        .map(
+          (d) =>
+            html`<div>
+              <i class="key device" style="border-color: ${d.color}"></i>${d.name}
+              <b>${value(d.power[i])}</b>
+            </div>`,
+        )}
       ${m.avoided
         .filter(({ appliance }) => appliance.avoided[i] > 0)
         .map(
@@ -3541,6 +3654,47 @@ class TempoPlannerPanel extends LitElement {
       stroke: var(--primary-text-color);
       stroke-width: 2;
       stroke-linejoin: round;
+    }
+    /* The Energy dashboard's devices: dashed lines in their own colour. */
+    .device-line {
+      fill: none;
+      stroke-width: 1.5;
+      stroke-dasharray: 5 3;
+      stroke-linejoin: round;
+    }
+    .legend.devices {
+      align-items: center;
+    }
+    .devices-title {
+      width: 100%;
+      font-weight: 500;
+    }
+    .device {
+      display: inline-flex;
+      align-items: center;
+    }
+    .device.off {
+      opacity: 0.45;
+    }
+    .device-toggle,
+    .device-add {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border: none;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .device-add {
+      --mdc-icon-size: 18px;
+      color: var(--primary-color);
+    }
+    .key.device {
+      height: 0;
+      border-top: 2px dashed;
+      background: none;
     }
     /* The limits in neutral ink and dashes, apart from the series' colours. */
     .house-line {
