@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.24.0...v0.25.0) (2026-12-07)
+
+
+### Features
+
+* browse past days in the energy card, and say what device shares are of ([#126](https://github.com/Aarklendoia/ha-tempo-planner/issues/126)) ([65a3e6e](https://github.com/Aarklendoia/ha-tempo-planner/commit/65a3e6edfa3a142e345f46fba88d50a333879d96)), closes [#125](https://github.com/Aarklendoia/ha-tempo-planner/issues/125)
+
 ## [0.24.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.23.0...v0.24.0) (2026-12-07)
 
 
