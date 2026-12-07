@@ -24,7 +24,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import const
-from .planner import Color, Settings, parse_color, tempo_day
+from .colors import dated_color, read_colors
+from .planner import Color, Settings, tempo_day
 from .shedding import (
     Appliance,
     Behaviour,
@@ -153,7 +154,8 @@ class LoadShedder:
         self._settings = settings
         self._color_entity: str | None = config.get(const.CONF_TODAY_COLOR)
         self._tomorrow_entity: str | None = config.get(const.CONF_TOMORROW_COLOR)
-        # The colour of each Tempo day as announced the day before.
+        # The colour of each Tempo day as announced the day before, or as given by
+        # an entity that names its day.
         self._announced: dict[date, Color] = {}
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.appliances"
@@ -225,7 +227,7 @@ class LoadShedder:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, self._tomorrow_entity, self._on_tomorrow)
             )
-            self._remember_tomorrow()
+            self._remember_colors()
         self._watch()
         # Started in the middle of a day: schedules act at their next change only,
         # like an automation, so a manual change made meanwhile is kept.
@@ -322,39 +324,63 @@ class LoadShedder:
 
     @callback
     def _on_color(self, _: Event[EventStateChangedData]) -> None:
+        # Jour Tempo's colour of the day turns into the next day's at midnight.
+        self._remember_colors()
         self.hass.async_create_task(self.async_evaluate())
 
     @callback
     def _on_tomorrow(self, _: Event[EventStateChangedData]) -> None:
-        self._remember_tomorrow()
+        self._remember_colors()
 
     @callback
-    def _remember_tomorrow(self) -> None:
-        """Keep the next day's colour: the current colour entity lags behind at 06:00."""
-        state = self.hass.states.get(self._tomorrow_entity) if self._tomorrow_entity else None
-        color = parse_color(state.state if state else None)
-        if color is Color.UNKNOWN:
-            return
+    def _remember_colors(self) -> None:
+        """Keep the colours to come, and today's when the entity names its day.
+
+        RTE Tempo's current colour lags behind at 06:00, and Jour Tempo's turns
+        into the next day's at midnight: the colour kept wins over both.
+        """
         today = tempo_day(dt_util.now(), self._settings)
-        tomorrow = today + timedelta(days=1)
-        if self._announced.get(tomorrow) is color:
+        known = {d: c for d, c in self._read_colors(today).items() if d > today}
+        state = self.hass.states.get(self._color_entity) if self._color_entity else None
+        if state is not None and "date" in state.attributes:
+            when, color = dated_color(state.state, state.attributes["date"], today)
+            if when == today and color is not Color.UNKNOWN:
+                known[today] = color
+        colors = {d: c for d, c in self._announced.items() if d >= today} | known
+        if not known or colors == self._announced:
             return
-        self._announced = {d: c for d, c in self._announced.items() if d >= today} | {
-            tomorrow: color
-        }
+        self._announced = colors
         self._save()
+
+    def _read_colors(self, day: date) -> dict[date, Color]:
+        return read_colors(self.hass, self._color_entity, self._tomorrow_entity, day)
 
     def color(self) -> Color:
         """Colour of the Tempo day in progress."""
         now = dt_util.now()
         day = tempo_day(now, self._settings)
+        day_start = datetime.combine(day, self._settings.offpeak_end, now.tzinfo)
         state = self.hass.states.get(self._color_entity) if self._color_entity else None
-        return current_color(
-            parse_color(state.state if state else None),
-            state.last_updated if state else None,
-            self._announced.get(day),
-            datetime.combine(day, self._settings.offpeak_end, now.tzinfo),
+        dated = state is not None and "date" in state.attributes
+        when, color = dated_color(
+            state.state if state else None,
+            state.attributes.get("date") if state else None,
+            day,
         )
+        if when != day:
+            # Jour Tempo, from midnight to 06:00: already the next day's colour.
+            color, updated = Color.UNKNOWN, None
+        elif dated:
+            # The day it names is the one in progress: no lag to fear.
+            updated = day_start
+        else:
+            updated = state.last_updated if state else None
+        return current_color(color, updated, self._announced.get(day), day_start)
+
+    def next_color(self) -> Color:
+        """Colour of the next Tempo day, as the colour entities give it now."""
+        day = tempo_day(dt_util.now(), self._settings)
+        return self._read_colors(day).get(day + timedelta(days=1), Color.UNKNOWN)
 
     async def async_evaluate(self) -> None:
         """Shed or release every appliance by the current tariff."""
