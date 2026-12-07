@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     from .announcer import Announcer
     from .dishwasher import DishwasherStart
     from .load_shedding import LoadShedder
+    from .pp import PpCoordinator
     from .rte import RteCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -141,6 +142,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         entry: TempoPlannerConfigEntry,
         config: dict[str, Any] | None = None,
         rte: RteCoordinator | None = None,
+        pp: PpCoordinator | None = None,
     ) -> None:
         super().__init__(
             hass,
@@ -153,6 +155,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self._config = config if config is not None else entry_config(entry)
         # Reads the colours from RTE when no colour entity is chosen.
         self.rte = rte
+        # RTE's PP signals: a red day known a day before its colour.
+        self.pp = pp
         self._settings = settings_from(self._config)
         # Set up right after the coordinator, see async_setup_entry.
         self.shedder: LoadShedder
@@ -178,6 +182,36 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
     def colors(self) -> dict[str, str]:
         """The remembered colour of each Tempo day, by ISO day, in day order."""
         return {d.isoformat(): str(c) for d, c in sorted((self._colors or {}).items())}
+
+    def pp_color(self, day: date) -> Color:
+        """Red when RTE signals `day` as a PP day; unknown otherwise."""
+        return self.pp.color(day) if self.pp is not None else Color.UNKNOWN
+
+    def pp_signals(self) -> dict[str, bool]:
+        """RTE's PP signals, by ISO day."""
+        return self.pp.signals() if self.pp is not None else {}
+
+    def next_red_day(self) -> tuple[date, str] | None:
+        """The next red Tempo day known, today included, and what tells it.
+
+        "tempo" when its colour is known, "pp" when RTE only signals a PP day.
+        """
+        day = tempo_day(dt_util.now(), self._settings)
+        tempo = read_colors(
+            self.hass,
+            self._config.get(const.CONF_TODAY_COLOR),
+            self._config.get(const.CONF_TOMORROW_COLOR),
+            day,
+        )
+        tempo.setdefault(day, self.color_of(day))
+        signals = (self.pp.data or {}) if self.pp is not None else {}
+        for when in sorted({d for d in (*tempo, *signals) if d >= day}):
+            color = tempo.get(when, Color.UNKNOWN)
+            if color is Color.RED:
+                return when, "tempo"
+            if color is Color.UNKNOWN and signals.get(when):
+                return when, "pp"
+        return None
 
     def house(self) -> dict[str, Any]:
         """The battery, the car, the dishwasher and the days left, for the panel."""
@@ -595,11 +629,14 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         )
         # Jour Tempo gives the next day's colour from midnight: the day in
         # progress keeps the colour it had.
-        today = colors.get(day, (self._colors or {}).get(day, Color.UNKNOWN))
+        today = colors.get(day, (self._colors or {}).get(day, self.pp_color(day)))
+        # Until the Tempo colour comes, a PP day is red.
+        tomorrow = day + timedelta(days=1)
         return Inputs(
             now=now,
-            tomorrow=colors.get(day + timedelta(days=1), Color.UNKNOWN),
+            tomorrow=colors.get(tomorrow, self.pp_color(tomorrow)),
             today=today,
+            day_after=self.pp_color(day + timedelta(days=2)),
             prices={
                 key: price
                 for key, conf in const.CONF_PRICES.items()

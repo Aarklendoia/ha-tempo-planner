@@ -11,9 +11,10 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.tempo_planner import const
 from custom_components.tempo_planner.planner import Color
+from custom_components.tempo_planner.pp import PP_URL
 from custom_components.tempo_planner.rte import BASE_URL, parse_values, season_name
 
-from .conftest import PARIS
+from .conftest import PARIS, pp_signals
 from .test_init import ENTITIES, SETTINGS
 from .test_load_shedding import move_to
 
@@ -27,6 +28,17 @@ OWN = {
     for k, v in ENTITIES.items()
     if k not in (const.CONF_TODAY_COLOR, const.CONF_TOMORROW_COLOR)
 }
+
+
+def rte_calls(aioclient_mock: AiohttpClientMocker) -> int:
+    """The colours asked of RTE, its PP signals left out."""
+    return sum(str(url) != PP_URL for _, url, _, _ in aioclient_mock.mock_calls)
+
+
+def clear(aioclient_mock: AiohttpClientMocker) -> None:
+    """Forget the answers and the requests, RTE's PP signals still answered."""
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(PP_URL, json=pp_signals())
 
 
 def season(**colors: str) -> dict:
@@ -95,10 +107,10 @@ async def test_colours_from_rte(
     assert (house_["red_left"], house_["white_left"], house_["days_left_source"]) == (20, 42, "rte")
     # The past days are known from the start, for the calendar and the history.
     assert coordinator.color_of(date(2026, 11, 21)) is Color.RED
-    calls = aioclient_mock.call_count
+    calls = rte_calls(aioclient_mock)
 
     # Tomorrow's colour comes: the planner and the announcer see it.
-    aioclient_mock.clear_requests()
+    clear(aioclient_mock)
     aioclient_mock.get(LIGHT, json=season(d2026_11_23="BLUE", d2026_11_24="RED"))
     await move_to(hass, freezer, datetime(2026, 11, 23, 16, 16, tzinfo=PARIS))
     assert hass.states.get(TOMORROW).state == "red"
@@ -107,10 +119,10 @@ async def test_colours_from_rte(
 
     # Known: RTE is not asked again before the next day.
     await move_to(hass, freezer, datetime(2026, 11, 23, 16, 32, tzinfo=PARIS))
-    assert aioclient_mock.call_count == 1
+    assert rte_calls(aioclient_mock) == 1
 
     # 06:00: the red day starts, the night before was blue.
-    aioclient_mock.clear_requests()
+    clear(aioclient_mock)
     aioclient_mock.get(
         SEASON,
         params={"season": "2026-2027"},
@@ -143,7 +155,7 @@ async def test_rte_not_answering(
     assert entry.runtime_data.read_inputs().tomorrow is Color.UNKNOWN
 
     # RTE back: the season is read again.
-    aioclient_mock.clear_requests()
+    clear(aioclient_mock)
     aioclient_mock.get(SEASON, params={"season": "2026-2027"}, json=season(d2026_11_23="WHITE"))
     aioclient_mock.get(LIGHT, json=season(d2026_11_23="WHITE", d2026_11_24="BLUE"))
     await move_to(hass, freezer, datetime(2026, 11, 23, 16, 16, tzinfo=PARIS))
@@ -151,7 +163,7 @@ async def test_rte_not_answering(
     assert hass.states.get(TOMORROW).state == "blue"
 
     # Down again: the colours known stay.
-    aioclient_mock.clear_requests()
+    clear(aioclient_mock)
     aioclient_mock.get(LIGHT, status=500)
     await move_to(hass, freezer, datetime(2026, 11, 24, 6, 0, 11, tzinfo=PARIS))
     assert hass.states.get(TODAY).state == "blue"
@@ -166,11 +178,11 @@ async def test_a_colour_entity_chosen(
     assert hass.states.get(TODAY) is not None
 
     # RTE Tempo chosen: the planner's own sensors go, RTE is not asked.
-    aioclient_mock.clear_requests()
+    clear(aioclient_mock)
     hass.config_entries.async_update_entry(entry, options={**SETTINGS, **ENTITIES})
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert er.async_get(hass).async_get(TODAY) is None
     assert entry.runtime_data.rte is None
-    assert aioclient_mock.call_count == 0
+    assert rte_calls(aioclient_mock) == 0
     assert entry.runtime_data.read_inputs().tomorrow is Color.WHITE

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import contextlib
 from datetime import date, datetime, timedelta
 import logging
 from typing import Any
@@ -20,7 +21,14 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import const
-from .announcements import AnnouncementSettings, Channel, Tomorrow, car_to_plug, compose
+from .announcements import (
+    AnnouncementSettings,
+    Channel,
+    Tomorrow,
+    car_to_plug,
+    compose,
+    compose_pp,
+)
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Plan, Settings, tempo_day
 from .shedding import Behaviour
@@ -44,6 +52,7 @@ class Announcer:
         config: dict,
         shedder: LoadShedder,
         plan: Callable[[], Plan | None] = lambda: None,
+        pp: Callable[[date], Color] = lambda _: Color.UNKNOWN,
     ):
         self.hass = hass
         self.entry_id = entry_id
@@ -52,12 +61,16 @@ class Announcer:
         self._car_entity: str | None = config.get(const.CONF_CAR_SOC)
         self._shedder = shedder
         self._plan = plan
+        # The colour RTE's PP signals tell of a day.
+        self._pp = pp
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.announcements"
         )
         self.settings = AnnouncementSettings()
         # What each channel announced last: the day and its colour.
         self._sent: dict[Channel, tuple[date, Color]] = {}
+        # The last red day notified from RTE's PP signals.
+        self._sent_pp: date | None = None
         self._unsubs: list[Callable[[], None]] = []
 
     # --- Life cycle -------------------------------------------------------
@@ -73,6 +86,9 @@ class Announcer:
                 self._sent[Channel(channel)] = (date.fromisoformat(day), Color(color))
             except ValueError:
                 continue
+        if isinstance(day := stored.get("sent_pp"), str):
+            with contextlib.suppress(ValueError):
+                self._sent_pp = date.fromisoformat(day)
 
     async def async_start(self) -> None:
         if self._tomorrow_entity:
@@ -87,6 +103,7 @@ class Announcer:
         )
         # Known while Home Assistant was down: announced now, if not yet.
         await self.async_announce(Channel.NOTIFY)
+        await self.async_announce_pp()
 
     async def async_stop(self) -> None:
         await self._store.async_save(self._data())
@@ -119,6 +136,7 @@ class Announcer:
         """The next Tempo day as it stands now, or as if it were of `color`."""
         if color is None:
             color = self._shedder.next_color()
+        day_after = tempo_day(dt_util.now(), self._settings) + timedelta(days=2)
         return Tomorrow(
             color=color,
             offpeak_start=self._settings.offpeak_start,
@@ -140,14 +158,16 @@ class Announcer:
                 if (plan := self._plan()) is not None and plan.tomorrow is color
                 else {}
             ),
+            day_after_red=self._pp(day_after) is Color.RED,
         )
 
     async def async_announce(self, channel: Channel) -> bool:
         """Announce tomorrow on a channel if it is due; whether it was."""
         tomorrow = self.tomorrow()
-        if not self.settings.enabled(channel) or tomorrow.color not in self.settings.colors(
-            channel
-        ):
+        colors = self.settings.colors(channel)
+        # A red day after a day not announced: announced all the same.
+        due = tomorrow.color in colors or (tomorrow.day_after_red and Color.RED in colors)
+        if not self.settings.enabled(channel) or not due:
             return False
         day = tempo_day(dt_util.now(), self._settings) + timedelta(days=1)
         if self._sent.get(channel) == (day, tomorrow.color):
@@ -157,6 +177,26 @@ class Announcer:
         self._sent[channel] = (day, tomorrow.color)
         self._save()
         await self._send(channel, tomorrow)
+        return True
+
+    async def async_announce_pp(self) -> bool:
+        """Notify a red day as soon as RTE signals it, two days ahead; whether it was."""
+        day = tempo_day(dt_util.now(), self._settings) + timedelta(days=2)
+        if (
+            not self.settings.enabled(Channel.NOTIFY)
+            or Color.RED not in self.settings.notify_colors
+            or self._pp(day) is not Color.RED
+            or self._sent_pp == day
+        ):
+            return False
+        self._sent_pp = day
+        self._save()
+        title, message = compose_pp(
+            day, self._settings.offpeak_start, self._settings.offpeak_end, self.hass.config.language
+        )
+        for target in self.settings.notify_targets:
+            domain, service = target.split(".", 1)
+            await self._call(domain, service, {"title": title, "message": message})
         return True
 
     async def async_test(self, channel: Channel) -> None:
@@ -278,4 +318,5 @@ class Announcer:
         return {
             "settings": self.settings.to_dict(),
             "sent": {str(c): [d.isoformat(), str(col)] for c, (d, col) in self._sent.items()},
+            "sent_pp": self._sent_pp.isoformat() if self._sent_pp else None,
         }

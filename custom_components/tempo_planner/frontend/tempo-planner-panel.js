@@ -22,6 +22,10 @@ const TEXTS = {
     appliances: "Appliances",
     today: "Today",
     tomorrow: "Tomorrow",
+    day_after: "Day after",
+    not_red: "Not red",
+    pp_signalled: "Peak day signalled by RTE (PP): red before its Tempo colour is published.",
+    pp_not_red: "RTE signals no peak day (PP): white or blue.",
     blue: "Blue",
     white: "White",
     red: "Red",
@@ -243,6 +247,10 @@ const TEXTS = {
     appliances: "Appareils",
     today: "Aujourd'hui",
     tomorrow: "Demain",
+    day_after: "Après-demain",
+    not_red: "Pas rouge",
+    pp_signalled: "Jour de pointe signalé par RTE (PP) : rouge avant même que sa couleur Tempo ne soit publiée.",
+    pp_not_red: "RTE ne signale pas de jour de pointe (PP) : blanc ou bleu.",
     blue: "Bleu",
     white: "Blanc",
     red: "Rouge",
@@ -1214,6 +1222,21 @@ class TempoPlannerPanel extends LitElement {
     return html`<span class="chip ${color || "unknown"}">${this._t(color || "unknown")}</span>`;
   }
 
+  // A day to come: its colour, or what RTE's PP signal tells of it.
+  _dayChip(color, iso) {
+    const pp = (this._snapshot.pp || {})[iso];
+    if ((!color || color === "unknown") && pp === false) {
+      return html`<span class="chip unknown" title=${this._t("pp_not_red")}
+        >${this._t("not_red")}</span
+      >`;
+    }
+    return pp
+      ? html`<span class="chip ${color || "unknown"}" title=${this._t("pp_signalled")}
+          >${this._t(color || "unknown")} · PP</span
+        >`
+      : this._chip(color);
+  }
+
   // A month of Tempo days in their colours; a day opens in the Energy tab.
   _renderCalendar() {
     const s = this._snapshot;
@@ -1221,6 +1244,8 @@ class TempoPlannerPanel extends LitElement {
     const colors = { ...(s.colors || {}), [today]: s.today };
     const tomorrow = addDays(today, 1);
     if (s.tomorrow && s.tomorrow !== "unknown") colors[tomorrow] = s.tomorrow;
+    const dayAfter = addDays(today, 2);
+    if (s.day_after === "red") colors[dayAfter] = s.day_after;
     const month = this._calMonth || `${today.slice(0, 7)}-01`;
     const date = localDay(month);
     const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
@@ -1228,7 +1253,8 @@ class TempoPlannerPanel extends LitElement {
     const blanks = (date.getDay() + 6) % 7;
     const known = Object.keys(colors).sort();
     const earliest = known.length ? `${known[0].slice(0, 7)}-01` : month;
-    const latest = `${(colors[tomorrow] ? tomorrow : today).slice(0, 7)}-01`;
+    const last = colors[dayAfter] ? dayAfter : colors[tomorrow] ? tomorrow : today;
+    const latest = `${last.slice(0, 7)}-01`;
     const shift = (step) => {
       const next = shiftPeriod("month", month, step);
       this._calMonth = next === `${today.slice(0, 7)}-01` ? null : next;
@@ -1318,7 +1344,11 @@ class TempoPlannerPanel extends LitElement {
           </div>
           <div class="day">
             <div class="label">${this._t("tomorrow")}</div>
-            ${this._chip(s.tomorrow)}
+            ${this._dayChip(s.tomorrow, addDays(this._tempoToday(), 1))}
+          </div>
+          <div class="day">
+            <div class="label">${this._t("day_after")}</div>
+            ${this._dayChip(s.day_after, addDays(this._tempoToday(), 2))}
           </div>
         </div>
         <div class="period">
@@ -3876,7 +3906,8 @@ class TempoPlannerPanel extends LitElement {
     }
     .days {
       display: flex;
-      gap: 32px;
+      flex-wrap: wrap;
+      gap: 12px 32px;
     }
     .label {
       color: var(--secondary-text-color);

@@ -6,6 +6,9 @@ from zoneinfo import ZoneInfo
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 import pytest
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.tempo_planner.pp import PP_URL
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -14,6 +17,23 @@ PARIS = ZoneInfo("Europe/Paris")
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Load custom_components/ in every test."""
     yield
+
+
+def pp_signals(**days: bool) -> dict:
+    """An answer of RTE's PP signals: the days as `d2026_11_24=True`."""
+    return {
+        "updatedDate": "2026-11-23T12:00:02",
+        "signals": [
+            {"date": f"{key[1:].replace('_', '-')}T00:00:00+01:00", "isPp": pp}
+            for key, pp in days.items()
+        ],
+    }
+
+
+@pytest.fixture(autouse=True)
+def no_pp_signal(aioclient_mock: AiohttpClientMocker) -> None:
+    """RTE signals no PP day, unless a test says otherwise."""
+    aioclient_mock.get(PP_URL, json=pp_signals())
 
 
 @pytest.fixture

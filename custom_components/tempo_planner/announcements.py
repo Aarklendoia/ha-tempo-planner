@@ -6,7 +6,7 @@ Pure Python, no Home Assistant import: everything here can be tested on its own.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import time
+from datetime import date, time
 from enum import StrEnum
 from typing import Any
 
@@ -115,6 +115,8 @@ class Tomorrow:
     # Peak hours the full home battery will not cover (kWh), and their price.
     shortfall_kwh: float = 0.0
     shortfall_eur: float = 0.0
+    # RTE signals the day after as a PP day: red too.
+    day_after_red: bool = False
 
 
 def car_to_plug(color: Color, car_pct: float | None, threshold: float | None) -> float | None:
@@ -145,6 +147,10 @@ _TEXTS: dict[str, dict[str, str]] = {
         " ({eur}).",
         "voice_shortfall": " The home battery will not last the whole day:"
         " about {kwh} kilowatt hours will come from the grid.",
+        "notify_day_after": " The day after: a red day, signalled by RTE.",
+        "voice_day_after": " The day after tomorrow will be a red day.",
+        "title_pp": "🔴 Red day on {day}",
+        "notify_pp": "RTE signals a peak day: peak hours from {end} to {start} at the red price.",
         "and": "and",
     },
     "fr": {
@@ -168,9 +174,25 @@ _TEXTS: dict[str, dict[str, str]] = {
         " du réseau ({eur}).",
         "voice_shortfall": " La batterie ne tiendra pas toute la journée :"
         " environ {kwh} kilowattheures viendront du réseau.",
+        "notify_day_after": " Après-demain : jour rouge, signalé par RTE.",
+        "voice_day_after": " Après-demain sera un jour rouge.",
+        "title_pp": "🔴 Jour rouge {day}",
+        "notify_pp": "RTE signale un jour de pointe : heures pleines de {end} à {start}"
+        " au tarif rouge.",
         "and": "et",
     },
 }
+
+
+_WEEKDAYS = {
+    "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    "fr": ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
+}
+
+
+def _language(language: str) -> str:
+    lang = language.split("-")[0]
+    return lang if lang in _TEXTS else "en"
 
 
 def _clock(at: time, language: str, voice: bool) -> str:
@@ -189,9 +211,7 @@ def _names(names: list[str], word: str) -> str:
 
 def compose(tomorrow: Tomorrow, language: str, channel: Channel) -> tuple[str, str]:
     """The title and the message announcing tomorrow, in the house's language."""
-    lang = language.split("-")[0]
-    if lang not in _TEXTS:
-        lang = "en"
+    lang = _language(language)
     texts = _TEXTS[lang]
     color = tomorrow.color if tomorrow.color is not Color.UNKNOWN else Color.WHITE
     voice = channel is Channel.VOICE
@@ -211,4 +231,17 @@ def compose(tomorrow: Tomorrow, language: str, channel: Channel) -> tuple[str, s
         if lang == "fr":
             kwh, eur = kwh.replace(".", ","), eur.replace(".", ",")
         message += texts[f"{prefix}_shortfall"].format(kwh=kwh, eur=eur)
+    if tomorrow.day_after_red:
+        message += texts[f"{prefix}_day_after"]
     return texts[f"title_{color}"], message
+
+
+def compose_pp(day: date, offpeak_start: time, offpeak_end: time, language: str) -> tuple[str, str]:
+    """The title and the notification of a red day RTE signals two days ahead."""
+    lang = _language(language)
+    texts = _TEXTS[lang]
+    title = texts["title_pp"].format(day=_WEEKDAYS[lang][day.weekday()])
+    message = texts["notify_pp"].format(
+        start=_clock(offpeak_start, lang, False), end=_clock(offpeak_end, lang, False)
+    )
+    return title, message
