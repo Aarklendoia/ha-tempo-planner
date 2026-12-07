@@ -45,7 +45,10 @@ async def async_power_history(
     }
     grid = shedder.power.power_entity
     house = shedder.power.house_entity
-    powers = sorted(e for e in {a.power_entity for a in appliances} | {grid, house} if e)
+    # The Energy dashboard's devices with a power sensor, other than the appliances.
+    known = {a.power_entity for a in appliances} | {grid, house}
+    devices = [d for d in await _async_devices(hass) if d["power_entity"] not in known]
+    powers = sorted(e for e in known | {d["power_entity"] for d in devices} if e)
     # The recorder's 5-minute means, then the raw states where they stop: the
     # minutes not compiled yet, or a sensor without statistics.
     means = await _async_means(hass, powers, start, end)
@@ -131,7 +134,34 @@ async def async_power_history(
         "offpeak": periods,
         "hard": shedder.power.hard_limit_kw,
         "appliances": result,
+        # Drawn as lines, to spot what draws power and is not shed.
+        "devices": [
+            {**device, "power": power}
+            for device in devices
+            if (power := series(device["power_entity"])) and any(v is not None for v in power)
+        ],
     }
+
+
+async def _async_devices(hass: HomeAssistant) -> list[dict[str, str]]:
+    """The Energy dashboard's devices that have a power sensor."""
+    if "energy" not in hass.config.components:
+        return []
+    try:
+        from homeassistant.components.energy.data import async_get_manager
+
+        manager = await async_get_manager(hass)
+    except Exception:  # noqa: BLE001 - a chart without them is still a chart
+        _LOGGER.debug("Cannot read the Energy dashboard's devices", exc_info=True)
+        return []
+    found: dict[str, dict[str, str]] = {}
+    for device in (manager.data or {}).get("device_consumption", []):
+        if (power := device.get("stat_rate")) and power not in found:
+            name = device.get("name")
+            if not name and (state := hass.states.get(power)):
+                name = state.name
+            found[power] = {"power_entity": power, "name": name or power}
+    return list(found.values())
 
 
 async def _async_means(
