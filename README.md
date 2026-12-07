@@ -33,8 +33,8 @@ Assistant (français, anglais). *Captures sur des données d'exemple.*
 - l'énergie du jour en heures creuses et pleines, en kWh et en €, et ce qui a
   été économisé ;
 - la batterie domestique, la voiture, le départ prévu du lave-vaisselle et les
-  jours rouges et blancs restants de l'année Tempo (ceux de RTE Tempo ou de
-  Jour Tempo quand la couleur du jour en vient, sinon comptés) ;
+  jours rouges et blancs restants de l'année Tempo (comptés sur les couleurs de
+  RTE, ou ceux de RTE Tempo ou de Jour Tempo quand la couleur du jour en vient) ;
 - ce qui est délesté en ce moment.
 
 ![L'onglet Énergie un jour bleu : la voiture et la batterie qui chargent à partir de 22 h, hachurées sur les barres des heures creuses](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-day.png)
@@ -147,6 +147,8 @@ dépasse la puissance que vous autorisez.
 | Batterie la nuit dernière | le plan face à la batterie pendant la nuit d'avant ce jour : `agreed_charge`, `agreed_idle`, `planner_only` ou `battery_only` (une hausse de 5 points ou plus compte comme une charge) ; attributs : les niveaux au début, au plus haut et à la fin, et le taux d'accord (`agreement`) sur les 14 dernières nuits |
 | Charge de la voiture la nuit dernière | énergie prise au réseau par la voiture la nuit d'avant le dernier jour examiné, kWh (d'après son niveau et sa capacité) ; attributs : début et fin réels (`start`, `end`, d'après l'entité de charge de la voiture), niveaux, début, fin et énergie prévus, et le décalage du début (`start_offset`) en minutes |
 | Pointe de la nuit | somme des charges planifiées à leur plus haut, kW |
+| Couleur Tempo du jour / de demain | quand les couleurs sont lues chez RTE : `blue`/`white`/`red`, inconnue tant que RTE ne l'a pas donnée ; attribut `date`, le jour Tempo de la couleur |
+| Jours rouges / blancs restants | quand les couleurs sont lues chez RTE : ce qu'il reste dans l'année Tempo, demain compris dès que sa couleur est connue |
 
 ## Délestage
 
@@ -274,8 +276,18 @@ Tempo Planner*.
 
 L'installation ne demande que les couleurs Tempo ; tout le reste se règle dans
 l'onglet *Réglages* du panneau (et *Reconfigurer* change les couleurs si le
-panneau ne s'ouvre pas). Seule la couleur de demain est obligatoire : n'importe
-quel capteur qui vaut `Bleu`/`Blanc`/`Rouge` ou `blue`/`white`/`red` (la casse
+panneau ne s'ouvre pas).
+
+Laissées vides, les couleurs sont lues chez RTE par le planificateur lui-même,
+sans autre intégration ni compte : il demande au site de RTE la couleur du jour
+et celle de demain toutes les 15 minutes jusqu'à ce que celle de demain soit
+connue, et une fois par jour toutes les couleurs de la saison, dont il compte
+les jours restants. Il crée alors ses propres capteurs (voir *Capteurs*) et
+garde les dernières couleurs reçues quand RTE ne répond pas. Ces adresses sont
+celles du site de RTE et ne sont pas documentées : si elles changent, choisissez
+les entités d'une autre intégration.
+
+Sinon, la couleur de demain peut venir de n'importe quel capteur qui vaut `Bleu`/`Blanc`/`Rouge` ou `blue`/`white`/`red` (la casse
 n'importe pas), comme la prochaine couleur de l'intégration
 [RTE Tempo](https://github.com/hekmon/rtetempo) ou la couleur de demain de
 [Jour Tempo](https://github.com/jourtempo/ha-jourtempo)
@@ -394,7 +406,10 @@ then add the integration: setting up asks only for the Tempo colours (for
 example from the [RTE Tempo](https://github.com/hekmon/rtetempo) or
 [Jour Tempo](https://github.com/jourtempo/ha-jourtempo) integration; when
 today's colour comes from one of them, its red and white days left are used
-too). RTE Tempo gets tomorrow's colour early in the morning; Jour Tempo
+too). Left empty, the colours are read from RTE by the planner itself, without
+any other integration or account: it then has its own colour and days left
+sensors. These are the endpoints RTE's website reads, not documented ones.
+RTE Tempo gets tomorrow's colour early in the morning; Jour Tempo
 only by late morning. Jour Tempo moves to the next day at midnight rather than
 at 6:00: its `date` attribute tells, and the planner uses it.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins

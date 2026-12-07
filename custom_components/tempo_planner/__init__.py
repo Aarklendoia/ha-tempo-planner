@@ -11,10 +11,16 @@ from homeassistant.loader import async_get_integration
 
 from . import panel, websocket
 from .announcer import Announcer
-from .const import DOMAIN
-from .coordinator import TempoPlannerConfigEntry, TempoPlannerCoordinator, entry_config
+from .const import CONF_TOMORROW_COLOR, DOMAIN
+from .coordinator import (
+    TempoPlannerConfigEntry,
+    TempoPlannerCoordinator,
+    entry_config,
+    settings_from,
+)
 from .dishwasher import DishwasherStart
 from .load_shedding import LoadShedder, signal_update
+from .rte import RteCoordinator, own_color_entities, remove_own_sensors
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
 
@@ -27,18 +33,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> bool:
-    coordinator = TempoPlannerCoordinator(hass, entry)
+    config = entry_config(entry)
+    rte: RteCoordinator | None = None
+    if not config.get(CONF_TOMORROW_COLOR):
+        # No colour entity chosen: the colours are read from RTE.
+        rte = RteCoordinator(hass, entry, settings_from(config))
+        await rte.async_config_entry_first_refresh()
+        rte.async_start()
+        config = {**config, **own_color_entities(hass, entry)}
+    else:
+        remove_own_sensors(hass, entry)
+    coordinator = TempoPlannerCoordinator(hass, entry, config, rte)
     await coordinator.async_config_entry_first_refresh()
     coordinator.async_start_tracking()
-    coordinator.shedder = LoadShedder(
-        hass, entry.entry_id, coordinator.settings, entry_config(entry)
-    )
+    coordinator.shedder = LoadShedder(hass, entry.entry_id, coordinator.settings, config)
     await coordinator.shedder.async_load()
     coordinator.announcer = Announcer(
         hass,
         entry.entry_id,
         coordinator.settings,
-        entry_config(entry),
+        config,
         coordinator.shedder,
         lambda: coordinator.data,
     )

@@ -9,8 +9,8 @@
           "today_color_entity": "Couleur Tempo du jour"
         },
         "data_description": {
-          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo).",
-          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
+          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo). Laissez les deux couleurs vides pour que le planificateur les lise lui-même chez RTE, sans autre intégration.",
+          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc. Lue chez RTE quand la couleur de demain est laissée vide."
         }
       },
       "reconfigure": {
@@ -21,8 +21,8 @@
           "today_color_entity": "Couleur Tempo du jour"
         },
         "data_description": {
-          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo).",
-          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc."
+          "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo). Laissez les deux couleurs vides pour que le planificateur les lise lui-même chez RTE, sans autre intégration.",
+          "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc. Lue chez RTE quand la couleur de demain est laissée vide."
         }
       }
     },
@@ -275,6 +275,28 @@
             "name": "Prix des heures pleines"
           }
         }
+      },
+      "today_color": {
+        "name": "Couleur Tempo du jour",
+        "state": {
+          "blue": "Bleu",
+          "white": "Blanc",
+          "red": "Rouge"
+        }
+      },
+      "tomorrow_color": {
+        "name": "Couleur Tempo de demain",
+        "state": {
+          "blue": "Bleu",
+          "white": "Blanc",
+          "red": "Rouge"
+        }
+      },
+      "red_days_left": {
+        "name": "Jours rouges restants"
+      },
+      "white_days_left": {
+        "name": "Jours blancs restants"
       }
     },
     "switch": {

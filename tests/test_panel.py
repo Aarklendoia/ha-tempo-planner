@@ -209,7 +209,8 @@ async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
     message = await reply(client)
     result = message["result"]
     fields = {field["name"]: field for field in result["schema"]}
-    assert fields[const.CONF_TOMORROW_COLOR]["required"] is True
+    # Left empty, the colours are read from RTE.
+    assert fields[const.CONF_TOMORROW_COLOR]["required"] is False
     assert fields[const.CONF_MAX_POWER]["selector"]["number"]["unit_of_measurement"] == "kW"
     values = result["values"]
     assert values[const.CONF_CAR_TARGET] == "number.car_target"

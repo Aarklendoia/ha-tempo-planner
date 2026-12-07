@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -20,13 +20,14 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_TODAY_COLOR, CONF_TOMORROW_COLOR, DOMAIN
 from .coordinator import TempoPlannerConfigEntry, TempoPlannerCoordinator
 from .entity import device_info
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Plan, Slot
 from .reasons import explain
 from .review import BatteryOutcome
+from .rte import DAYS_LEFT_KEYS, OWN_COLORS, RteCoordinator
 from .shedding import PowerLevel
 
 
@@ -271,6 +272,15 @@ async def async_setup_entry(
             PowerLevelSensor(coordinator.shedder),
         ]
     )
+    if (rte := coordinator.rte) is not None:
+        entry_id = entry.entry_id
+        async_add_entities(
+            [
+                RteColorSensor(rte, entry_id, CONF_TODAY_COLOR, 0),
+                RteColorSensor(rte, entry_id, CONF_TOMORROW_COLOR, 1),
+                *(RteDaysLeftSensor(rte, entry_id, color) for color in DAYS_LEFT_KEYS),
+            ]
+        )
 
 
 class PlanSensor(CoordinatorEntity[TempoPlannerCoordinator], SensorEntity):
@@ -416,3 +426,61 @@ class PowerLevelSensor(_ShedderSensor):
         if not self._shedder.power.enabled:
             return None
         return str(self._shedder.level)
+
+
+class _RteSensor(CoordinatorEntity[RteCoordinator], SensorEntity):
+    """What RTE gave; it stays when RTE does not answer."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: RteCoordinator, entry_id: str, key: str) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry_id}_{key}"
+        self._attr_device_info = device_info(entry_id)
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+
+class RteColorSensor(_RteSensor):
+    """The colour of the Tempo day in progress, or of the next one."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [str(c) for c in Color if c is not Color.UNKNOWN]
+
+    def __init__(
+        self, coordinator: RteCoordinator, entry_id: str, setting: str, offset: int
+    ) -> None:
+        key, translation_key = OWN_COLORS[setting]
+        super().__init__(coordinator, entry_id, key)
+        self._attr_translation_key = translation_key
+        self._offset = timedelta(days=offset)
+
+    def _day(self) -> date:
+        return self.coordinator.today() + self._offset
+
+    @property
+    def native_value(self) -> str | None:
+        color = self.coordinator.data.color(self._day())
+        return None if color is Color.UNKNOWN else str(color)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        # The Tempo day the colour is for, as Jour Tempo gives it (colors.py).
+        return {"date": self._day().isoformat()}
+
+
+class RteDaysLeftSensor(_RteSensor):
+    """Red or white days left in the Tempo year, counted from RTE's colours."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: RteCoordinator, entry_id: str, color: Color) -> None:
+        super().__init__(coordinator, entry_id, DAYS_LEFT_KEYS[color])
+        self._attr_translation_key = f"{color}_days_left"
+        self._color = color
+
+    @property
+    def native_value(self) -> int:
+        return self.coordinator.data.days_left(self.coordinator.today())[self._color]
