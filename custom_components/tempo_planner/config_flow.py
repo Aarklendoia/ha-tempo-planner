@@ -95,10 +95,7 @@ def settings_fields() -> dict[str, tuple[Any, Any]]:
 
 def config_schema() -> vol.Schema:
     """Everything the panel sets: the entities, then the house."""
-    fields: dict[Any, Any] = {
-        (vol.Required if key == const.CONF_TOMORROW_COLOR else vol.Optional)(key): sel
-        for key, sel in _ENTITY_SELECTORS.items()
-    }
+    fields: dict[Any, Any] = {vol.Optional(key): sel for key, sel in _ENTITY_SELECTORS.items()}
     # Optional: the values sent are completed with the current ones first.
     fields |= {vol.Optional(key): sel for key, (_, sel) in settings_fields().items()}
     return vol.Schema(fields)
@@ -116,19 +113,18 @@ def config_values(config: dict[str, Any]) -> dict[str, Any]:
     return values
 
 
-_COLORS = {const.CONF_TOMORROW_COLOR: True, const.CONF_TODAY_COLOR: False}
+_COLORS = (const.CONF_TOMORROW_COLOR, const.CONF_TODAY_COLOR)
 
 
 def _colors_schema(values: dict[str, Any]) -> vol.Schema:
-    """The Tempo colours: all the setup asks, the rest is set in the panel."""
+    """The Tempo colours: all the setup asks, the rest is set in the panel.
+
+    Left empty, the colours are read from RTE.
+    """
     return vol.Schema(
         {
-            (
-                vol.Required(key, default=values.get(key, vol.UNDEFINED))
-                if required
-                else vol.Optional(key, description={"suggested_value": values.get(key)})
-            ): _SENSOR
-            for key, required in _COLORS.items()
+            vol.Optional(key, description={"suggested_value": values.get(key)}): _SENSOR
+            for key in _COLORS
         }
     )
 
@@ -151,7 +147,7 @@ class TempoPlannerConfigFlow(ConfigFlow, domain=const.DOMAIN):
         """The colours again, should the panel not open."""
         entry = self._get_reconfigure_entry()
         if user_input is not None:
-            options = {**entry_config(entry), const.CONF_TODAY_COLOR: None, **user_input}
+            options = {**entry_config(entry), **dict.fromkeys(_COLORS), **user_input}
             return self.async_update_reload_and_abort(entry, data={}, options=options)
         return self.async_show_form(
             step_id="reconfigure", data_schema=_colors_schema(entry_config(entry))

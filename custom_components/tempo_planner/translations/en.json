@@ -9,8 +9,8 @@
           "today_color_entity": "Today's Tempo colour"
         },
         "data_description": {
-          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow).",
-          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white."
+          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow). Leave both colours empty to have them read from RTE by the planner, without any other integration.",
+          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white. Read from RTE when tomorrow's colour is left empty."
         }
       },
       "reconfigure": {
@@ -21,8 +21,8 @@
           "today_color_entity": "Today's Tempo colour"
         },
         "data_description": {
-          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow).",
-          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white."
+          "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow). Leave both colours empty to have them read from RTE by the planner, without any other integration.",
+          "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white. Read from RTE when tomorrow's colour is left empty."
         }
       }
     },
@@ -275,6 +275,28 @@
             "name": "Peak price"
           }
         }
+      },
+      "today_color": {
+        "name": "Tempo colour today",
+        "state": {
+          "blue": "Blue",
+          "white": "White",
+          "red": "Red"
+        }
+      },
+      "tomorrow_color": {
+        "name": "Tempo colour tomorrow",
+        "state": {
+          "blue": "Blue",
+          "white": "White",
+          "red": "Red"
+        }
+      },
+      "red_days_left": {
+        "name": "Red days left"
+      },
+      "white_days_left": {
+        "name": "White days left"
       }
     },
     "switch": {

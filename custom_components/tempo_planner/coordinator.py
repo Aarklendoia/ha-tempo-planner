@@ -48,6 +48,8 @@ from .solar import hourly_profile
 DAYS_LEFT_SENSORS: dict[str, tuple[str, dict[Color, str]]] = {
     # RTE Tempo, https://github.com/hekmon/rtetempo
     "rtetempo": ("rte", {Color.RED: "_days_left_red", Color.WHITE: "_days_left_white"}),
+    # The planner's own, read from RTE (rte.py).
+    const.DOMAIN: ("rte", {Color.RED: "_rte_red_days_left", Color.WHITE: "_rte_white_days_left"}),
     # Jour Tempo, https://github.com/jourtempo/ha-jourtempo
     "jourtempo": (
         "jourtempo",
@@ -59,6 +61,7 @@ if TYPE_CHECKING:
     from .announcer import Announcer
     from .dishwasher import DishwasherStart
     from .load_shedding import LoadShedder
+    from .rte import RteCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -132,7 +135,13 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
 
     config_entry: TempoPlannerConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: TempoPlannerConfigEntry,
+        config: dict[str, Any] | None = None,
+        rte: RteCoordinator | None = None,
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -140,7 +149,10 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             name=const.DOMAIN,
             update_interval=timedelta(minutes=15),
         )
-        self._config = entry_config(entry)
+        # The entry's, with the planner's own colour sensors when none is chosen.
+        self._config = config if config is not None else entry_config(entry)
+        # Reads the colours from RTE when no colour entity is chosen.
+        self.rte = rte
         self._settings = settings_from(self._config)
         # Set up right after the coordinator, see async_setup_entry.
         self.shedder: LoadShedder
@@ -219,6 +231,11 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             "red_quota": QUOTAS[Color.RED],
             "white_quota": QUOTAS[Color.WHITE],
         }
+
+    @property
+    def config(self) -> dict[str, Any]:
+        """The entities read, the planner's own colour sensors included."""
+        return self._config
 
     @property
     def settings(self) -> Settings:
@@ -339,6 +356,10 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         # Read at noon, the recorder is right whatever the integration; it repairs
         # what was stored from Jour Tempo's colour between midnight and 06:00.
         colors.update(await self._async_recorded_colors())
+        # RTE's colours of the season, when read from RTE: right from the start.
+        if self.rte is not None and self.rte.data is not None:
+            today = tempo_day(dt_util.now(), self._settings)
+            colors.update({d: c for d, c in self.rte.data.colors.items() if d < today})
         self._colors = colors
         return colors
 
