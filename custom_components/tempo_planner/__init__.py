@@ -20,6 +20,7 @@ from .coordinator import (
 )
 from .dishwasher import DishwasherStart
 from .load_shedding import LoadShedder, signal_update
+from .planner import Color
 from .pp import PpCoordinator
 from .rte import RteCoordinator, own_color_entities, remove_own_sensors
 
@@ -94,6 +95,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         ),
         signal_update(entry.entry_id),
     ).async_start()
+    # Tomorrow's colour still unknown in the off-peak hours: the night is planned blind.
+    tomorrow = issues.TomorrowColorCheck(
+        hass,
+        entry,
+        coordinator.settings,
+        lambda: coordinator.data.tomorrow if coordinator.data else Color.UNKNOWN,
+        "RTE" if rte is not None else config[CONF_TOMORROW_COLOR],
+    )
+    tomorrow.async_start()
+    entry.async_on_unload(coordinator.async_add_listener(tomorrow.async_check))
     # The panel follows the plan; after a reload too, its snapshot then comes from here.
     entry.async_on_unload(
         coordinator.async_add_listener(

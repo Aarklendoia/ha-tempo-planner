@@ -17,9 +17,13 @@ from homeassistant.const import EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.start import async_at_started
+from homeassistant.util import dt as dt_util
 
 from . import const
+from .energy import is_offpeak
+from .planner import Color, Settings
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -39,6 +43,7 @@ DISHWASHER = "dishwasher_delay"
 UNREADABLE_APPLIANCE = "unreadable_appliance_"
 UNREADABLE_POWER = "unreadable_power"
 UNREADABLE_ANNOUNCEMENTS = "unreadable_announcements"
+TOMORROW_UNKNOWN = "tomorrow_color_unknown"
 
 
 def report(
@@ -264,3 +269,60 @@ class SettingsCheck:
             )
         for issue_id in raised(self.hass, MISSING) - wanted:
             resolve(self.hass, issue_id)
+
+
+# --- Tomorrow's colour ----------------------------------------------------
+
+
+class TomorrowColorCheck:
+    """Tomorrow's colour still unknown in the off-peak hours: said in Repairs.
+
+    The night is then planned as a white day. Raised from the start of the
+    off-peak hours, once Home Assistant has started; gone as soon as the colour
+    comes, and at the end of the off-peak hours.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        settings: Settings,
+        tomorrow: Callable[[], Color],
+        source: str,
+    ) -> None:
+        self.hass = hass
+        self._entry = entry
+        self._settings = settings
+        self._tomorrow = tomorrow
+        # Where the colour comes from: RTE, or the entity chosen.
+        self._source = source
+        self._started = False
+
+    @callback
+    def async_start(self) -> None:
+        entry = self._entry
+        entry.async_on_unload(async_at_started(self.hass, self._on_started))
+        for at in (self._settings.offpeak_start, self._settings.offpeak_end):
+            entry.async_on_unload(
+                async_track_time_change(
+                    self.hass,
+                    self.async_check,
+                    hour=at.hour,
+                    minute=at.minute,
+                    second=at.second,
+                )
+            )
+
+    @callback
+    def _on_started(self, _: HomeAssistant) -> None:
+        self._started = True
+        self.async_check()
+
+    @callback
+    def async_check(self, *_: Any) -> None:
+        if not self._started:
+            return
+        if is_offpeak(dt_util.now(), self._settings) and self._tomorrow() is Color.UNKNOWN:
+            report(self.hass, TOMORROW_UNKNOWN, TOMORROW_UNKNOWN, source=self._source)
+        else:
+            resolve(self.hass, TOMORROW_UNKNOWN)

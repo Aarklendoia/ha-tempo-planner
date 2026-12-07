@@ -15,9 +15,12 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.tempo_planner import const
 from custom_components.tempo_planner.announcements import Channel
+from custom_components.tempo_planner.pp import PP_URL
 
-from .conftest import PARIS
-from .test_init import ENTITIES, SETTINGS
+from .conftest import PARIS, pp_signals
+from .test_init import COLORS, ENTITIES, SETTINGS
+from .test_load_shedding import move_to
+from .test_rte import LIGHT, SEASON, season
 
 BATTERY = ENTITIES[const.CONF_BATTERY_SOC]
 MISSING_BATTERY = f"missing_settings_{const.CONF_BATTERY_SOC}_{BATTERY}"
@@ -271,3 +274,61 @@ async def test_unreadable_settings(
         "unreadable_power",
         "unreadable_announcements",
     } & (raised(hass))
+
+
+TOMORROW = ENTITIES[const.CONF_TOMORROW_COLOR]
+
+
+async def test_tomorrow_unknown_at_offpeak_start(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory
+) -> None:
+    hass.states.async_set(TOMORROW, "unknown")
+    await _setup(hass)
+    # 16:00: still time for the colour to come.
+    assert issue(hass, "tomorrow_color_unknown") is None
+
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
+    found = issue(hass, "tomorrow_color_unknown")
+    assert found.translation_placeholders == {"source": TOMORROW}
+
+    # The colour comes: the issue goes, with the plan.
+    hass.states.async_set(TOMORROW, "Rouge")
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 1, tzinfo=PARIS))
+    assert issue(hass, "tomorrow_color_unknown") is None
+
+    # Never known, it goes at the end of the off-peak hours.
+    hass.states.async_set(TOMORROW, "unknown")
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 2, tzinfo=PARIS))
+    assert issue(hass, "tomorrow_color_unknown") is not None
+    await move_to(hass, freezer, datetime(2026, 11, 24, 6, 0, tzinfo=PARIS))
+    assert issue(hass, "tomorrow_color_unknown") is None
+
+
+async def test_tomorrow_red_from_a_pp_signal(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory, aioclient_mock
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(PP_URL, json=pp_signals(d2026_11_24=True))
+    hass.states.async_set(TOMORROW, "unknown")
+    await _setup(hass)
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
+    assert issue(hass, "tomorrow_color_unknown") is None
+
+
+async def test_tomorrow_unknown_from_rte(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory, aioclient_mock
+) -> None:
+    # Restarted in the night, RTE giving nothing: said once started.
+    freezer.move_to(datetime(2026, 11, 23, 23, 0, tzinfo=PARIS))
+    aioclient_mock.get(SEASON, params={"season": "2026-2027"}, json=season())
+    aioclient_mock.get(LIGHT, json=season(d2026_11_23="BLUE"))
+    entry = MockConfigEntry(
+        domain=const.DOMAIN,
+        data={k: v for k, v in ENTITIES.items() if k not in COLORS},
+        options=SETTINGS,
+        unique_id=const.DOMAIN,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert issue(hass, "tomorrow_color_unknown").translation_placeholders == {"source": "RTE"}
