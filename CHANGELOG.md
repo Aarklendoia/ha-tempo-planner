@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.19.1...v0.20.0) (2026-12-07)
+
+
+### Features
+
+* read the Tempo colours and days left straight from RTE ([#110](https://github.com/Aarklendoia/ha-tempo-planner/issues/110)) ([96e8480](https://github.com/Aarklendoia/ha-tempo-planner/commit/96e84804a5cd96de270adfbef4da0c22aa4cdde3)), closes [#109](https://github.com/Aarklendoia/ha-tempo-planner/issues/109)
+
 ## [0.19.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.19.0...v0.19.1) (2026-12-07)
 
 

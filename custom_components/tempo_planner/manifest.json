@@ -20,5 +20,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Aarklendoia/ha-tempo-planner/issues",
   "requirements": [],
-  "version": "0.19.1"
+  "version": "0.20.0"
 }
