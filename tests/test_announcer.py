@@ -13,6 +13,8 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.tempo_planner import const
+from custom_components.tempo_planner.announcements import DaySummary
+from custom_components.tempo_planner.planner import Color
 
 from .conftest import PARIS
 from .test_init import ENTITIES, SETTINGS
@@ -250,3 +252,71 @@ async def test_voice_volume_put_back_after_a_minute(
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
     await hass.async_block_till_done()
     assert [c.data for c in calls["volume"][1:]] == [{"entity_id": kitchen, "volume_level": 0.3}]
+
+
+async def test_summary_at_the_end_of_the_peak_hours(
+    hass: HomeAssistant,
+    planner,
+    calls,
+    hass_ws_client,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    asked = []
+
+    async def summary(day):
+        asked.append(day)
+        return DaySummary(day, Color.BLUE, 9.0, 1.49, 0.3, [("Heat pump", 6.0, 0.99)])
+
+    announcer = planner.runtime_data.announcer
+    announcer._summary = summary
+    client = await hass_ws_client(hass)
+    # Today is blue: summed up only once blue is chosen, notifications or not.
+    assert (await configure(client, notify_targets=["notify.famille"], summary_enabled=True))[
+        "success"
+    ]
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
+    assert calls["notify"] == []
+
+    reply = await configure(
+        client, notify_targets=["notify.famille"], summary_enabled=True, summary_colors=["blue"]
+    )
+    assert reply["success"], reply
+    await hass.async_block_till_done()
+    # Saved in the off-peak hours: the day is summed up at once.
+    assert [c.data["title"] for c in calls["notify"]] == ["🔵 Blue day: 1.49 € in peak hours"]
+    assert calls["notify"][0].data["message"] == (
+        "9.0 kWh from the grid in peak hours (1.49 €). Saved: 0.30 €."
+        " Used the most (at the blue price): Heat pump 6.0 kWh (0.99 €)."
+    )
+    assert [d.isoformat() for d in asked] == ["2026-11-23"]
+
+    # Once a day: not again at the next start of the off-peak hours of that day.
+    assert not await announcer.async_summarize()
+    assert await hass.config_entries.async_reload(planner.entry_id)
+    await hass.async_block_till_done()
+    assert len(calls["notify"]) == 1
+
+    # The next day, white, at 22:00.
+    announcer = planner.runtime_data.announcer
+    announcer._summary = summary
+    await move_to(hass, freezer, datetime(2026, 11, 24, 21, 59, tzinfo=PARIS))
+    reply = await configure(
+        client,
+        notify_targets=["notify.famille"],
+        summary_enabled=True,
+        summary_colors=["blue", "white"],
+    )
+    assert reply["success"], reply
+    await hass.async_block_till_done()
+    assert len(calls["notify"]) == 1
+    await move_to(hass, freezer, datetime(2026, 11, 24, 22, 0, tzinfo=PARIS))
+    assert len(calls["notify"]) == 2
+
+    # The test command: the day so far, whatever the settings say.
+    assert (await configure(client, notify_targets=["notify.famille"]))["success"]
+    await client.send_json_auto_id(
+        {"type": "tempo_planner/announcements/test", "channel": "summary"}
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert len(calls["notify"]) == 3

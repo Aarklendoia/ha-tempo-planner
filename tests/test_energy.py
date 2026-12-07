@@ -5,11 +5,14 @@ from datetime import date, datetime
 import pytest
 
 from custom_components.tempo_planner.energy import (
+    UNIDENTIFIED,
     Battery,
+    Device,
     Flows,
     add_flows,
     avoided_kw,
     days_left,
+    devices_by_day,
     energy_by_day,
     energy_by_hour,
     season_start,
@@ -181,3 +184,64 @@ def test_days_left():
     assert left == {Color.RED: 20, Color.WHITE: 40}
     # The last day of the year: tomorrow is the next one's.
     assert days_left({}, date(2027, 8, 31), Color.RED) == {Color.RED: 22, Color.WHITE: 43}
+
+
+def test_what_each_device_used():
+    """Each device valued at its hour's price; the house's rest unidentified."""
+    prices = {"red_peak": 0.7, "red_offpeak": 0.2, "blue_offpeak": 0.1}
+    settings = Settings()
+    # 05:00 on the 21st, the 20th's night (colour unknown: white); then the red 21st.
+    rows = [(at(21, h), Flows(grid=2.0)) for h in (5, 6, 22)]
+    days = energy_by_day(energy_by_hour(rows, color_of, settings, prices))
+    devices = [
+        Device("sensor.heat_pump", "Heat pump"),
+        # Within the heat pump: not taken off the house twice.
+        Device("sensor.heat_pump_backup", "Backup", parent="sensor.heat_pump"),
+        Device("sensor.fridge", "Fridge"),
+        # Part of a device not in the dashboard: counted on its own.
+        Device("sensor.lamp", "Lamp", parent="sensor.gone"),
+        Device("sensor.charger", "Charger"),
+    ]
+    meters = {
+        "sensor.heat_pump": [(at(21, 5), 1.0), (at(21, 6), 1.5), (at(21, 22), 0.5)],
+        "sensor.heat_pump_backup": [(at(21, 6), 0.5)],
+        "sensor.fridge": [(at(21, 6), 0.1), (at(21, 22), 0.0)],
+        "sensor.lamp": [(at(21, 6), 0.05)],
+        # A trace: left out.
+        "sensor.charger": [(at(21, 6), 0.0004)],
+    }
+    used = devices_by_day(devices, meters, days, settings, prices)
+    # The 20th: its night's last hour, 05:00-06:00.
+    night = {u.id: u for u in used[date(2026, 11, 20)]}
+    assert night["sensor.heat_pump"].offpeak_eur == pytest.approx(DEFAULT_PRICES["white_offpeak"])
+    assert night[UNIDENTIFIED].offpeak_kwh == pytest.approx(1.0)
+    red = used[date(2026, 11, 21)]
+    # The most expensive first, the rest last; the charger's trace left out.
+    assert [u.id for u in red] == [
+        "sensor.heat_pump",
+        "sensor.heat_pump_backup",
+        "sensor.fridge",
+        "sensor.lamp",
+        UNIDENTIFIED,
+    ]
+    pump = red[0]
+    assert (pump.peak_kwh, pump.offpeak_kwh) == (1.5, 0.5)
+    assert pump.peak_eur == pytest.approx(1.05)
+    assert pump.offpeak_eur == pytest.approx(0.1)
+    assert red[1].parent == "sensor.heat_pump"
+    assert red[3].parent is None
+    # 2 kWh at 06:00 less the pump, the fridge and the lamp; at 22:00, less the pump.
+    rest = red[-1]
+    assert rest.peak_kwh == pytest.approx(0.35)
+    assert rest.offpeak_kwh == pytest.approx(1.5)
+    assert rest.to_dict()["peak_eur"] == pytest.approx(0.245)
+
+
+def test_devices_above_the_house_leave_no_rest():
+    settings = Settings()
+    rows = [(at(21, 10), Flows(grid=1.0))]
+    days = energy_by_day(energy_by_hour(rows, color_of, settings, {}))
+    used = devices_by_day(
+        [Device("sensor.oven", "Oven")], {"sensor.oven": [(at(21, 10), 1.2)]}, days, settings, {}
+    )
+    assert [u.id for u in used[date(2026, 11, 21)]] == ["sensor.oven"]

@@ -258,6 +258,14 @@ Les barres et le bilan distinguent ce qui a chargé la voiture (le compteur
 d'énergie de la borne des réglages) et la batterie, hachurés sur la couleur de
 la tranche.
 
+**Ce qui a consommé** : la carte *Énergie du jour* et l'onglet *Énergie*, sur
+une journée, listent les appareils du tableau de bord Énergie, du plus coûteux
+au moins coûteux, avec leur énergie, sa valeur au prix de chaque heure (d'où
+qu'elle vienne : réseau, batterie ou solaire) et leur part. Un appareil inclus
+dans un autre (*inclus dans*, dans le tableau de bord Énergie) s'affiche sous
+lui, sans être compté deux fois ; *Non identifié* est ce que la maison a
+consommé en plus de ses appareils mesurés.
+
 ## Annonces
 
 L'onglet *Annonces* annonce la couleur de demain, une fois par jour et par
@@ -277,8 +285,16 @@ que RTE le signale jour de pointe, deux jours avant (« 🔴 Jour rouge mercredi
 une seule fois. L'annonce de demain ajoute « Après-demain : jour rouge » quand
 c'est le cas, même si la couleur de demain n'est pas de celles annoncées.
 
+Le **bilan de fin de journée** est notifié aux mêmes destinataires à la fin des
+heures pleines (22 h), pour les couleurs choisies (blanc et rouge par défaut),
+une fois par jour : l'énergie tirée du réseau en heures pleines et son coût, ce
+qu'ont économisé le solaire, la batterie et le délestage, et les trois appareils
+qui ont le plus consommé en heures pleines (« 🔴 Jour rouge : 10,38 € en heures
+pleines »). Redémarré pendant la nuit, Home Assistant l'envoie s'il manque.
+
 *Essayer* annonce demain tout de suite (un jour rouge s'il n'est pas encore
-connu) avec les réglages enregistrés.
+connu) avec les réglages enregistrés ; pour le bilan, celui de la journée en
+cours.
 
 ## Installation
 
@@ -405,12 +421,14 @@ aussi ailleurs :
 - `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,
   `notify_colors`, `notify_targets`, `voice_enabled`, `voice_colors`,
   `voice_time`, `tts_entity`, `media_players`, `voice_only_home`,
-  `voice_volume`, `car_reminder_pct`), et `tempo_planner/announcements/test`
-  avec un `channel` (`notify` ou `voice`) ;
+  `voice_volume`, `car_reminder_pct`, `summary_enabled`, `summary_colors`), et
+  `tempo_planner/announcements/test` avec un `channel` (`notify`, `voice` ou
+  `summary`) ;
 - `tempo_planner/power/history` : la puissance des dernières heures, pour le
   graphique, avec celle des autres appareils du tableau Énergie (`devices`) ;
-- `tempo_planner/energy/history` avec `first`, `last` et `hourly` : l'énergie
-  par jour Tempo (et par heure).
+- `tempo_planner/energy/history` avec `first`, `last`, `hourly` et `devices` :
+  l'énergie par jour Tempo (et par heure, et par appareil du tableau de bord
+  Énergie).
 
 ## Versions
 
@@ -479,7 +497,9 @@ still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
 issue goes once it is fixed.
 The power chart also draws, dashed, the Energy dashboard's other devices that
 have a power sensor, to spot what draws power without being shed; one click
-starts a new appliance from it.
+starts a new appliance from it. The day's energy is broken down by device, and
+an optional end-of-day notification sums up what the peak hours cost and what
+used the most.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

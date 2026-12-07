@@ -19,6 +19,7 @@ from .coordinator import (
     settings_from,
 )
 from .dishwasher import DishwasherStart
+from .energy_history import async_day_summary
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color
 from .pp import PpCoordinator
@@ -64,6 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         coordinator.shedder,
         lambda: coordinator.data,
         coordinator.pp_color,
+        lambda day: async_day_summary(hass, coordinator, day),
     )
     await coordinator.announcer.async_load()
     coordinator.dishwasher = DishwasherStart(

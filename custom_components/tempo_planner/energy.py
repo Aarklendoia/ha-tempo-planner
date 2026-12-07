@@ -306,3 +306,114 @@ def spread_by_hour(spells: list[tuple[datetime, datetime, float]]) -> list[tuple
                 total[hour] = total.get(hour, 0.0) + kw * overlap / 3600
             hour += HOUR
     return sorted(total.items())
+
+
+# --- What each device used --------------------------------------------------
+
+# The line for what the house used besides its metered devices.
+UNIDENTIFIED = "unidentified"
+# Under this, a device's use is left out (kWh).
+LEAST_KWH = 0.001
+
+
+@dataclass(frozen=True)
+class Device:
+    """A device of the Energy dashboard: its energy meter and its name."""
+
+    id: str
+    name: str
+    # The meter of the device it is part of: counted within it, not besides.
+    parent: str | None = None
+
+
+@dataclass
+class DeviceUse:
+    """What a device used on a Tempo day, valued at the day's price."""
+
+    id: str
+    name: str
+    parent: str | None = None
+    offpeak_kwh: float = 0.0
+    offpeak_eur: float = 0.0
+    peak_kwh: float = 0.0
+    peak_eur: float = 0.0
+
+    @property
+    def kwh(self) -> float:
+        return self.offpeak_kwh + self.peak_kwh
+
+    @property
+    def eur(self) -> float:
+        return self.offpeak_eur + self.peak_eur
+
+    def add(self, offpeak: bool, kwh: float, eur: float) -> None:
+        if offpeak:
+            self.offpeak_kwh += kwh
+            self.offpeak_eur += eur
+        else:
+            self.peak_kwh += kwh
+            self.peak_eur += eur
+
+    def to_dict(self) -> dict[str, str | float | None]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "parent": self.parent,
+            "offpeak_kwh": round(self.offpeak_kwh, 3),
+            "offpeak_eur": round(self.offpeak_eur, 4),
+            "peak_kwh": round(self.peak_kwh, 3),
+            "peak_eur": round(self.peak_eur, 4),
+        }
+
+
+def house_kwh(period: Period) -> float:
+    """What the house used in a period: from the grid, solar and the battery."""
+    return max(0.0, period.kwh - period.charge_kwh + period.solar_kwh + period.battery_kwh)
+
+
+def devices_by_day(
+    devices: list[Device],
+    rows: dict[str, list[tuple[datetime, float]]],
+    days: list[DayEnergy],
+    settings: Settings,
+    prices: dict[str, float],
+) -> dict[date, list[DeviceUse]]:
+    """What each device used on each of `days`, most expensive first.
+
+    `rows` are each meter's periods, as for the flows. A device is valued at
+    the price of its hour's colour and period, wherever its energy came from.
+    What the house used besides its devices comes last, as the "unidentified"
+    line; a device within another is not taken off twice.
+    """
+    known = {d.id for d in devices}
+    by_day = {day.day: day for day in days}
+    found: dict[date, dict[str, DeviceUse]] = {}
+    for device in devices:
+        parent = device.parent if device.parent in known else None
+        for start, kwh in rows.get(device.id, []):
+            hour = start.replace(minute=0, second=0, microsecond=0)
+            day = by_day.get(tempo_day(hour, settings))
+            if day is None or kwh <= 0:
+                continue
+            offpeak = is_offpeak(hour, settings)
+            key = price_key(day.color, offpeak)
+            use = found.setdefault(day.day, {}).setdefault(
+                device.id, DeviceUse(device.id, device.name, parent)
+            )
+            use.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]))
+    result: dict[date, list[DeviceUse]] = {}
+    for day in days:
+        uses = [u for u in found.get(day.day, {}).values() if u.kwh >= LEAST_KWH]
+        rest = DeviceUse(UNIDENTIFIED, UNIDENTIFIED)
+        for offpeak, period in ((True, day.offpeak), (False, day.peak)):
+            metered = sum(
+                u.offpeak_kwh if offpeak else u.peak_kwh for u in uses if u.parent is None
+            )
+            if (kwh := house_kwh(period) - metered) > 0:
+                key = price_key(day.color, offpeak)
+                rest.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]))
+        uses.sort(key=lambda u: (-round(u.eur, 4), -u.kwh, u.name))
+        if rest.kwh >= LEAST_KWH:
+            uses.append(rest)
+        result[day.day] = uses
+    return result

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 import contextlib
 from datetime import date, datetime, timedelta
 import logging
@@ -24,11 +24,14 @@ from . import const, issues
 from .announcements import (
     AnnouncementSettings,
     Channel,
+    DaySummary,
     Tomorrow,
     car_to_plug,
     compose,
     compose_pp,
+    compose_summary,
 )
+from .energy import is_offpeak
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Plan, Settings, tempo_day
 from .shedding import Behaviour
@@ -53,6 +56,7 @@ class Announcer:
         shedder: LoadShedder,
         plan: Callable[[], Plan | None] = lambda: None,
         pp: Callable[[date], Color] = lambda _: Color.UNKNOWN,
+        summary: Callable[[date], Awaitable[DaySummary | None]] | None = None,
     ):
         self.hass = hass
         self.entry_id = entry_id
@@ -63,6 +67,8 @@ class Announcer:
         self._plan = plan
         # The colour RTE's PP signals tell of a day.
         self._pp = pp
+        # What a day used, for the end-of-day notification.
+        self._summary = summary
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.announcements"
         )
@@ -71,6 +77,8 @@ class Announcer:
         self._sent: dict[Channel, tuple[date, Color]] = {}
         # The last red day notified from RTE's PP signals.
         self._sent_pp: date | None = None
+        # The last day summed up.
+        self._sent_summary: date | None = None
         self._unsubs: list[Callable[[], None]] = []
 
     # --- Life cycle -------------------------------------------------------
@@ -95,6 +103,9 @@ class Announcer:
         if isinstance(day := stored.get("sent_pp"), str):
             with contextlib.suppress(ValueError):
                 self._sent_pp = date.fromisoformat(day)
+        if isinstance(day := stored.get("sent_summary"), str):
+            with contextlib.suppress(ValueError):
+                self._sent_summary = date.fromisoformat(day)
 
     async def async_start(self) -> None:
         if self._tomorrow_entity:
@@ -107,9 +118,18 @@ class Announcer:
                 self.hass, self._on_voice_time, hour=at.hour, minute=at.minute, second=at.second
             )
         )
+        end = self._settings.offpeak_start
+        self._unsubs.append(
+            async_track_time_change(
+                self.hass, self._on_peak_end, hour=end.hour, minute=end.minute, second=end.second
+            )
+        )
         # Known while Home Assistant was down: announced now, if not yet.
         await self.async_announce(Channel.NOTIFY)
         await self.async_announce_pp()
+        # The peak hours over while it was down: summed up now, in the night.
+        if is_offpeak(dt_util.now(), self._settings):
+            self.hass.async_create_task(self.async_summarize())
 
     async def async_stop(self) -> None:
         await self._store.async_save(self._data())
@@ -138,6 +158,10 @@ class Announcer:
     @callback
     def _on_voice_time(self, _: datetime) -> None:
         self.hass.async_create_task(self.async_announce(Channel.VOICE))
+
+    @callback
+    def _on_peak_end(self, _: datetime) -> None:
+        self.hass.async_create_task(self.async_summarize())
 
     def tomorrow(self, color: Color | None = None) -> Tomorrow:
         """The next Tempo day as it stands now, or as if it were of `color`."""
@@ -205,6 +229,34 @@ class Announcer:
             domain, service = target.split(".", 1)
             await self._call(domain, service, {"title": title, "message": message})
         return True
+
+    async def async_summarize(self) -> bool:
+        """Notify what the Tempo day used once its peak hours are over; whether it was."""
+        day = tempo_day(dt_util.now(), self._settings)
+        if self._summary is None or self._sent_summary == day or not self.settings.notify_targets:
+            return False
+        if not self.settings.summary_due(self._shedder.color()):
+            return False
+        if (summary := await self._summary(day)) is None:
+            return False
+        self._sent_summary = day
+        self._save()
+        await self._send_summary(summary)
+        return True
+
+    async def async_test_summary(self) -> None:
+        """Notify the summary of the day so far, whatever the settings say."""
+        if self._summary is None:
+            return
+        day = tempo_day(dt_util.now(), self._settings)
+        if (summary := await self._summary(day)) is not None:
+            await self._send_summary(summary)
+
+    async def _send_summary(self, summary: DaySummary) -> None:
+        title, message = compose_summary(summary, self.hass.config.language)
+        for target in self.settings.notify_targets:
+            domain, service = target.split(".", 1)
+            await self._call(domain, service, {"title": title, "message": message})
 
     async def async_test(self, channel: Channel) -> None:
         """Announce now, whatever the settings say: tomorrow, or a red day when unknown."""
@@ -329,4 +381,5 @@ class Announcer:
             "settings": self.settings.to_dict(),
             "sent": {str(c): [d.isoformat(), str(col)] for c, (d, col) in self._sent.items()},
             "sent_pp": self._sent_pp.isoformat() if self._sent_pp else None,
+            "sent_summary": self._sent_summary.isoformat() if self._sent_summary else None,
         }
