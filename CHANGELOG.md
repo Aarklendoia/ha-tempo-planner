@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.20.0...v0.21.0) (2026-12-07)
+
+
+### Features
+
+* know red days two days ahead from RTE's PP signals ([#112](https://github.com/Aarklendoia/ha-tempo-planner/issues/112)) ([4e3eb36](https://github.com/Aarklendoia/ha-tempo-planner/commit/4e3eb366ceccbaf61ef045880319e2729f2e8d42)), closes [#107](https://github.com/Aarklendoia/ha-tempo-planner/issues/107)
+
 ## [0.20.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.19.1...v0.20.0) (2026-12-07)
 
 
