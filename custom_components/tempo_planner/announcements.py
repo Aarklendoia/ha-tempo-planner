@@ -10,6 +10,7 @@ from datetime import date, time
 from enum import StrEnum
 from typing import Any
 
+from .energy import UNIDENTIFIED
 from .planner import Color
 
 
@@ -45,9 +46,16 @@ class AnnouncementSettings:
     voice_volume: float | None = None
     # On the eve of a red day, the car under this charge (%) is to be plugged in.
     car_reminder_pct: float | None = 80.0
+    # At the end of the peak hours, what the day used, to the notify targets.
+    summary_enabled: bool = False
+    summary_colors: list[Color] = field(default_factory=lambda: [Color.WHITE, Color.RED])
 
     def colors(self, channel: Channel) -> list[Color]:
         return self.notify_colors if channel is Channel.NOTIFY else self.voice_colors
+
+    def summary_due(self, color: Color) -> bool:
+        """Whether a day of `color` is summed up."""
+        return self.summary_enabled and bool(self.notify_targets) and color in self.summary_colors
 
     def enabled(self, channel: Channel) -> bool:
         if channel is Channel.NOTIFY:
@@ -67,6 +75,8 @@ class AnnouncementSettings:
             "voice_only_home": self.voice_only_home,
             "voice_volume": self.voice_volume,
             "car_reminder_pct": self.car_reminder_pct,
+            "summary_enabled": self.summary_enabled,
+            "summary_colors": [str(c) for c in self.summary_colors],
         }
 
     @classmethod
@@ -85,6 +95,8 @@ class AnnouncementSettings:
             voice_only_home=bool(data.get("voice_only_home", default.voice_only_home)),
             voice_volume=data.get("voice_volume"),
             car_reminder_pct=data.get("car_reminder_pct", default.car_reminder_pct),
+            summary_enabled=bool(data.get("summary_enabled", default.summary_enabled)),
+            summary_colors=_colors(data.get("summary_colors"), default.summary_colors),
         )
 
     def problems(self) -> list[str]:
@@ -92,7 +104,7 @@ class AnnouncementSettings:
         found = []
         if any(not t.startswith("notify.") for t in self.notify_targets):
             found.append("notify_not_a_notify_service")
-        if self.notify_enabled and not self.notify_targets:
+        if (self.notify_enabled or self.summary_enabled) and not self.notify_targets:
             found.append("no_notify_target")
         if self.tts_entity and not self.tts_entity.startswith("tts."):
             found.append("tts_not_a_tts_entity")
@@ -117,6 +129,43 @@ class Tomorrow:
     shortfall_eur: float = 0.0
     # RTE signals the day after as a PP day: red too.
     day_after_red: bool = False
+
+
+@dataclass(frozen=True)
+class DaySummary:
+    """What a Tempo day used in its peak hours, and what was saved."""
+
+    day: date
+    color: Color
+    # Drawn from the grid in the peak hours, and its price.
+    peak_kwh: float
+    peak_eur: float
+    # What solar, the battery and the shedding saved over the day.
+    saved_eur: float
+    # The devices that used the most in the peak hours: name, kWh, value.
+    top: list[tuple[str, float, float]] = field(default_factory=list)
+
+    @classmethod
+    def from_day(cls, data: dict[str, Any], most: int = 3) -> DaySummary:
+        """From a day of the energy history, with its devices."""
+        devices = [
+            d
+            for d in data.get("devices", [])
+            if d.get("parent") is None and d.get("id") != UNIDENTIFIED and d["peak_kwh"] >= 0.1
+        ]
+        devices.sort(key=lambda d: (-d["peak_eur"], -d["peak_kwh"]))
+        return cls(
+            day=date.fromisoformat(data["day"]),
+            color=Color(data["color"]),
+            peak_kwh=data["peak_kwh"],
+            peak_eur=data["peak_eur"],
+            saved_eur=sum(
+                data.get(f"{period}_{name}_eur", 0.0)
+                for period in ("offpeak", "peak")
+                for name in ("solar", "battery", "shed")
+            ),
+            top=[(d["name"], d["peak_kwh"], d["peak_eur"]) for d in devices[:most]],
+        )
 
 
 def car_to_plug(color: Color, car_pct: float | None, threshold: float | None) -> float | None:
@@ -151,6 +200,14 @@ _TEXTS: dict[str, dict[str, str]] = {
         "voice_day_after": " The day after tomorrow will be a red day.",
         "title_pp": "🔴 Red day on {day}",
         "notify_pp": "RTE signals a peak day: peak hours from {end} to {start} at the red price.",
+        "title_summary": "{dot} {color} day: {eur} in peak hours",
+        "summary": "{kwh} kWh from the grid in peak hours ({eur}).",
+        "summary_saved": " Saved: {eur}.",
+        "summary_top": " Used the most (at the {color} price): {devices}.",
+        "summary_device": "{name} {kwh} kWh ({eur})",
+        "blue": "blue",
+        "white": "white",
+        "red": "red",
         "and": "and",
     },
     "fr": {
@@ -179,6 +236,14 @@ _TEXTS: dict[str, dict[str, str]] = {
         "title_pp": "🔴 Jour rouge {day}",
         "notify_pp": "RTE signale un jour de pointe : heures pleines de {end} à {start}"
         " au tarif rouge.",
+        "title_summary": "{dot} Jour {color} : {eur} en heures pleines",
+        "summary": "{kwh} kWh du réseau en heures pleines ({eur}).",
+        "summary_saved": " Économisé : {eur}.",
+        "summary_top": " Plus gros consommateurs (au tarif {color}) : {devices}.",
+        "summary_device": "{name} {kwh} kWh ({eur})",
+        "blue": "bleu",
+        "white": "blanc",
+        "red": "rouge",
         "and": "et",
     },
 }
@@ -244,4 +309,38 @@ def compose_pp(day: date, offpeak_start: time, offpeak_end: time, language: str)
     message = texts["notify_pp"].format(
         start=_clock(offpeak_start, lang, False), end=_clock(offpeak_end, lang, False)
     )
+    return title, message
+
+
+_DOTS = {Color.BLUE: "🔵", Color.WHITE: "⚪", Color.RED: "🔴"}
+
+
+def compose_summary(summary: DaySummary, language: str) -> tuple[str, str]:
+    """The title and the notification summing up a day's peak hours."""
+    lang = _language(language)
+    texts = _TEXTS[lang]
+
+    def number(value: float, digits: int) -> str:
+        text = f"{value:.{digits}f}"
+        return text.replace(".", ",") if lang == "fr" else text
+
+    def eur(value: float) -> str:
+        return f"{number(value, 2)} €"
+
+    color = summary.color if summary.color is not Color.UNKNOWN else Color.WHITE
+    name = texts[str(color)]
+    title = texts["title_summary"].format(
+        dot=_DOTS[color],
+        color=name if lang == "fr" else name.capitalize(),
+        eur=eur(summary.peak_eur),
+    )
+    message = texts["summary"].format(kwh=number(summary.peak_kwh, 1), eur=eur(summary.peak_eur))
+    if summary.saved_eur >= 0.005:
+        message += texts["summary_saved"].format(eur=eur(summary.saved_eur))
+    if summary.top:
+        devices = [
+            texts["summary_device"].format(name=n, kwh=number(kwh, 1), eur=eur(value))
+            for n, kwh, value in summary.top
+        ]
+        message += texts["summary_top"].format(color=name, devices=", ".join(devices))
     return title, message

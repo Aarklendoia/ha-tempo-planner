@@ -73,6 +73,9 @@ _POWER = vol.Schema(
 )
 
 
+# The test of the end-of-day notification, besides the announcement channels.
+SUMMARY = "summary"
+
 _COLOR_LIST = [vol.In([str(Color.BLUE), str(Color.WHITE), str(Color.RED)])]
 
 _ANNOUNCEMENTS = vol.Schema(
@@ -89,6 +92,8 @@ _ANNOUNCEMENTS = vol.Schema(
         vol.Optional("voice_volume"): vol.Any(
             None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100))
         ),
+        vol.Optional("summary_enabled", default=False): cv.boolean,
+        vol.Optional("summary_colors", default=[str(Color.WHITE), str(Color.RED)]): _COLOR_LIST,
         vol.Optional("car_reminder_pct", default=80): vol.Any(
             None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100))
         ),
@@ -362,6 +367,7 @@ async def ws_power_history(
         vol.Optional("first"): cv.date,
         vol.Optional("last"): cv.date,
         vol.Optional("hourly", default=False): cv.boolean,
+        vol.Optional("devices", default=False): cv.boolean,
     }
 )
 @websocket_api.async_response
@@ -378,7 +384,7 @@ async def ws_energy_history(
         return
     connection.send_result(
         msg["id"],
-        await async_energy_history(hass, coordinator, first, last, msg["hourly"]),
+        await async_energy_history(hass, coordinator, first, last, msg["hourly"], msg["devices"]),
     )
 
 
@@ -409,7 +415,8 @@ async def ws_announcements_save(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "tempo_planner/announcements/test",
-        vol.Required("channel"): vol.In([str(c) for c in Channel]),
+        # "summary": the end-of-day notification, for the day so far.
+        vol.Required("channel"): vol.In([*(str(c) for c in Channel), SUMMARY]),
     }
 )
 @websocket_api.async_response
@@ -420,7 +427,10 @@ async def ws_announcements_test(
     if (coordinator := _coordinator(hass)) is None:
         _not_loaded(connection, msg)
         return
-    await coordinator.announcer.async_test(Channel(msg["channel"]))
+    if msg["channel"] == SUMMARY:
+        await coordinator.announcer.async_test_summary()
+    else:
+        await coordinator.announcer.async_test(Channel(msg["channel"]))
     connection.send_result(msg["id"])
 
 

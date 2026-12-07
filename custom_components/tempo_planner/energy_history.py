@@ -12,19 +12,24 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from . import const
+from .announcements import DaySummary
 from .chart import on_intervals
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .energy import (
+    DayEnergy,
+    Device,
+    DeviceUse,
     Flows,
     add_flows,
     avoided_kw,
+    devices_by_day,
     energy_by_day,
     energy_by_hour,
     is_offpeak,
     season_start,
     spread_by_hour,
 )
-from .planner import DEFAULT_PRICES, price_key, tempo_day
+from .planner import DEFAULT_PRICES, Settings, price_key, tempo_day
 from .shedding import Behaviour
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,10 +44,12 @@ async def async_energy_history(
     first: date | None = None,
     last: date | None = None,
     hourly: bool = False,
+    devices: bool = False,
 ) -> dict[str, Any]:
     """The prices, and the energy of each Tempo day from `first` to `last`.
 
-    By default, the Tempo year so far. With `hourly`, each hour's too.
+    By default, the Tempo year so far. With `hourly`, each hour's too; with
+    `devices`, what each device of the Energy dashboard used each day.
     """
     settings = coordinator.settings
     now = dt_util.now()
@@ -74,6 +81,8 @@ async def async_energy_history(
         )
         if first <= hour.day <= last
     ]
+    days = energy_by_day(hours)
+    used = await _async_device_uses(hass, settings, prices, days, now) if devices and kind else {}
     return {
         "source": kind,
         "entities": meters.get("grid", []),
@@ -93,9 +102,65 @@ async def async_energy_history(
         "last": last.isoformat(),
         "offpeak_start": settings.offpeak_start.strftime("%H:%M"),
         "offpeak_end": settings.offpeak_end.strftime("%H:%M"),
-        "days": [day.to_dict() for day in energy_by_day(hours)],
+        "days": [
+            {
+                **day.to_dict(),
+                **({"devices": [u.to_dict() for u in used.get(day.day, [])]} if devices else {}),
+            }
+            for day in days
+        ],
         **({"hours": [hour.to_dict() for hour in hours]} if hourly else {}),
     }
+
+
+async def async_day_summary(
+    hass: HomeAssistant, coordinator: TempoPlannerCoordinator, day: date
+) -> DaySummary | None:
+    """What a Tempo day used in its peak hours, by device; None without a meter."""
+    data = await async_energy_history(hass, coordinator, day, day, devices=True)
+    if not data["source"] or not data["days"]:
+        return None
+    return DaySummary.from_day(data["days"][0])
+
+
+async def _async_device_uses(
+    hass: HomeAssistant,
+    settings: Settings,
+    prices: dict[str, float],
+    days: list[DayEnergy],
+    now: datetime,
+) -> dict[date, list[DeviceUse]]:
+    """What each device of the Energy dashboard used on each day."""
+    if not days or not (devices := await _async_devices(hass)):
+        return {}
+    start = datetime.combine(days[0].day, settings.offpeak_end, now.tzinfo)
+    end = min(
+        now, datetime.combine(days[-1].day + timedelta(days=1), settings.offpeak_end, now.tzinfo)
+    )
+    rows = await _async_changes(hass, sorted({d.id for d in devices}), start, end)
+    return devices_by_day(devices, rows, days, settings, prices)
+
+
+async def _async_devices(hass: HomeAssistant) -> list[Device]:
+    """The Energy dashboard's devices, with their energy meter."""
+    if "energy" not in hass.config.components:
+        return []
+    try:
+        from homeassistant.components.energy.data import async_get_manager
+
+        manager = await async_get_manager(hass)
+    except Exception:  # noqa: BLE001 - the day without them is still a day
+        _LOGGER.debug("Cannot read the Energy dashboard's devices", exc_info=True)
+        return []
+    found: dict[str, Device] = {}
+    for device in (manager.data or {}).get("device_consumption", []):
+        if not (meter := device.get("stat_consumption")) or meter in found:
+            continue
+        name = device.get("name")
+        if not name and (state := hass.states.get(meter)):
+            name = state.name
+        found[meter] = Device(meter, name or meter, device.get("included_in_stat") or None)
+    return list(found.values())
 
 
 _FLOWS = ("grid", "export", "solar", "charge", "discharge", "car")
@@ -271,13 +336,21 @@ async def _async_rows(
     hass: HomeAssistant, meters: dict[str, list[str]], start: datetime, end: datetime
 ) -> list[tuple[datetime, Flows]]:
     """The flows of each hour, then of each 5 minutes the hours don't cover yet."""
-    if "recorder" not in hass.config.components:
-        return []
+    rows = await _async_changes(
+        hass, sorted({e for ids in meters.values() for e in ids}), start, end
+    )
+    return add_flows(**{name: [rows.get(e, []) for e in ids] for name, ids in meters.items()})
+
+
+async def _async_changes(
+    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime
+) -> dict[str, list[tuple[datetime, float]]]:
+    """Each meter's energy by hour, then by 5 minutes the hours don't cover yet."""
+    if not entity_ids or "recorder" not in hass.config.components:
+        return {}
 
     # Imported here: the recorder is only an after-dependency.
     from homeassistant.components.recorder import get_instance, statistics
-
-    entity_ids = sorted({e for ids in meters.values() for e in ids})
 
     async def changes(period: str, since: datetime) -> dict[str, list[tuple[datetime, float]]]:
         try:
@@ -310,9 +383,8 @@ async def _async_rows(
         for entity_id in entity_ids
     }
     recent = await changes("5minute", min(since.values()))
-    rows = {
+    return {
         entity_id: hours.get(entity_id, [])
         + [(at, kwh) for at, kwh in recent.get(entity_id, []) if at >= since[entity_id]]
         for entity_id in entity_ids
     }
-    return add_flows(**{name: [rows[e] for e in ids] for name, ids in meters.items()})

@@ -157,6 +157,15 @@ const TEXTS = {
     announce_voice_help: "Spoken at the set time on the chosen speakers.",
     announce_car: "Car",
     announce_car_help: "On the eve of a red day, both announcements remind to plug the car in when its charge is low.",
+    announce_summary: "End-of-day summary",
+    announce_summary_help:
+      "When the peak hours end ({time}): what they cost, what was saved and the devices that used the most. Sent to the notification targets, once per day of the colours chosen.",
+    field_summary_enabled: "End-of-day summary",
+    energy_devices_title: "What used it",
+    energy_devices_help: "The Energy dashboard's devices, valued at the day's price, wherever their energy came from.",
+    energy_unidentified: "Unidentified",
+    energy_devices_more: "Show all ({count} more)",
+    energy_devices_less: "Show fewer",
     field_voice_volume: "Volume (empty: as it is)",
     announce_test: "Try it",
     announce_test_help: "Announces tomorrow now (a red day when not known yet), with the saved settings.",
@@ -387,6 +396,15 @@ const TEXTS = {
     announce_voice_help: "Prononcée à l'heure choisie sur les enceintes choisies.",
     announce_car: "Voiture",
     announce_car_help: "La veille d'un jour rouge, les deux annonces rappellent de brancher la voiture si sa charge est basse.",
+    announce_summary: "Bilan de fin de journée",
+    announce_summary_help:
+      "À la fin des heures pleines ({time}) : ce qu'elles ont coûté, ce qui a été économisé et les appareils qui ont le plus consommé. Envoyé aux destinataires des notifications, une fois par jour des couleurs choisies.",
+    field_summary_enabled: "Bilan de fin de journée",
+    energy_devices_title: "Ce qui a consommé",
+    energy_devices_help: "Les appareils du tableau Énergie, valorisés au tarif du jour, d'où que vienne leur énergie.",
+    energy_unidentified: "Non identifié",
+    energy_devices_more: "Tout afficher ({count} de plus)",
+    energy_devices_less: "Afficher moins",
     field_voice_volume: "Volume (vide : tel quel)",
     announce_test: "Essayer",
     announce_test_help: "Annonce demain tout de suite (un jour rouge s'il n'est pas encore connu), avec les réglages enregistrés.",
@@ -499,6 +517,10 @@ const SOURCES = {
   light: { supply: "#008a17", charge: "#6a4ce2" },
   dark: { supply: "#0aac23", charge: "#9887ef" },
 };
+// The devices listed before "Show all", in what used the day's energy.
+const DEVICES_SHOWN = 5;
+const UNIDENTIFIED = "unidentified";
+
 // A device of the Energy dashboard is shown at first when it drew this much (kW).
 const DEVICE_NOTABLE_KW = 0.3;
 // The devices shown or hidden by hand, kept in the browser.
@@ -951,6 +973,7 @@ class TempoPlannerPanel extends LitElement {
     _chartError: { state: true },
     _hover: { state: true },
     _devicesShown: { state: true },
+    _devicesOpen: { state: true },
     _announceDraft: { state: true },
     _announceError: { state: true },
     _announceNote: { state: true },
@@ -1071,6 +1094,7 @@ class TempoPlannerPanel extends LitElement {
         type: "tempo_planner/energy/history",
         first: today,
         last: today,
+        devices: true,
       });
     } catch (err) {
       // The card stays as it was; the Energy tab tells the error.
@@ -1113,6 +1137,7 @@ class TempoPlannerPanel extends LitElement {
         first,
         last,
         hourly: this._energyScale === "day",
+        devices: this._energyScale === "day",
       });
       data.key = key;
       energyCache.set(key, data);
@@ -1562,6 +1587,44 @@ class TempoPlannerPanel extends LitElement {
               )}
             </p>`
         : nothing}
+      ${this._renderDeviceUses(e.days[0])}
+    </div>`;
+  }
+
+  // What each device of the Energy dashboard used on a day, the parts under their device.
+  _renderDeviceUses(day) {
+    const uses = day?.devices;
+    if (!uses?.length) return nothing;
+    const kwh = (u) => u.offpeak_kwh + u.peak_kwh;
+    const eur = (u) => u.offpeak_eur + u.peak_eur;
+    const top = uses.filter((u) => !u.parent);
+    const total = top.reduce((sum, u) => sum + kwh(u), 0);
+    const named = top.filter((u) => u.id !== UNIDENTIFIED);
+    const shown = this._devicesOpen ? named : named.slice(0, DEVICES_SHOWN);
+    const hidden = named.length - shown.length;
+    const rest = top.find((u) => u.id === UNIDENTIFIED);
+    const share = (u) => (total > 0 ? (kwh(u) / total) * 100 : 0);
+    const row = (u, part) => html`<div class="device-row ${part ? "part" : ""}">
+      <span class="device-name">${u.id === UNIDENTIFIED ? this._t("energy_unidentified") : u.name}</span>
+      <span class="device-bar" aria-hidden="true"><span style="width: ${share(u)}%"></span></span>
+      <span class="device-value">
+        <b>${this._kwh(kwh(u))}</b> · ${this._eur(eur(u))}${part ? "" : ` · ${Math.round(share(u))} %`}
+      </span>
+    </div>`;
+    return html`<div class="devices-used">
+      <h3>${this._t("energy_devices_title")}</h3>
+      ${shown.map(
+        (u) => html`${row(u, false)}${uses.filter((p) => p.parent === u.id).map((p) => row(p, true))}`,
+      )}
+      ${rest ? row(rest, false) : nothing}
+      ${named.length > DEVICES_SHOWN
+        ? html`<button class="link" @click=${() => (this._devicesOpen = !this._devicesOpen)}>
+            ${this._devicesOpen
+              ? this._t("energy_devices_less")
+              : this._t("energy_devices_more", { count: hidden })}
+          </button>`
+        : nothing}
+      <p class="muted note">${this._t("energy_devices_help")}</p>
     </div>`;
   }
 
@@ -2117,6 +2180,9 @@ class TempoPlannerPanel extends LitElement {
               ${this._renderPrices(e)}
             </div>
             ${this._renderEnergyHistory(e, first, last)}
+            ${this._energyScale === "day" && e.days.length === 1 && e.days[0].devices?.length
+              ? html`<div class="card">${this._renderDeviceUses(e.days[0])}</div>`
+              : nothing}
             ${e.source
               ? html`<p class="muted note">${this._t(`energy_source_${e.source}`)}
                   (${e.entities.map((id) => this._entityName(id)).join(", ")})</p>`
@@ -3363,6 +3429,13 @@ class TempoPlannerPanel extends LitElement {
             { name: "voice_only_home", selector: { boolean: {} } },
           ])}
         </div>
+        <div class="card ${draft.summary_enabled ? "" : "disabled"}">
+          ${head("announce_summary", "summary_enabled", "summary")}
+          <p class="muted">
+            ${this._t("announce_summary_help", { time: this._snapshot.offpeak_start || "22:00" })}
+          </p>
+          ${colors("summary_colors")}
+        </div>
         <div class="card">
           ${head("announce_car")}
           <p class="muted">${this._t("announce_car_help")}</p>
@@ -3933,6 +4006,62 @@ class TempoPlannerPanel extends LitElement {
       gap: 12px;
       padding: 4px 0;
       font-variant-numeric: tabular-nums;
+    }
+    .devices-used {
+      margin-top: 12px;
+      border-top: 1px solid var(--divider-color);
+      padding-top: 8px;
+    }
+    .card > .devices-used:first-child {
+      margin-top: 0;
+      border-top: none;
+      padding-top: 0;
+    }
+    button.link {
+      padding: 4px 0;
+      border: none;
+      background: none;
+      color: var(--primary-color);
+      font: inherit;
+      cursor: pointer;
+    }
+    .devices-used h3 {
+      margin: 4px 0 8px;
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .device-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 72px auto;
+      align-items: center;
+      gap: 12px;
+      padding: 3px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .device-row.part {
+      padding-left: 16px;
+      color: var(--secondary-text-color);
+      font-size: 13px;
+    }
+    .device-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .device-bar {
+      height: 6px;
+      border-radius: 3px;
+      background: var(--divider-color);
+      overflow: hidden;
+    }
+    .device-bar span {
+      display: block;
+      height: 100%;
+      background: var(--primary-color);
+    }
+    .device-value {
+      text-align: right;
+      white-space: nowrap;
     }
     .today-row.total {
       border-top: 1px solid var(--divider-color);

@@ -1,13 +1,15 @@
 """Announcements of tomorrow's colour: settings and texts."""
 
-from datetime import time
+from datetime import date, time
 
 from custom_components.tempo_planner.announcements import (
     AnnouncementSettings,
     Channel,
+    DaySummary,
     Tomorrow,
     car_to_plug,
     compose,
+    compose_summary,
 )
 from custom_components.tempo_planner.planner import Color
 
@@ -93,10 +95,14 @@ def test_settings_round_trip_and_defaults() -> None:
         media_players=["media_player.kitchen"],
         car_reminder_pct=None,
         voice_volume=70,
+        summary_enabled=True,
+        summary_colors=[Color.RED],
     )
     assert AnnouncementSettings.from_dict(settings.to_dict()) == settings
     assert settings.enabled(Channel.NOTIFY) and settings.enabled(Channel.VOICE)
     assert settings.colors(Channel.NOTIFY) == [Color.RED]
+    assert settings.summary_due(Color.RED) and not settings.summary_due(Color.WHITE)
+    assert not AnnouncementSettings(summary_enabled=True).summary_due(Color.RED)
 
 
 def test_settings_problems() -> None:
@@ -108,3 +114,73 @@ def test_settings_problems() -> None:
     assert AnnouncementSettings(notify_targets=["famille"]).problems() == [
         "notify_not_a_notify_service"
     ]
+
+    # The summary goes to the notify targets.
+    assert AnnouncementSettings(summary_enabled=True).problems() == ["no_notify_target"]
+
+
+DAY = {
+    "day": "2026-12-07",
+    "color": "red",
+    "peak_kwh": 14.23,
+    "peak_eur": 10.38,
+    "offpeak_battery_eur": 0.0,
+    "peak_battery_eur": 4.13,
+    "peak_solar_eur": 0.19,
+    "peak_shed_eur": 0.5,
+    "devices": [
+        {
+            "id": "sensor.fridge",
+            "name": "Fridge",
+            "parent": None,
+            "peak_kwh": 0.5,
+            "peak_eur": 0.36,
+        },
+        {
+            "id": "sensor.pump",
+            "name": "Heat pump",
+            "parent": None,
+            "peak_kwh": 10.1,
+            "peak_eur": 7.37,
+        },
+        {
+            "id": "sensor.backup",
+            "name": "Backup",
+            "parent": "sensor.pump",
+            "peak_kwh": 2.0,
+            "peak_eur": 1.46,
+        },
+        {"id": "sensor.car", "name": "Car", "parent": None, "peak_kwh": 0.6, "peak_eur": 0.44},
+        {"id": "sensor.rack", "name": "Rack", "parent": None, "peak_kwh": 0.05, "peak_eur": 0.04},
+        {
+            "id": "unidentified",
+            "name": "unidentified",
+            "parent": None,
+            "peak_kwh": 3.0,
+            "peak_eur": 2.19,
+        },
+    ],
+}
+
+
+def test_day_summary_from_the_energy_history() -> None:
+    summary = DaySummary.from_day(DAY)
+    assert (summary.day, summary.color) == (date(2026, 12, 7), Color.RED)
+    assert summary.saved_eur == 4.82
+    # The most expensive top devices in the peak hours: no part, no rest, no trace.
+    assert summary.top == [("Heat pump", 10.1, 7.37), ("Car", 0.6, 0.44), ("Fridge", 0.5, 0.36)]
+
+
+def test_summary_in_french_and_english() -> None:
+    summary = DaySummary.from_day(DAY, most=2)
+    title, message = compose_summary(summary, "fr")
+    assert title == "🔴 Jour rouge : 10,38 € en heures pleines"
+    assert message == (
+        "14,2 kWh du réseau en heures pleines (10,38 €). Économisé : 4,82 €."
+        " Plus gros consommateurs (au tarif rouge) : Heat pump 10,1 kWh (7,37 €),"
+        " Car 0,6 kWh (0,44 €)."
+    )
+    quiet = DaySummary(date(2026, 12, 8), Color.WHITE, 3.0, 0.58, 0.0)
+    title, message = compose_summary(quiet, "en-GB")
+    assert title == "⚪ White day: 0.58 € in peak hours"
+    assert message == "3.0 kWh from the grid in peak hours (0.58 €)."

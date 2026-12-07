@@ -1,6 +1,6 @@
 """The energy tab, read from the recorder's statistics."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -14,7 +14,11 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.tempo_planner.energy_history import async_energy_history
+from custom_components.tempo_planner.energy_history import (
+    async_day_summary,
+    async_energy_history,
+)
+from custom_components.tempo_planner.planner import DEFAULT_PRICES
 
 from .conftest import PARIS
 from .test_history import import_hours, setup_planner
@@ -178,3 +182,68 @@ async def test_what_the_shedding_saved(
     assert today["peak_shed_kwh"] == pytest.approx(9)
     assert today["peak_shed_eur"] == pytest.approx(9 * 0.7)
     assert today["offpeak_shed_kwh"] == 0
+
+
+async def test_what_each_device_used(recorder_mock, hass: HomeAssistant, house) -> None:
+    """The Energy dashboard's devices, by Tempo day; without it, none."""
+    entry = await setup_planner(hass)
+    import_hours(hass, {21: 1.0})
+    import_hours(hass, {21: 0.5}, statistic_id="sensor.pump_energy")
+    import_hours(hass, {21: 0.1}, statistic_id="sensor.backup_energy", hours=range(7, 9))
+    await async_wait_recording_done(hass)
+
+    # The house meter alone: no device.
+    result = await async_energy_history(
+        hass, entry.runtime_data, date(2026, 11, 21), date(2026, 11, 21), devices=True
+    )
+    assert result["days"][0]["devices"] == []
+    # Not asked for: not read.
+    result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 21))
+    assert "devices" not in result["days"][0]
+
+    assert await async_setup_component(hass, "energy", {})
+    from homeassistant.components.energy.data import async_get_manager
+
+    manager = await async_get_manager(hass)
+    await manager.async_update(
+        {
+            "energy_sources": [
+                {
+                    "type": "grid",
+                    "stat_energy_from": "sensor.house_energy",
+                    "stat_energy_to": None,
+                    "stat_cost": None,
+                    "entity_energy_price": None,
+                    "number_energy_price": None,
+                    "stat_compensation": None,
+                    "entity_energy_price_export": None,
+                    "number_energy_price_export": None,
+                    "cost_adjustment_day": 0,
+                }
+            ],
+            "device_consumption": [
+                {"stat_consumption": "sensor.pump_energy", "name": "Heat pump"},
+                {
+                    "stat_consumption": "sensor.backup_energy",
+                    "name": "Backup",
+                    "included_in_stat": "sensor.pump_energy",
+                },
+            ],
+        }
+    )
+    result = await async_energy_history(
+        hass, entry.runtime_data, date(2026, 11, 21), date(2026, 11, 21), devices=True
+    )
+    devices = {d["id"]: d for d in result["days"][0]["devices"]}
+    # From 06:00 on the 21st: 16 hours of peak, the night up to midnight.
+    pump = devices["sensor.pump_energy"]
+    assert (pump["peak_kwh"], pump["offpeak_kwh"]) == (8.0, 1.0)
+    assert devices["sensor.backup_energy"]["parent"] == "sensor.pump_energy"
+    assert devices["sensor.backup_energy"]["peak_kwh"] == 0.2
+    rest = devices["unidentified"]
+    assert (rest["peak_kwh"], rest["offpeak_kwh"]) == (8.0, 1.0)
+
+    summary = await async_day_summary(hass, entry.runtime_data, date(2026, 11, 21))
+    assert summary is not None
+    assert summary.peak_kwh == 16
+    assert summary.top == [("Heat pump", 8.0, pytest.approx(8.0 * DEFAULT_PRICES["white_peak"]))]
