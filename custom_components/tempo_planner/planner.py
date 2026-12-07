@@ -228,6 +228,8 @@ class Inputs:
     tomorrow: Color
     # The Tempo day the next night belongs to: its off-peak price pays the charge.
     today: Color = Color.UNKNOWN
+    # The Tempo day after tomorrow: red when RTE signals it as a PP day.
+    day_after: Color = Color.UNKNOWN
     # Prices read from entities, keyed like DEFAULT_PRICES; missing ones use the defaults.
     prices: dict[str, float] = field(default_factory=dict)
     # Learnt from history; the setting applies without it.
@@ -268,6 +270,7 @@ class Plan:
     night_start: datetime
     night_end: datetime
     tomorrow: Color
+    day_after: Color = Color.UNKNOWN
     # House consumption expected during tomorrow's peak hours, and the number
     # of days of history behind it (None: the setting).
     peak_load_kwh: float = 0.0
@@ -316,7 +319,12 @@ def next_night(now: datetime, settings: Settings) -> tuple[datetime, datetime]:
 def make_plan(inputs: Inputs, settings: Settings) -> Plan:
     """Plan the next night."""
     night_start, night_end = next_night(inputs.now, settings)
-    plan = Plan(night_start=night_start, night_end=night_end, tomorrow=inputs.tomorrow)
+    plan = Plan(
+        night_start=night_start,
+        night_end=night_end,
+        tomorrow=inputs.tomorrow,
+        day_after=inputs.day_after,
+    )
     if inputs.tomorrow is Color.UNKNOWN:
         plan.reasons.append(Reason.COLOR_UNKNOWN)
 

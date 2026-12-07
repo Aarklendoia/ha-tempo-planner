@@ -265,6 +265,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     async_add_entities(PlanSensor(coordinator, d) for d in SENSORS)
+    async_add_entities([NextRedDaySensor(coordinator)])
     async_add_entities(
         [
             ShedAppliancesSensor(coordinator.shedder),
@@ -311,6 +312,38 @@ class PlanSensor(CoordinatorEntity[TempoPlannerCoordinator], SensorEntity):
         if self.entity_description.attributes is None:
             return None
         return self.entity_description.attributes(self.coordinator.data, self.hass.config.language)
+
+
+class NextRedDaySensor(CoordinatorEntity[TempoPlannerCoordinator], SensorEntity):
+    """The next red day known: from its Tempo colour, or two days ahead from RTE's PP signals."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "next_red_day"
+    _attr_device_class = SensorDeviceClass.DATE
+
+    def __init__(self, coordinator: TempoPlannerCoordinator) -> None:
+        super().__init__(coordinator)
+        entry_id = coordinator.config_entry.entry_id
+        self._attr_unique_id = f"{entry_id}_next_red_day"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry_id)},
+            name="Tempo Planner",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    @property
+    def native_value(self) -> date | None:
+        found = self.coordinator.next_red_day()
+        return found[0] if found else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        found = self.coordinator.next_red_day()
+        return {
+            # "tempo": its colour is known; "pp": RTE signals a PP day.
+            "source": found[1] if found else None,
+            "pp_signals": self.coordinator.pp_signals(),
+        }
 
 
 class ShedAppliancesSensor(SensorEntity):

@@ -297,6 +297,21 @@
       },
       "white_days_left": {
         "name": "White days left"
+      },
+      "next_red_day": {
+        "name": "Next red day",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "tempo": "Tempo colour",
+              "pp": "RTE PP signal"
+            }
+          },
+          "pp_signals": {
+            "name": "PP signals"
+          }
+        }
       }
     },
     "switch": {

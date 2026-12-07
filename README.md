@@ -27,7 +27,8 @@ Assistant (français, anglais). *Captures sur des données d'exemple.*
   souple et dur, avec les heures creuses grisées et un bandeau de la couleur de
   chaque jour Tempo ; ce qu'ont fourni la batterie et les panneaux solaires, et
   la charge de la batterie ;
-- les couleurs du jour et du lendemain, la période tarifaire en cours, et un
+- les couleurs du jour, du lendemain et du surlendemain (rouge quand RTE le
+  signale jour de pointe, voir *Signaux PP*), la période tarifaire en cours, et un
   **calendrier** des couleurs passées, mois par mois, avec le nombre de jours
   rouges, blancs et bleus ; un clic sur un jour l'ouvre dans l'onglet Énergie ;
 - l'énergie du jour en heures creuses et pleines, en kWh et en €, et ce qui a
@@ -149,6 +150,7 @@ dépasse la puissance que vous autorisez.
 | Pointe de la nuit | somme des charges planifiées à leur plus haut, kW |
 | Couleur Tempo du jour / de demain | quand les couleurs sont lues chez RTE : `blue`/`white`/`red`, inconnue tant que RTE ne l'a pas donnée ; attribut `date`, le jour Tempo de la couleur |
 | Jours rouges / blancs restants | quand les couleurs sont lues chez RTE : ce qu'il reste dans l'année Tempo, demain compris dès que sa couleur est connue |
+| Prochain jour rouge | date du prochain jour rouge connu, aujourd'hui compris : par sa couleur Tempo, ou deux jours à l'avance par les signaux PP de RTE ; attributs : `source` (`tempo` ou `pp`) et les signaux PP reçus (`pp_signals`) |
 
 ## Délestage
 
@@ -262,6 +264,11 @@ défaut) :
   avis contraire ; avec un volume, les enceintes y sont réglées pour l'annonce
   puis remises comme avant dès qu'elles ont fini (une minute au plus).
 
+Avec les notifications et le rouge choisis, un jour rouge est aussi notifié dès
+que RTE le signale jour de pointe, deux jours avant (« 🔴 Jour rouge mercredi »),
+une seule fois. L'annonce de demain ajoute « Après-demain : jour rouge » quand
+c'est le cas, même si la couleur de demain n'est pas de celles annoncées.
+
 *Essayer* annonce demain tout de suite (un jour rouge s'il n'est pas encore
 connu) avec les réglages enregistrés.
 
@@ -301,6 +308,21 @@ RTE Tempo interroge RTE directement : la couleur de demain y arrive dès le déb
 de matinée. Jour Tempo relaie le site jourtempo.fr, qui relève RTE quelques fois
 par jour : la couleur de demain n'y arrive qu'en fin de matinée (avant 13 h,
 selon le site). Pour décider tôt, préférez RTE Tempo.
+
+### Signaux PP
+
+Depuis le 1er novembre 2026, les jours rouges Tempo sont les jours de pointe
+(PP) du mécanisme de capacité de RTE. RTE les signale l'avant-veille vers midi
+(la veille à 19 h au plus tard), alors que la couleur Tempo n'arrive que la
+veille. Le planificateur lit ces signaux sur l'API publique de RTE
+(`services-rte.com/api/public/signalsPp`, sans compte), toutes les 30 minutes
+jusqu'à connaître le surlendemain, quelle que soit la source des couleurs :
+
+- un jour PP est rouge tant que sa couleur Tempo n'est pas publiée : pour le
+  plan de la nuit, le délestage et les annonces ;
+- un jour signalé sans PP n'est que « pas rouge » : sa couleur reste inconnue
+  jusqu'à la couleur Tempo (le panneau l'affiche *Pas rouge*) ;
+- la couleur Tempo, une fois connue, l'emporte toujours.
 
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
@@ -412,6 +434,10 @@ sensors. These are the endpoints RTE's website reads, not documented ones.
 RTE Tempo gets tomorrow's colour early in the morning; Jour Tempo
 only by late morning. Jour Tempo moves to the next day at midnight rather than
 at 6:00: its `date` attribute tells, and the planner uses it.
+Since November 2026 the red days are RTE's peak (PP) days, which RTE signals two
+days ahead: the planner reads these signals too, treats a PP day as red until
+its Tempo colour is out, shows the day after tomorrow, notifies a red day as soon
+as it is signalled and has a *Next red day* sensor.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

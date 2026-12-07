@@ -148,12 +148,22 @@ class ShedState:
 class LoadShedder:
     """Holds the appliances and sheds them."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str, settings: Settings, config: dict):
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        settings: Settings,
+        config: dict,
+        pp: Callable[[date], Color] = lambda _: Color.UNKNOWN,
+    ):
         self.hass = hass
         self.entry_id = entry_id
         self._settings = settings
         self._color_entity: str | None = config.get(const.CONF_TODAY_COLOR)
         self._tomorrow_entity: str | None = config.get(const.CONF_TOMORROW_COLOR)
+        # The colour RTE's PP signals tell of a day: red on a PP day, until its
+        # Tempo colour comes.
+        self._pp = pp
         # The colour of each Tempo day as announced the day before, or as given by
         # an entity that names its day.
         self._announced: dict[date, Color] = {}
@@ -375,12 +385,17 @@ class LoadShedder:
             updated = day_start
         else:
             updated = state.last_updated if state else None
-        return current_color(color, updated, self._announced.get(day), day_start)
+        color = current_color(color, updated, self._announced.get(day), day_start)
+        return self._pp(day) if color is Color.UNKNOWN else color
 
     def next_color(self) -> Color:
-        """Colour of the next Tempo day, as the colour entities give it now."""
+        """Colour of the next Tempo day, as the colour entities give it now.
+
+        Red on a PP day until its colour comes.
+        """
         day = tempo_day(dt_util.now(), self._settings)
-        return self._read_colors(day).get(day + timedelta(days=1), Color.UNKNOWN)
+        tomorrow = day + timedelta(days=1)
+        return self._read_colors(day).get(tomorrow, self._pp(tomorrow))
 
     async def async_evaluate(self) -> None:
         """Shed or release every appliance by the current tariff."""

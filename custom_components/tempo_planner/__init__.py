@@ -20,6 +20,7 @@ from .coordinator import (
 )
 from .dishwasher import DishwasherStart
 from .load_shedding import LoadShedder, signal_update
+from .pp import PpCoordinator
 from .rte import RteCoordinator, own_color_entities, remove_own_sensors
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
@@ -43,10 +44,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         config = {**config, **own_color_entities(hass, entry)}
     else:
         remove_own_sensors(hass, entry)
-    coordinator = TempoPlannerCoordinator(hass, entry, config, rte)
+    # RTE's PP signals: a red day known two days ahead. Set up without them
+    # when RTE does not answer.
+    pp = PpCoordinator(hass, entry)
+    await pp.async_refresh()
+    coordinator = TempoPlannerCoordinator(hass, entry, config, rte, pp)
     await coordinator.async_config_entry_first_refresh()
     coordinator.async_start_tracking()
-    coordinator.shedder = LoadShedder(hass, entry.entry_id, coordinator.settings, config)
+    coordinator.shedder = LoadShedder(
+        hass, entry.entry_id, coordinator.settings, config, coordinator.pp_color
+    )
     await coordinator.shedder.async_load()
     coordinator.announcer = Announcer(
         hass,
@@ -55,6 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         config,
         coordinator.shedder,
         lambda: coordinator.data,
+        coordinator.pp_color,
     )
     await coordinator.announcer.async_load()
     coordinator.dishwasher = DishwasherStart(
@@ -68,6 +76,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     entry.async_on_unload(coordinator.shedder.async_stop)
     await coordinator.announcer.async_start()
     entry.async_on_unload(coordinator.announcer.async_stop)
+
+    def _new_signals() -> None:
+        # The plan and the panel follow; a new red day is notified.
+        hass.async_create_task(coordinator.async_request_refresh())
+        hass.async_create_task(coordinator.announcer.async_announce_pp())
+
+    entry.async_on_unload(pp.async_add_listener(_new_signals))
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
     # The panel follows the plan; after a reload too, its snapshot then comes from here.
