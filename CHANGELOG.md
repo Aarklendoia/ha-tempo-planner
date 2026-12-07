@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.22.0...v0.23.0) (2026-12-07)
+
+
+### Features
+
+* raise a Repairs issue when tomorrow's colour is unknown at off-peak start ([#118](https://github.com/Aarklendoia/ha-tempo-planner/issues/118)) ([ad04852](https://github.com/Aarklendoia/ha-tempo-planner/commit/ad04852e57bac1e2ca910df3ac19fe9e13d2e5c9)), closes [#115](https://github.com/Aarklendoia/ha-tempo-planner/issues/115)
+
 ## [0.22.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.21.0...v0.22.0) (2026-12-07)
 
 
