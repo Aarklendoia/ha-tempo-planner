@@ -196,6 +196,7 @@ const TEXTS = {
     offpeak_hours: "Off-peak hours {start} → {end}",
     energy_today: "Today",
     energy_yesterday: "Yesterday",
+    optional: "(optional)",
     energy_season: "Tempo year since {date}",
     energy_total: "Total",
     energy_days: "{n} d",
@@ -437,6 +438,7 @@ const TEXTS = {
     offpeak_hours: "Heures creuses {start} → {end}",
     energy_today: "Aujourd'hui",
     energy_yesterday: "Hier",
+    optional: "(facultatif)",
     energy_season: "Année Tempo depuis le {date}",
     energy_total: "Total",
     energy_days: "{n} j",
@@ -3232,6 +3234,12 @@ class TempoPlannerPanel extends LitElement {
     }
   }
 
+  // An entity the planner can do without: said in its label.
+  _settingLabel(field) {
+    const label = this._settingText("label", field.name);
+    return field.selector?.entity && !field.required ? `${label} ${this._t("optional")}` : label;
+  }
+
   _settingText(kind, name) {
     const language = (this.hass?.language || "en").split("-")[0];
     const texts = SETTING_TEXTS[language] || SETTING_TEXTS.en;
@@ -3278,7 +3286,7 @@ class TempoPlannerPanel extends LitElement {
         .hass=${this.hass}
         .data=${{ ...this._settings.values, ...draft.options }}
         .schema=${schema}
-        .computeLabel=${(field) => this._settingText("label", field.name)}
+        .computeLabel=${(field) => this._settingLabel(field)}
         .computeHelper=${(field) => this._settingText("help", field.name)}
         @value-changed=${(ev) => change("options", ev.detail.value)}
       ></ha-form>
