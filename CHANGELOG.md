@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.19.0...v0.19.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* Jour Tempo's colours by the Tempo day they name, not by the clock ([#106](https://github.com/Aarklendoia/ha-tempo-planner/issues/106)) ([db3d48b](https://github.com/Aarklendoia/ha-tempo-planner/commit/db3d48b505a6abd038c07f80b0ac549f22a15d39)), closes [#105](https://github.com/Aarklendoia/ha-tempo-planner/issues/105)
+
 ## [0.19.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.18.1...v0.19.0) (2026-12-06)
 
 
