@@ -375,6 +375,10 @@
     "unreadable_announcements": {
       "title": "Les réglages des annonces n'ont pas pu être lus",
       "description": "Les réglages enregistrés des annonces n'ont pas pu être lus : les valeurs par défaut s'appliquent, rien n'est annoncé. Réglez-les de nouveau dans le panneau Tempo Planner, onglet Annonces."
+    },
+    "tomorrow_color_unknown": {
+      "title": "La couleur Tempo de demain est toujours inconnue",
+      "description": "Les heures creuses ont commencé et la couleur Tempo de demain est toujours inconnue : {source} ne l'a pas donnée, et RTE n'a pas signalé de jour de pointe. La nuit est planifiée comme avant un jour blanc : la batterie, la voiture et le lave-vaisselle ne seront peut-être pas prêts pour un jour rouge. Cette alerte disparaît dès que la couleur arrive, et à la fin des heures creuses."
     }
   }
 }

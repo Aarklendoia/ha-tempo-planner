@@ -375,6 +375,10 @@
     "unreadable_announcements": {
       "title": "Announcement settings could not be read",
       "description": "The stored announcement settings could not be read: the defaults apply, nothing is announced. Set them again in the Tempo Planner panel, Announcements tab."
+    },
+    "tomorrow_color_unknown": {
+      "title": "Tomorrow's Tempo colour is still unknown",
+      "description": "The off-peak hours have begun and tomorrow's Tempo colour is still unknown: {source} has not given it, and RTE has not signalled a peak day. Tonight is planned as a white day, so the battery, the car and the dishwasher may not be ready for a red day. This issue goes away as soon as the colour comes, and at the end of the off-peak hours."
     }
   }
 }

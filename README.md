@@ -364,6 +364,11 @@ réglages, et pilote des appareils. Quand l'un d'eux lui manque, il le dit dans
   pas pu être réglé ;
 - des réglages enregistrés illisibles, ignorés (un appareil, le délestage en
   puissance, les annonces).
+- la couleur de demain toujours inconnue pendant les heures creuses : ni RTE (ou
+  l'entité choisie) ni un signal PP ne l'ont donnée, et la nuit est planifiée
+  comme avant un jour blanc. L'alerte se lève au début des heures creuses (ou au
+  démarrage, la nuit) et disparaît dès que la couleur arrive, ou à la fin des
+  heures creuses.
 
 Chaque alerte disparaît d'elle-même dès que le problème est réglé : le réglage
 désigne de nouveau une entité qui existe, l'appel suivant passe, ou le réglage
@@ -461,8 +466,9 @@ days ahead: the planner reads these signals too, treats a PP day as red until
 its Tempo colour is out, shows the day after tomorrow, notifies a red day as soon
 as it is signalled and has a *Next red day* sensor.
 When an entity or a notify service of its settings disappears, or an appliance,
-an announcement or the dishwasher's delayed start fails, it says so in
-*Settings → Repairs*; the issue goes once it is fixed.
+an announcement or the dishwasher's delayed start fails, or tomorrow's colour is
+still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
+issue goes once it is fixed.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.
