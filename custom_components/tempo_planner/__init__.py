@@ -9,7 +9,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from . import panel, websocket
+from . import issues, panel, websocket
 from .announcer import Announcer
 from .const import CONF_TOMORROW_COLOR, DOMAIN
 from .coordinator import (
@@ -85,6 +85,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     entry.async_on_unload(pp.async_add_listener(_new_signals))
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
+    # An entity or a service of the settings gone: said in Repairs.
+    issues.SettingsCheck(
+        hass,
+        entry,
+        lambda: issues.references(
+            config, coordinator.shedder, coordinator.dishwasher, coordinator.announcer
+        ),
+        signal_update(entry.entry_id),
+    ).async_start()
     # The panel follows the plan; after a reload too, its snapshot then comes from here.
     entry.async_on_unload(
         coordinator.async_add_listener(
@@ -104,3 +113,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> None:
     panel.async_remove_panel(hass)
+    issues.resolve_all(hass)
