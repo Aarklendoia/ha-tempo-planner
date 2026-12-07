@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.25.0...v0.26.0) (2026-12-07)
+
+
+### Features
+
+* mark optional entity fields as optional in the settings ([#129](https://github.com/Aarklendoia/ha-tempo-planner/issues/129)) ([dce9aa9](https://github.com/Aarklendoia/ha-tempo-planner/commit/dce9aa97f419e89740f77f2c6311aa18ac30af15)), closes [#128](https://github.com/Aarklendoia/ha-tempo-planner/issues/128)
+
 ## [0.25.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.24.0...v0.25.0) (2026-12-07)
 
 
