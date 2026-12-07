@@ -22,7 +22,7 @@ from homeassistant.util import dt as dt_util
 from . import const
 from .announcements import AnnouncementSettings, Channel, Tomorrow, car_to_plug, compose
 from .load_shedding import LoadShedder, signal_update
-from .planner import Color, Plan, Settings, parse_color, tempo_day
+from .planner import Color, Plan, Settings, tempo_day
 from .shedding import Behaviour
 
 _LOGGER = logging.getLogger(__name__)
@@ -118,8 +118,7 @@ class Announcer:
     def tomorrow(self, color: Color | None = None) -> Tomorrow:
         """The next Tempo day as it stands now, or as if it were of `color`."""
         if color is None:
-            state = self.hass.states.get(self._tomorrow_entity) if self._tomorrow_entity else None
-            color = parse_color(state.state if state else None)
+            color = self._shedder.next_color()
         return Tomorrow(
             color=color,
             offpeak_start=self._settings.offpeak_start,

@@ -206,7 +206,10 @@ ce que fournissent la batterie et les panneaux solaires ou, quand le réseau
 donne plus, la charge de la batterie.
 
 À 6 h, la couleur actuelle de RTE Tempo a quelques secondes de retard : la
-couleur annoncée la veille sert jusqu'à ce qu'elle suive.
+couleur annoncée la veille sert jusqu'à ce qu'elle suive. Jour Tempo, lui,
+passe au jour suivant dès minuit : de minuit à 6 h, sa couleur d'aujourd'hui est
+déjà celle du jour Tempo à venir (son attribut `date` le dit). Elle compte alors
+comme la couleur de demain, et la nuit garde la couleur de son jour.
 
 Le délestage en cours est conservé au redémarrage.
 
@@ -281,6 +284,11 @@ actuelle de RTE Tempo, ou `sensor.jourtempo_couleur_aujourdhui`), la nuit est
 comptée comme blanche et le délestage ne fonctionne pas. Quand la couleur du
 jour vient de l'une de ces deux intégrations, les jours rouges et blancs
 restants sont les siens.
+
+RTE Tempo interroge RTE directement : la couleur de demain y arrive dès le début
+de matinée. Jour Tempo relaie le site jourtempo.fr, qui relève RTE quelques fois
+par jour : la couleur de demain n'y arrive qu'en fin de matinée (avant 13 h,
+selon le site). Pour décider tôt, préférez RTE Tempo.
 
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
@@ -386,7 +394,9 @@ then add the integration: setting up asks only for the Tempo colours (for
 example from the [RTE Tempo](https://github.com/hekmon/rtetempo) or
 [Jour Tempo](https://github.com/jourtempo/ha-jourtempo) integration; when
 today's colour comes from one of them, its red and white days left are used
-too).
+too). RTE Tempo gets tomorrow's colour early in the morning; Jour Tempo
+only by late morning. Jour Tempo moves to the next day at midnight rather than
+at 6:00: its `date` attribute tells, and the planner uses it.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

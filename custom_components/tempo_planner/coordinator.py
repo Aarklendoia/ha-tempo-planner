@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import const
+from .colors import read_colors
 from .energy import QUOTAS, days_left
 from .planner import (
     Color,
@@ -335,8 +336,9 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             for day, value in stored.get("colors", {}).items()
             if (color := parse_color(value)) is not Color.UNKNOWN
         }
-        for day, color in (await self._async_recorded_colors()).items():
-            colors.setdefault(day, color)
+        # Read at noon, the recorder is right whatever the integration; it repairs
+        # what was stored from Jour Tempo's colour between midnight and 06:00.
+        colors.update(await self._async_recorded_colors())
         self._colors = colors
         return colors
 
@@ -562,10 +564,21 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         return hours
 
     def read_inputs(self) -> Inputs:
+        now = dt_util.now()
+        day = tempo_day(now, self._settings)
+        colors = read_colors(
+            self.hass,
+            self._config.get(const.CONF_TODAY_COLOR),
+            self._config.get(const.CONF_TOMORROW_COLOR),
+            day,
+        )
+        # Jour Tempo gives the next day's colour from midnight: the day in
+        # progress keeps the colour it had.
+        today = colors.get(day, (self._colors or {}).get(day, Color.UNKNOWN))
         return Inputs(
-            now=dt_util.now(),
-            tomorrow=parse_color(self._state(const.CONF_TOMORROW_COLOR)),
-            today=parse_color(self._state(const.CONF_TODAY_COLOR)),
+            now=now,
+            tomorrow=colors.get(day + timedelta(days=1), Color.UNKNOWN),
+            today=today,
             prices={
                 key: price
                 for key, conf in const.CONF_PRICES.items()
