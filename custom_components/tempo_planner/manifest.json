@@ -8,10 +8,18 @@
     "panel_custom",
     "recorder"
   ],
+  "categories": [
+    "energy.energy_prices",
+    "energy.ev_charging",
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@Aarklendoia"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "websocket_api"
   ],

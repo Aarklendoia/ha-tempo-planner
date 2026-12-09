@@ -324,10 +324,16 @@ cours.
 
 ## Installation
 
-HACS → ⋮ → *Dépôts personnalisés* → `https://github.com/Aarklendoia/ha-tempo-planner`,
-catégorie *Intégration*. Installez **Tempo Planner**, redémarrez Home
-Assistant, puis *Paramètres → Appareils et services → Ajouter une intégration →
-Tempo Planner*.
+<!-- ha-marketplace:exclude-start -->
+Depuis Home Assistant 2026.11 : *Paramètres → Marketplace*, cherchez **Tempo
+Planner** (ou *Ajouter depuis un lien* →
+`https://github.com/Aarklendoia/ha-tempo-planner` tant qu'il n'est pas dans le
+catalogue). Avant 2026.11 : HACS → ⋮ → *Dépôts personnalisés* → la même
+adresse, catégorie *Intégration*, puis redémarrez Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+Ajoutez ensuite l'intégration : *Paramètres → Appareils et services → Ajouter
+une intégration → Tempo Planner*.
 
 ## Configuration
 
@@ -464,7 +470,7 @@ Les versions suivent les [Conventional Commits](https://www.conventionalcommits.
 `main`, [release-please](https://github.com/googleapis/release-please) tient à
 jour une pull request de version (journal des modifications et version du
 `manifest.json`) ; la fusionner crée l'étiquette et publie la version GitHub que
-HACS propose.
+le Marketplace (ou HACS) propose.
 
 Release-please utilise le jeton du secret `RELEASE_PLEASE_TOKEN` (un jeton
 d'accès personnel avec *Contents* et *Pull requests* en lecture et écriture sur
@@ -502,9 +508,11 @@ saved.
 The plan is exposed as sensors and controls nothing; only the load shedding and
 the dishwasher's delayed start act, on the appliances you give them.
 
-Install it from HACS as a custom repository
-(`https://github.com/Aarklendoia/ha-tempo-planner`, category *Integration*),
-then add the integration: setting up asks only for the Tempo colours (for
+Install it from the Marketplace (*Settings → Marketplace*, Home Assistant
+2026.11 or later; *Add from link* with
+`https://github.com/Aarklendoia/ha-tempo-planner` until it is in the catalog) or,
+before 2026.11, from HACS as a custom repository (category *Integration*), then
+add the integration: setting up asks only for the Tempo colours (for
 example from the [RTE Tempo](https://github.com/hekmon/rtetempo) or
 [Jour Tempo](https://github.com/jourtempo/ha-jourtempo) integration; when
 today's colour comes from one of them, its red and white days left are used
