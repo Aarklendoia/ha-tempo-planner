@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.27.1...v0.28.0) (2026-12-09)
+
+
+### Features
+
+* compare the energy with the billed meters ([#138](https://github.com/Aarklendoia/ha-tempo-planner/issues/138)) ([e38f4e8](https://github.com/Aarklendoia/ha-tempo-planner/commit/e38f4e890f739d5c4d945d05cfa6a00daeb439fb))
+
 ## [0.27.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.27.0...v0.27.1) (2026-12-09)
 
 
