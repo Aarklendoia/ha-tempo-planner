@@ -40,6 +40,8 @@ BILLED_PERIODS = ("offpeak", "peak")
 BILLED_TOTAL = "total"
 BILLED_FORMS = (PRICE_KEYS, BILLED_PERIODS, (BILLED_TOTAL,))
 CONF_BILLED = {key: f"billed_{key}_entity" for form in BILLED_FORMS for key in form}
+# A Conso API token: the Linky's index read from Enedis, without hardware.
+CONF_CONSO_TOKEN = "conso_api_token"
 
 ENTITY_KEYS = (
     CONF_TOMORROW_COLOR,

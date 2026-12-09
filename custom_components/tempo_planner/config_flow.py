@@ -9,6 +9,7 @@ from homeassistant.helpers import selector
 import voluptuous as vol
 
 from . import const
+from .conso import prm_of
 from .coordinator import entry_config
 from .planner import Settings
 
@@ -21,6 +22,7 @@ _ENERGY = selector.EntitySelector(
 )
 # Any statistic: an energy sensor, or one an integration imports (Enedis).
 _STATISTIC = selector.StatisticSelector(selector.StatisticSelectorConfig())
+_TOKEN = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
 _CALENDAR = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
 _PLUG = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"]))
 
@@ -39,6 +41,7 @@ _ENTITY_SELECTORS = {
     const.CONF_CAR_ENERGY: _ENERGY,
     **{conf: _NUMBER for conf in const.CONF_PRICES.values()},
     **{conf: _STATISTIC for conf in const.CONF_BILLED.values()},
+    const.CONF_CONSO_TOKEN: _TOKEN,
 }
 
 
@@ -47,7 +50,7 @@ def config_errors(values: dict[str, Any]) -> dict[str, str]:
 
     The car's meter is taken out of the house's: the same meter would leave
     nothing. The billed meters are one form, all of it: a missing meter would
-    show as a difference.
+    show as a difference. A Conso API token tells the meter it is for.
     """
     errors = {}
     car = values.get(const.CONF_CAR_ENERGY)
@@ -61,6 +64,9 @@ def config_errors(values: dict[str, Any]) -> dict[str, str]:
         for form, set_ in zip(forms, used, strict=True):
             if set_ and len(set_) < len(form):
                 errors[next(key for key in form if key not in set_)] = "billed_incomplete"
+    token = values.get(const.CONF_CONSO_TOKEN)
+    if token and prm_of(token) is None:
+        errors[const.CONF_CONSO_TOKEN] = "conso_token_invalid"
     return errors
 
 

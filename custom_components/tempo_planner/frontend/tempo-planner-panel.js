@@ -111,6 +111,7 @@ const TEXTS = {
       "Billed meters: set both the off-peak and the peak meters, or all six registers.",
     settings_error_billed_mixed:
       "Billed meters: one form only, the meter of everything, the off-peak and peak meters or the six registers.",
+    settings_error_conso_token_invalid: "Conso API token: this is not a token for a meter (PRM).",
     settings_delayed: "Delayed start",
     settings_reload: "Saving reloads the integration: a few seconds.",
     power_help:
@@ -371,6 +372,7 @@ const TEXTS = {
       "Compteurs facturés : renseignez les compteurs heures creuses et heures pleines, ou les six registres.",
     settings_error_billed_mixed:
       "Compteurs facturés : une seule forme, le compteur tout compris, les compteurs heures creuses et heures pleines ou les six registres.",
+    settings_error_conso_token_invalid: "Jeton Conso API : ce n'est pas un jeton pour un compteur (PRM).",
     settings_delayed: "Départ différé",
     settings_reload: "Enregistrer recharge l'intégration : quelques secondes.",
     power_help:
@@ -690,7 +692,7 @@ const SETTINGS_CARDS = [
   {
     id: "billed",
     icon: "mdi:meter-electric",
-    keys: ["billed_total_entity", "billed_offpeak_entity", "billed_peak_entity"],
+    keys: ["conso_api_token", "billed_total_entity", "billed_offpeak_entity", "billed_peak_entity"],
     group: {
       title: "settings_billed_registers",
       keys: ["blue", "white", "red"].flatMap((c) =>
@@ -722,6 +724,7 @@ const SETTING_TEXTS = {
       "car_target_entity": "Car charge target",
       "house_energy_entity": "House energy meter (kWh, for the history)",
       "car_energy_entity": "Charger energy meter (kWh)",
+      "conso_api_token": "Conso API token",
       "billed_total_entity": "Billed meter, everything",
       "billed_offpeak_entity": "Or a billed off-peak meter",
       "billed_peak_entity": "Billed peak meter",
@@ -772,6 +775,7 @@ const SETTING_TEXTS = {
       "car_target_entity": "The car's own target, in %. Without it, the target in the settings is used.",
       "house_energy_entity": "An energy meter of what the house uses (kWh, with long-term statistics), not the grid import. Its history replaces the peak-hour consumption setting.",
       "car_energy_entity": "An energy meter of the car's charger (kWh, with long-term statistics). Only when the house meter above includes the charger: its hourly consumption is then taken out of the house history.",
+      "conso_api_token": "Without hardware: the Linky's index read from Enedis once a day, a day late, by Conso API (conso.boris.sh). Give your consent there, then paste the token it gives. It is kept in Home Assistant and only sent to Conso API.",
       "billed_total_entity": "What the bill counts, to compare with the energy computed here: a meter with long-term statistics, such as the consumption an Enedis import gives (ha-linky, MyElectricalData), a day late. It is split by the off-peak hours set here. Only hourly data compares well: days imported as one daily value do not.",
       "billed_peak_entity": "Instead of the meter above, when the off-peak and peak energy come apart.",
       "billed_red_peak_entity": "Without hardware, the two meters above. With a module on the Linky's customer output (TIC), its six Tempo registers instead: exact, and live.",
@@ -805,6 +809,7 @@ const SETTING_TEXTS = {
       "car_target_entity": "Objectif de charge de la voiture",
       "house_energy_entity": "Compteur d'énergie de la maison (kWh, pour l'historique)",
       "car_energy_entity": "Compteur d'énergie de la borne (kWh)",
+      "conso_api_token": "Jeton Conso API",
       "billed_total_entity": "Compteur facturé, tout compris",
       "billed_offpeak_entity": "Ou un compteur facturé heures creuses",
       "billed_peak_entity": "Compteur facturé heures pleines",
@@ -855,6 +860,7 @@ const SETTING_TEXTS = {
       "car_target_entity": "L'objectif réglé dans la voiture, en %. Sans lui, celui des réglages est utilisé.",
       "house_energy_entity": "Un compteur d'énergie de ce que consomme la maison (kWh, avec statistiques à long terme), pas le soutirage réseau. Son historique remplace le réglage de consommation en heures pleines.",
       "car_energy_entity": "Un compteur d'énergie de la borne de la voiture (kWh, avec statistiques à long terme). Seulement si le compteur de la maison ci-dessus inclut la borne : sa consommation horaire est alors retirée de l'historique de la maison.",
+      "conso_api_token": "Sans matériel : les index du Linky lus chez Enedis une fois par jour, avec un jour de retard, par Conso API (conso.boris.sh). Donnez-y votre consentement, puis collez le jeton qu'il donne. Il est gardé dans Home Assistant et n'est envoyé qu'à Conso API.",
       "billed_total_entity": "Ce que compte la facture, pour le comparer à l'énergie calculée ici : un compteur avec statistiques à long terme, comme la consommation qu'importe une source Enedis (ha-linky, MyElectricalData), avec un jour de retard. Il est réparti selon les heures creuses réglées ici. Seules les données horaires se comparent bien : pas les jours importés en une seule valeur journalière.",
       "billed_peak_entity": "À la place du compteur ci-dessus, quand l'énergie des heures creuses et des heures pleines arrive séparée.",
       "billed_red_peak_entity": "Sans matériel, les deux compteurs ci-dessus. Avec un module sur la sortie client du Linky (TIC), ses six registres Tempo à la place : exacts, et en direct.",
@@ -3476,10 +3482,10 @@ class TempoPlannerPanel extends LitElement {
     }
   }
 
-  // An entity the planner can do without: said in its label.
+  // An entity, or the token, the planner can do without: said in its label.
   _settingLabel(field) {
     const label = this._settingText("label", field.name);
-    const entity = field.selector?.entity || field.selector?.statistic;
+    const entity = field.selector?.entity || field.selector?.statistic || field.name === "conso_api_token";
     return entity && !field.required ? `${label} ${this._t("optional")}` : label;
   }
 

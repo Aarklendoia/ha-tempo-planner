@@ -379,6 +379,10 @@
     "tomorrow_color_unknown": {
       "title": "La couleur Tempo de demain est toujours inconnue",
       "description": "Les heures creuses ont commencé et la couleur Tempo de demain est toujours inconnue : {source} ne l'a pas donnée, et RTE n'a pas signalé de jour de pointe. La nuit est planifiée comme avant un jour blanc : la batterie, la voiture et le lave-vaisselle ne seront peut-être pas prêts pour un jour rouge. Cette alerte disparaît dès que la couleur arrive, et à la fin des heures creuses."
+    },
+    "conso_refused": {
+      "title": "Conso API refuse le jeton du compteur {prm}",
+      "description": "Tempo Planner lit les index de votre Linky chez Enedis avec un jeton Conso API, que Conso API vient de refuser : il a peut-être expiré (au bout de trois ans), ou le consentement donné à Enedis a été retiré. Les index ne sont plus lus. Refaites le consentement et générez un nouveau jeton sur conso.boris.sh, puis collez-le dans le panneau Tempo Planner, onglet Réglages, carte Compteurs facturés. Cette alerte disparaît à la prochaine lecture réussie."
     }
   }
 }
