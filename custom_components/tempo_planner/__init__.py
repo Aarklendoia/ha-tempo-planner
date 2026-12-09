@@ -41,6 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     if not config.get(CONF_TOMORROW_COLOR):
         # No colour entity chosen: the colours are read from RTE.
         rte = RteCoordinator(hass, entry, settings_from(config))
+        await rte.async_load()
         await rte.async_config_entry_first_refresh()
         rte.async_start()
         config = {**config, **own_color_entities(hass, entry)}
