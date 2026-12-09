@@ -169,6 +169,31 @@ async def test_rte_not_answering(
     assert hass.states.get(TODAY).state == "blue"
 
 
+async def test_colours_kept_over_a_restart(
+    hass: HomeAssistant, house, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """RTE down when Home Assistant starts again: the colours it gave stay."""
+    aioclient_mock.get(
+        SEASON,
+        params={"season": "2026-2027"},
+        json=season(d2026_11_21="RED", d2026_11_22="WHITE", d2026_11_23="WHITE"),
+    )
+    aioclient_mock.get(LIGHT, json=season(d2026_11_23="WHITE", d2026_11_24="BLUE"))
+    entry = await _setup(hass)
+    assert hass.states.get(TOMORROW).state == "blue"
+
+    clear(aioclient_mock)
+    aioclient_mock.get(SEASON, params={"season": "2026-2027"}, status=503)
+    aioclient_mock.get(LIGHT, status=503)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(TODAY).state == "white"
+    assert hass.states.get(TOMORROW).state == "blue"
+    house_ = entry.runtime_data.house()
+    assert (house_["red_left"], house_["white_left"]) == (21, 41)
+    assert entry.runtime_data.color_of(date(2026, 11, 21)) is Color.RED
+
+
 async def test_a_colour_entity_chosen(
     hass: HomeAssistant, house, aioclient_mock: AiohttpClientMocker
 ) -> None:

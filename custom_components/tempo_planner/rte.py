@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -34,6 +35,7 @@ TIMEOUT = aiohttp.ClientTimeout(total=30)
 # Often enough to have tomorrow's colour soon after RTE gives it; once it is
 # known, RTE is not asked again before the next day.
 UPDATE_INTERVAL = timedelta(minutes=15)
+STORAGE_VERSION = 1
 
 # The planner's colour sensors, by the setting they stand for: the end of their
 # unique id, and of their entity id.
@@ -114,6 +116,24 @@ class RteColors:
     def days_left(self, today: date) -> dict[Color, int]:
         return days_left(self.colors, today, self.color(today + timedelta(days=1)))
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "colors": {d.isoformat(): str(c) for d, c in sorted(self.colors.items())},
+            "season_read": self.season_read.isoformat() if self.season_read else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Any) -> RteColors:
+        """What was kept; what cannot be read is left out."""
+        if not isinstance(data, dict):
+            return cls()
+        colors = parse_values({"values": data.get("colors")})
+        try:
+            season_read = date.fromisoformat(data["season_read"])
+        except (KeyError, TypeError, ValueError):
+            season_read = None
+        return cls(colors, season_read)
+
 
 class RteCoordinator(DataUpdateCoordinator[RteColors]):
     """Asks RTE for the colours, keeping the last ones when it does not answer."""
@@ -128,6 +148,16 @@ class RteCoordinator(DataUpdateCoordinator[RteColors]):
         )
         self._settings = settings
         self._session = async_get_clientsession(hass)
+        # The colours RTE gave, kept: a restart while RTE is down does not lose them.
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry.entry_id}.rte"
+        )
+
+    async def async_load(self) -> None:
+        """The colours kept, before RTE is asked again."""
+        stored = RteColors.from_dict(await self._store.async_load())
+        if stored.colors:
+            self.data = stored
 
     @callback
     def async_start(self) -> None:
@@ -181,4 +211,7 @@ class RteCoordinator(DataUpdateCoordinator[RteColors]):
             colors.update(await self._async_read("tempoLight") or {})
         # Two seasons are enough for the days left and the calendar.
         oldest = date(today.year - 2, SEASON_MONTH, 1)
-        return RteColors({d: c for d, c in colors.items() if d >= oldest}, season_read)
+        result = RteColors({d: c for d, c in colors.items() if d >= oldest}, season_read)
+        if result != known:
+            await self._store.async_save(result.to_dict())
+        return result
