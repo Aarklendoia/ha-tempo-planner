@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.28.0...v0.29.0) (2026-12-09)
+
+
+### Features
+
+* prepare the listing in the Home Assistant Marketplace ([#142](https://github.com/Aarklendoia/ha-tempo-planner/issues/142)) ([12cf485](https://github.com/Aarklendoia/ha-tempo-planner/commit/12cf485716a4b9667f97aca3450e6b4ac06a878b))
+
 ## [0.28.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.27.1...v0.28.0) (2026-12-09)
 
 
