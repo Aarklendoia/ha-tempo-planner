@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.26.0...v0.27.0) (2026-12-09)
+
+
+### Features
+
+* count the energy card's day as a Tempo day or a calendar day ([#133](https://github.com/Aarklendoia/ha-tempo-planner/issues/133)) ([8337595](https://github.com/Aarklendoia/ha-tempo-planner/commit/83375952f7c9c6e2e145f9fd103d4c545a6a6331)), closes [#131](https://github.com/Aarklendoia/ha-tempo-planner/issues/131)
+
 ## [0.26.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.25.0...v0.26.0) (2026-12-07)
 
 
