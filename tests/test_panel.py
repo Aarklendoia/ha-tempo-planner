@@ -229,6 +229,21 @@ async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
         }
     )
     assert (await reply(client))["error"]["code"] == "invalid_settings"
+    # The billed meters: an off-peak one alone, or with a register, refused.
+    assert fields[const.CONF_BILLED["peak"]]["selector"] == {"statistic": {"multiple": False}}
+    for billed in (
+        {const.CONF_BILLED["offpeak"]: "sensor.linky_hc"},
+        {
+            const.CONF_BILLED["offpeak"]: "sensor.linky_hc",
+            const.CONF_BILLED["peak"]: "sensor.linky_hp",
+            const.CONF_BILLED["blue_peak"]: "sensor.linky_bleu_hp",
+        },
+        {const.CONF_BILLED["total"]: "linky:123", const.CONF_BILLED["peak"]: "sensor.linky_hp"},
+    ):
+        await client.send_json_auto_id({"type": "tempo_planner/settings/save", "settings": billed})
+        error = (await reply(client))["error"]
+        assert error["code"] == "invalid_settings"
+        assert error["message"] in ("billed_incomplete", "billed_mixed")
     # Out of range: refused.
     await client.send_json_auto_id(
         {"type": "tempo_planner/settings/save", "settings": {const.CONF_MAX_POWER: 99}}

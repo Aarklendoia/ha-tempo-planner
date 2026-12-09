@@ -22,6 +22,7 @@ from .energy import (
     Flows,
     add_flows,
     avoided_kw,
+    billed_by_day,
     devices_by_day,
     energy_by_day,
     energy_by_hour,
@@ -92,9 +93,26 @@ async def async_energy_history(
         if devices and kind
         else {}
     )
+    billed_meters = _billed_meters(coordinator)
+    if days and billed_meters:
+        billed_start, billed_end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
+        billed_rows = await _async_changes(
+            hass, sorted(set(billed_meters.values())), billed_start, billed_end
+        )
+        billed = billed_by_day(
+            {key: billed_rows.get(meter, []) for key, meter in billed_meters.items()},
+            color_of,
+            settings,
+            prices,
+            calendar,
+        )
+        for day in days:
+            day.billed = billed.get(day.day)
     return {
         "source": kind,
         "entities": meters.get("grid", []),
+        # The billed meters the days are compared with.
+        "billed": sorted(set(billed_meters.values())),
         # What the house has besides the grid: their series are left out otherwise.
         "solar": bool(meters.get("solar")),
         "battery": bool(meters.get("charge") or meters.get("discharge")),
@@ -147,6 +165,16 @@ async def _async_device_uses(
     start, end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
     rows = await _async_changes(hass, sorted({d.id for d in devices}), start, end)
     return devices_by_day(devices, rows, days, settings, prices, calendar)
+
+
+def _billed_meters(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
+    """The billed meters set, by register, period or total; none unless all of a form are."""
+    config = entry_config(coordinator.config_entry)
+    for keys in const.BILLED_FORMS:
+        found = {key: meter for key in keys if (meter := config.get(const.CONF_BILLED[key]))}
+        if len(found) == len(keys):
+            return found
+    return {}
 
 
 def _bounds(

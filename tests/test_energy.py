@@ -11,6 +11,7 @@ from custom_components.tempo_planner.energy import (
     Flows,
     add_flows,
     avoided_kw,
+    billed_by_day,
     days_left,
     devices_by_day,
     energy_by_day,
@@ -294,3 +295,58 @@ def test_devices_above_the_house_leave_no_rest():
         [Device("sensor.oven", "Oven")], {"sensor.oven": [(at(21, 10), 1.2)]}, days, settings, {}
     )
     assert [u.id for u in used[date(2026, 11, 21)]] == ["sensor.oven"]
+
+
+def test_billed_registers_count_in_their_own_colour_and_period():
+    """The Linky's registers: each in its colour and period, whatever the day's colour."""
+    prices = {"red_offpeak": 0.2, "blue_peak": 0.15}
+    meters = {
+        "red_offpeak": [(at(22, 5), 1.0)],  # the end of the red day's night
+        "blue_peak": [(at(22, 6), 2.0), (at(22, 21), -3.0)],  # a reset: left out
+        "white_peak": [],
+    }
+    days = billed_by_day(meters, color_of, Settings(), prices)
+    assert list(days) == [date(2026, 11, 21), date(2026, 11, 22)]
+    red = days[date(2026, 11, 21)]
+    assert (red.offpeak_kwh, red.offpeak_eur) == (1.0, 0.2)
+    blue = days[date(2026, 11, 22)]
+    assert (blue.peak_kwh, blue.offpeak_kwh) == (2.0, 0.0)
+    assert blue.peak_eur == pytest.approx(0.3)
+    assert blue.to_dict() == {
+        "billed_offpeak_kwh": 0.0,
+        "billed_offpeak_eur": 0.0,
+        "billed_peak_kwh": 2.0,
+        "billed_peak_eur": 0.3,
+    }
+
+
+def test_billed_periods_take_the_colour_of_their_tempo_day():
+    """An off-peak and a peak meter: priced in the colour of the hour's Tempo day."""
+    meters = {
+        "offpeak": [(at(22, 5), 1.0), (at(22, 22), 2.0)],
+        "peak": [(at(22, 6), 3.0)],
+    }
+    days = billed_by_day(meters, color_of, Settings(), DEFAULT_PRICES)
+    red, blue = days[date(2026, 11, 21)], days[date(2026, 11, 22)]
+    assert red.offpeak_eur == pytest.approx(DEFAULT_PRICES["red_offpeak"])
+    assert (blue.offpeak_kwh, blue.peak_kwh) == (2.0, 3.0)
+    assert blue.peak_eur == pytest.approx(3 * DEFAULT_PRICES["blue_peak"])
+
+    # By calendar day: the night's end counts in the day it falls on, still red.
+    days = billed_by_day(meters, color_of, Settings(), DEFAULT_PRICES, calendar=True)
+    assert list(days) == [date(2026, 11, 22)]
+    assert days[date(2026, 11, 22)].offpeak_kwh == 3.0
+    assert days[date(2026, 11, 22)].offpeak_eur == pytest.approx(
+        DEFAULT_PRICES["red_offpeak"] + 2 * DEFAULT_PRICES["blue_offpeak"]
+    )
+
+
+def test_billed_total_is_split_by_the_offpeak_hours():
+    """One meter of everything (an Enedis import): each hour in its period."""
+    meters = {"total": [(at(22, 5), 1.0), (at(22, 6), 2.0), (at(22, 22), 4.0)]}
+    days = billed_by_day(meters, color_of, Settings(), DEFAULT_PRICES)
+    red, blue = days[date(2026, 11, 21)], days[date(2026, 11, 22)]
+    assert (red.offpeak_kwh, red.peak_kwh) == (1.0, 0.0)
+    assert red.offpeak_eur == pytest.approx(DEFAULT_PRICES["red_offpeak"])
+    assert (blue.offpeak_kwh, blue.peak_kwh) == (4.0, 2.0)
+    assert blue.peak_eur == pytest.approx(2 * DEFAULT_PRICES["blue_peak"])

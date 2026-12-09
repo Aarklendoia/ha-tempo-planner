@@ -272,6 +272,26 @@ consommé en plus de ses appareils mesurés. Les flèches de la carte *Énergie 
 jour* remontent aux jours précédents ; *Détail* ouvre l'onglet *Énergie* sur le
 jour affiché.
 
+**Comparer avec la facture** : avec des *compteurs facturés* (onglet
+*Réglages*), la carte *Énergie du jour* et l'onglet *Énergie* mettent côte à côte,
+en heures creuses et en heures pleines, l'énergie calculée et celle des
+compteurs facturés, et l'écart en kWh et en € (calculé moins facturé). Les deux
+sont valorisés aux mêmes prix : l'écart ne montre que la différence de comptage.
+Deux formes au choix, avec statistiques à long terme :
+
+- **sans matériel**, la consommation qu'importe une source Enedis (ha-linky,
+  MyElectricalData…), avec un jour de retard : un seul compteur, réparti selon
+  les heures creuses réglées dans Tempo Planner, ou un compteur heures creuses et
+  un compteur heures pleines s'ils arrivent séparés. Une statistique importée
+  (`linky:…` par exemple) convient. Chaque heure prend la couleur de son jour
+  Tempo. Seules les données horaires se comparent bien : un jour importé en une
+  seule valeur journalière tombe sur sa première heure ;
+- **avec un module TIC** sur la sortie client du Linky (ZLinky, PiTInfo…), ses
+  six registres Tempo, chacun dans sa couleur et sa période : ce qu'EDF facture,
+  en direct.
+
+Un jour que les compteurs facturés ne couvrent pas encore n'a pas de comparaison.
+
 ## Annonces
 
 L'onglet *Annonces* annonce la couleur de demain, une fois par jour et par
@@ -432,9 +452,10 @@ aussi ailleurs :
   `summary`) ;
 - `tempo_planner/power/history` : la puissance des dernières heures, pour le
   graphique, avec celle des autres appareils du tableau Énergie (`devices`) ;
-- `tempo_planner/energy/history` avec `first`, `last`, `hourly` et `devices` :
-  l'énergie par jour Tempo (et par heure, et par appareil du tableau de bord
-  Énergie).
+- `tempo_planner/energy/history` avec `first`, `last`, `hourly`, `devices` et
+  `calendar` : l'énergie par jour Tempo ou civil (et par heure, et par appareil
+  du tableau de bord Énergie), et celle des compteurs facturés
+  (`billed_offpeak_kwh`…) pour les jours qu'ils couvrent.
 
 ## Versions
 
@@ -507,6 +528,9 @@ starts a new appliance from it. The energy of the day, today or a past one, coun
 calendar day (midnight to midnight, as Enedis counts it), is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
+With *billed meters* (the consumption an Enedis import gives, split by the
+off-peak hours, or the Linky's six Tempo registers read by a TIC module), the energy card and tab
+show the computed and the billed energy side by side, and the difference.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.

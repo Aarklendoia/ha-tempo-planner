@@ -104,6 +104,13 @@ const TEXTS = {
     settings_car: "Car",
     settings_solar: "Solar",
     settings_dishwasher: "Dishwasher",
+    settings_billed: "Billed meters",
+    settings_billed_registers: "Or the Linky's Tempo registers",
+    settings_error_same_meter: "The charger's meter cannot be the house's.",
+    settings_error_billed_incomplete:
+      "Billed meters: set both the off-peak and the peak meters, or all six registers.",
+    settings_error_billed_mixed:
+      "Billed meters: one form only, the meter of everything, the off-peak and peak meters or the six registers.",
     settings_delayed: "Delayed start",
     settings_reload: "Saving reloads the integration: a few seconds.",
     power_help:
@@ -257,6 +264,14 @@ const TEXTS = {
     energy_car: "Car",
     energy_charge: "Battery charge",
     energy_of_which: "of which {name}",
+    energy_billed: "Billed meter",
+    energy_billed_title: "Compared with the billed meters",
+    energy_computed: "Computed",
+    energy_gap: "Difference",
+    energy_billed_days: "Over the {days} day(s) the billed meters cover.",
+    energy_billed_none: "The billed meters do not cover these days yet.",
+    energy_billed_help:
+      "Difference: computed minus billed, both priced with the same prices, so it only shows how the energy was counted. Off-peak holds all the day's off-peak hours.",
     energy_savings_help:
       "Solar: the purchase it avoided, at the price of the hour. Battery: the purchase it avoided, less what its energy cost when it was charged (the grid's price at that hour, or the resale price for solar), losses included.",
     error: "Error: {message}",
@@ -349,6 +364,13 @@ const TEXTS = {
     settings_car: "Voiture",
     settings_solar: "Solaire",
     settings_dishwasher: "Lave-vaisselle",
+    settings_billed: "Compteurs facturés",
+    settings_billed_registers: "Ou les registres Tempo du Linky",
+    settings_error_same_meter: "Le compteur de la borne ne peut pas être celui de la maison.",
+    settings_error_billed_incomplete:
+      "Compteurs facturés : renseignez les compteurs heures creuses et heures pleines, ou les six registres.",
+    settings_error_billed_mixed:
+      "Compteurs facturés : une seule forme, le compteur tout compris, les compteurs heures creuses et heures pleines ou les six registres.",
     settings_delayed: "Départ différé",
     settings_reload: "Enregistrer recharge l'intégration : quelques secondes.",
     power_help:
@@ -503,6 +525,14 @@ const TEXTS = {
     energy_car: "Voiture",
     energy_charge: "Charge de la batterie",
     energy_of_which: "dont {name}",
+    energy_billed: "Compteur facturé",
+    energy_billed_title: "Comparaison avec les compteurs facturés",
+    energy_computed: "Calculé",
+    energy_gap: "Écart",
+    energy_billed_days: "Sur les {days} jour(s) que couvrent les compteurs facturés.",
+    energy_billed_none: "Les compteurs facturés ne couvrent pas encore ces jours.",
+    energy_billed_help:
+      "Écart : calculé moins facturé, tous deux aux mêmes tarifs : il ne montre que la différence de comptage. Les heures creuses comprennent toutes celles du jour.",
     energy_savings_help:
       "Solaire : l'achat évité, au prix de l'heure. Batterie : l'achat évité, moins ce qu'a coûté son énergie quand elle a été chargée (le prix du réseau à cette heure-là, ou le prix de revente pour le solaire), pertes comprises.",
     error: "Erreur : {message}",
@@ -658,6 +688,17 @@ const SETTINGS_CARDS = [
     keys: ["solar_tomorrow_entity", "solar_peak_entity", "resale_ct"],
   },
   {
+    id: "billed",
+    icon: "mdi:meter-electric",
+    keys: ["billed_total_entity", "billed_offpeak_entity", "billed_peak_entity"],
+    group: {
+      title: "settings_billed_registers",
+      keys: ["blue", "white", "red"].flatMap((c) =>
+        ["offpeak", "peak"].map((p) => `billed_${c}_${p}_entity`),
+      ),
+    },
+  },
+  {
     id: "dishwasher",
     icon: "mdi:dishwasher",
     keys: ["dishwasher_minutes", "dishwasher_solar_kwh"],
@@ -681,6 +722,15 @@ const SETTING_TEXTS = {
       "car_target_entity": "Car charge target",
       "house_energy_entity": "House energy meter (kWh, for the history)",
       "car_energy_entity": "Charger energy meter (kWh)",
+      "billed_total_entity": "Billed meter, everything",
+      "billed_offpeak_entity": "Or a billed off-peak meter",
+      "billed_peak_entity": "Billed peak meter",
+      "billed_blue_offpeak_entity": "Register, blue off-peak",
+      "billed_blue_peak_entity": "Register, blue peak",
+      "billed_white_offpeak_entity": "Register, white off-peak",
+      "billed_white_peak_entity": "Register, white peak",
+      "billed_red_offpeak_entity": "Register, red off-peak",
+      "billed_red_peak_entity": "Register, red peak",
       "price_blue_offpeak_entity": "Price, blue off-peak",
       "price_blue_peak_entity": "Price, blue peak",
       "price_white_offpeak_entity": "Price, white off-peak",
@@ -722,6 +772,9 @@ const SETTING_TEXTS = {
       "car_target_entity": "The car's own target, in %. Without it, the target in the settings is used.",
       "house_energy_entity": "An energy meter of what the house uses (kWh, with long-term statistics), not the grid import. Its history replaces the peak-hour consumption setting.",
       "car_energy_entity": "An energy meter of the car's charger (kWh, with long-term statistics). Only when the house meter above includes the charger: its hourly consumption is then taken out of the house history.",
+      "billed_total_entity": "What the bill counts, to compare with the energy computed here: a meter with long-term statistics, such as the consumption an Enedis import gives (ha-linky, MyElectricalData), a day late. It is split by the off-peak hours set here. Only hourly data compares well: days imported as one daily value do not.",
+      "billed_peak_entity": "Instead of the meter above, when the off-peak and peak energy come apart.",
+      "billed_red_peak_entity": "Without hardware, the two meters above. With a module on the Linky's customer output (TIC), its six Tempo registers instead: exact, and live.",
       "price_red_peak_entity": "Prices in EUR/kWh. Without an entity, a default Tempo price is used (blue 0.1356 / 0.1654, white 0.1536 / 0.1921, red 0.1611 / 0.73).",
       "max_power_kw": "The battery, the car and the dishwasher together: the hard threshold (the subscription) minus what the house uses at night.",
       "peak_load_kwh": "Energy the house uses between the end and the start of the off-peak hours, before solar. Used when no house consumption entity is chosen or its history is still empty.",
@@ -752,6 +805,15 @@ const SETTING_TEXTS = {
       "car_target_entity": "Objectif de charge de la voiture",
       "house_energy_entity": "Compteur d'énergie de la maison (kWh, pour l'historique)",
       "car_energy_entity": "Compteur d'énergie de la borne (kWh)",
+      "billed_total_entity": "Compteur facturé, tout compris",
+      "billed_offpeak_entity": "Ou un compteur facturé heures creuses",
+      "billed_peak_entity": "Compteur facturé heures pleines",
+      "billed_blue_offpeak_entity": "Registre bleu heures creuses",
+      "billed_blue_peak_entity": "Registre bleu heures pleines",
+      "billed_white_offpeak_entity": "Registre blanc heures creuses",
+      "billed_white_peak_entity": "Registre blanc heures pleines",
+      "billed_red_offpeak_entity": "Registre rouge heures creuses",
+      "billed_red_peak_entity": "Registre rouge heures pleines",
       "price_blue_offpeak_entity": "Tarif bleu heures creuses",
       "price_blue_peak_entity": "Tarif bleu heures pleines",
       "price_white_offpeak_entity": "Tarif blanc heures creuses",
@@ -793,6 +855,9 @@ const SETTING_TEXTS = {
       "car_target_entity": "L'objectif réglé dans la voiture, en %. Sans lui, celui des réglages est utilisé.",
       "house_energy_entity": "Un compteur d'énergie de ce que consomme la maison (kWh, avec statistiques à long terme), pas le soutirage réseau. Son historique remplace le réglage de consommation en heures pleines.",
       "car_energy_entity": "Un compteur d'énergie de la borne de la voiture (kWh, avec statistiques à long terme). Seulement si le compteur de la maison ci-dessus inclut la borne : sa consommation horaire est alors retirée de l'historique de la maison.",
+      "billed_total_entity": "Ce que compte la facture, pour le comparer à l'énergie calculée ici : un compteur avec statistiques à long terme, comme la consommation qu'importe une source Enedis (ha-linky, MyElectricalData), avec un jour de retard. Il est réparti selon les heures creuses réglées ici. Seules les données horaires se comparent bien : pas les jours importés en une seule valeur journalière.",
+      "billed_peak_entity": "À la place du compteur ci-dessus, quand l'énergie des heures creuses et des heures pleines arrive séparée.",
+      "billed_red_peak_entity": "Sans matériel, les deux compteurs ci-dessus. Avec un module sur la sortie client du Linky (TIC), ses six registres Tempo à la place : exacts, et en direct.",
       "price_red_peak_entity": "Tarifs en €/kWh. Sans entité, un tarif Tempo par défaut est utilisé (bleu 0,1356 / 0,1654, blanc 0,1536 / 0,1921, rouge 0,1611 / 0,73).",
       "max_power_kw": "La batterie, la voiture et le lave-vaisselle ensemble : le seuil dur (l'abonnement) moins ce que la maison consomme la nuit.",
       "peak_load_kwh": "Énergie consommée entre la fin et le début des heures creuses, avant le solaire. Utilisée sans entité de consommation de la maison, ou tant que son historique est vide.",
@@ -949,6 +1014,25 @@ function sumDays(days) {
     count[d.color] = (count[d.color] || 0) + 1;
   }
   return { totals, saved, count, uses, taken };
+}
+
+// The days the billed meters cover: what was computed and what was billed,
+// by period. A calendar day's early hours count in its off-peak ones.
+function compareBilled(days) {
+  const side = () => ({ offpeak: { kwh: 0, eur: 0 }, peak: { kwh: 0, eur: 0 } });
+  const computed = side();
+  const billed = side();
+  const covered = days.filter((d) => d.billed_peak_kwh !== undefined);
+  for (const d of covered) {
+    for (const unit of ["kwh", "eur"]) {
+      for (const period of ["offpeak", "peak"]) {
+        computed[period][unit] += d[`${period}_${unit}`] ?? 0;
+        billed[period][unit] += d[`billed_${period}_${unit}`] ?? 0;
+      }
+      computed.offpeak[unit] += d[`early_${unit}`] ?? 0;
+    }
+  }
+  return { days: covered.length, computed, billed };
 }
 
 // Whether the house has a source of savings: solar, a battery, appliances to shed.
@@ -1736,8 +1820,65 @@ class TempoPlannerPanel extends LitElement {
               )}
             </p>`
         : nothing}
+      ${this._renderBilled(e, e.days, false)}
       ${this._renderDeviceUses(e.days[0])}
     </div>`;
+  }
+
+  // Computed and billed side by side, by period, over the days the billed meters cover.
+  _renderBilled(e, days, period) {
+    if (!e.billed?.length) return nothing;
+    const { days: covered, computed, billed } = compareBilled(days);
+    if (!covered) return html`<p class="muted">${this._t("energy_billed_none")}</p>`;
+    const signed = (value, digits, unit) =>
+      `${Number(value).toLocaleString(this.hass?.language, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+        signDisplay: "exceptZero",
+        ...(unit ? {} : { style: "currency", currency: "EUR" }),
+      })}${unit ? ` ${unit}` : ""}`;
+    const cell = (t) => html`<td>
+      <div>${this._kwh(t.kwh)}</div>
+      <div class="muted">${this._eur(t.eur)}</div>
+    </td>`;
+    const gap = (c, b) => html`<td>
+      <div>${signed(c.kwh - b.kwh, 2, "kWh")}</div>
+      <div class="muted">${signed(c.eur - b.eur, 2)}</div>
+    </td>`;
+    const rows = [
+      [this._t("offpeak"), computed.offpeak, billed.offpeak, ""],
+      [this._t("peak"), computed.peak, billed.peak, ""],
+      [
+        this._t("energy_total"),
+        plus(computed.offpeak, computed.peak),
+        plus(billed.offpeak, billed.peak),
+        "total",
+      ],
+    ];
+    return html`<h3 class="billed-title">${this._t("energy_billed_title")}</h3>
+      <table class="totals billed">
+        <thead>
+          <tr>
+            <th></th>
+            <th>${this._t("energy_computed")}</th>
+            <th>${this._t("energy_billed")}</th>
+            <th>${this._t("energy_gap")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(
+            ([label, c, b, cls]) => html`<tr class=${cls}>
+              <th>${label}</th>
+              ${cell(c)} ${cell(b)} ${gap(c, b)}
+            </tr>`,
+          )}
+        </tbody>
+      </table>
+      <p class="muted">
+        ${period ? html`${this._t("energy_billed_days", { days: covered })} ` : nothing}${this._t(
+          "energy_billed_help",
+        )}
+      </p>`;
   }
 
   // What each device of the Energy dashboard used on a day, the parts under their device.
@@ -2329,6 +2470,7 @@ class TempoPlannerPanel extends LitElement {
               )}
               ${this._renderPrices(e)}
             </div>
+            ${e.billed?.length ? html`<div class="card">${this._renderBilled(e, e.days, true)}</div>` : nothing}
             ${this._renderEnergyHistory(e, first, last)}
             ${this._energyScale === "day" && e.days.length === 1 && e.days[0].devices?.length
               ? html`<div class="card">${this._renderDeviceUses(e.days[0])}</div>`
@@ -3337,7 +3479,16 @@ class TempoPlannerPanel extends LitElement {
   // An entity the planner can do without: said in its label.
   _settingLabel(field) {
     const label = this._settingText("label", field.name);
-    return field.selector?.entity && !field.required ? `${label} ${this._t("optional")}` : label;
+    const entity = field.selector?.entity || field.selector?.statistic;
+    return entity && !field.required ? `${label} ${this._t("optional")}` : label;
+  }
+
+  // The settings refused, as the backend names them ("same_meter, billed_mixed").
+  _settingsError(message) {
+    return message
+      .split(", ")
+      .map((code) => (TEXTS.en[`settings_error_${code}`] ? this._t(`settings_error_${code}`) : code))
+      .join(" ");
   }
 
   _settingText(kind, name) {
@@ -3392,7 +3543,9 @@ class TempoPlannerPanel extends LitElement {
       ></ha-form>
       ${card.extra === "power" ? this._renderPowerSettings(draft, change) : nothing}
       ${card.extra === "dishwasher" ? this._renderDishwasherSettings(draft, change) : nothing}
-      ${error ? html`<div class="banner error">${this._t("error", { message: error })}</div>` : nothing}
+      ${error
+        ? html`<div class="banner error">${this._t("error", { message: this._settingsError(error) })}</div>`
+        : nothing}
       <div class="actions">
         ${note ? html`<span class="muted">${this._t(note)}</span>` : nothing}
         <button
@@ -4233,6 +4386,11 @@ class TempoPlannerPanel extends LitElement {
     .device-value {
       text-align: right;
       white-space: nowrap;
+    }
+    h3.billed-title {
+      margin: 16px 0 4px;
+      font-size: 15px;
+      font-weight: 500;
     }
     .today-row.total {
       border-top: 1px solid var(--divider-color);
