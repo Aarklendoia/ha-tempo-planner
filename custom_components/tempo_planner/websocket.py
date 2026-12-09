@@ -368,6 +368,7 @@ async def ws_power_history(
         vol.Optional("last"): cv.date,
         vol.Optional("hourly", default=False): cv.boolean,
         vol.Optional("devices", default=False): cv.boolean,
+        vol.Optional("calendar", default=False): cv.boolean,
     }
 )
 @websocket_api.async_response
@@ -384,7 +385,9 @@ async def ws_energy_history(
         return
     connection.send_result(
         msg["id"],
-        await async_energy_history(hass, coordinator, first, last, msg["hourly"], msg["devices"]),
+        await async_energy_history(
+            hass, coordinator, first, last, msg["hourly"], msg["devices"], msg["calendar"]
+        ),
     )
 
 

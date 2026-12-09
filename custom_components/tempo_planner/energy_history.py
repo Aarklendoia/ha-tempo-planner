@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -29,7 +29,7 @@ from .energy import (
     season_start,
     spread_by_hour,
 )
-from .planner import DEFAULT_PRICES, Settings, price_key, tempo_day
+from .planner import DEFAULT_PRICES, Color, Settings, price_key, tempo_day
 from .shedding import Behaviour
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,20 +45,22 @@ async def async_energy_history(
     last: date | None = None,
     hourly: bool = False,
     devices: bool = False,
+    calendar: bool = False,
 ) -> dict[str, Any]:
     """The prices, and the energy of each Tempo day from `first` to `last`.
 
     By default, the Tempo year so far. With `hourly`, each hour's too; with
-    `devices`, what each device of the Energy dashboard used each day.
+    `devices`, what each device of the Energy dashboard used each day. With
+    `calendar`, calendar days, from midnight to midnight, instead of Tempo days.
     """
     settings = coordinator.settings
     now = dt_util.now()
     today = tempo_day(now, settings)
+    current = now.date() if calendar else today
     season = season_start(today)
     first = first or season
-    last = min(last or today, today)
-    start = datetime.combine(first - BATTERY_LEAD, settings.offpeak_end, now.tzinfo)
-    end = min(now, datetime.combine(last + timedelta(days=1), settings.offpeak_end, now.tzinfo))
+    last = min(last or current, current)
+    start, end = _bounds(first - BATTERY_LEAD, last, settings, calendar, now)
 
     read = coordinator.read_inputs().prices
     prices = {key: read.get(key, DEFAULT_PRICES[key]) for key in const.PRICE_KEYS}
@@ -71,18 +73,25 @@ async def async_energy_history(
             **{name: [[(at, getattr(f, name)) for at, f in rows]] for name in _FLOWS},
             avoided=[avoided],
         )
+
+    def color_of(day: date) -> Color:
+        return today_color if day == today else coordinator.color_of(day)
+
     hours = [
         hour
-        for hour in energy_by_hour(
-            rows,
-            lambda day: today_color if day == today else coordinator.color_of(day),
-            settings,
-            prices,
-        )
-        if first <= hour.day <= last
+        for hour in energy_by_hour(rows, color_of, settings, prices)
+        if first <= (hour.start.date() if calendar else hour.day) <= last
     ]
-    days = energy_by_day(hours)
-    used = await _async_device_uses(hass, settings, prices, days, now) if devices and kind else {}
+    days = energy_by_day(hours, calendar)
+    for day in days:
+        # A calendar day with only its early hours so far.
+        if day.color is Color.UNKNOWN:
+            day.color = color_of(day.day)
+    used = (
+        await _async_device_uses(hass, settings, prices, days, now, calendar)
+        if devices and kind
+        else {}
+    )
     return {
         "source": kind,
         "entities": meters.get("grid", []),
@@ -96,7 +105,8 @@ async def async_energy_history(
         "prices": prices,
         "default_prices": [key for key in const.PRICE_KEYS if key not in read],
         "current": price_key(today_color, is_offpeak(now, settings)),
-        "today": today.isoformat(),
+        "today": current.isoformat(),
+        "calendar": calendar,
         "season_start": season.isoformat(),
         "first": first.isoformat(),
         "last": last.isoformat(),
@@ -129,16 +139,25 @@ async def _async_device_uses(
     prices: dict[str, float],
     days: list[DayEnergy],
     now: datetime,
+    calendar: bool = False,
 ) -> dict[date, list[DeviceUse]]:
     """What each device of the Energy dashboard used on each day."""
     if not days or not (devices := await _async_devices(hass)):
         return {}
-    start = datetime.combine(days[0].day, settings.offpeak_end, now.tzinfo)
-    end = min(
-        now, datetime.combine(days[-1].day + timedelta(days=1), settings.offpeak_end, now.tzinfo)
-    )
+    start, end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
     rows = await _async_changes(hass, sorted({d.id for d in devices}), start, end)
-    return devices_by_day(devices, rows, days, settings, prices)
+    return devices_by_day(devices, rows, days, settings, prices, calendar)
+
+
+def _bounds(
+    first: date, last: date, settings: Settings, calendar: bool, now: datetime
+) -> tuple[datetime, datetime]:
+    """From the start of the first day to the end of the last one, or now."""
+    starts = time() if calendar else settings.offpeak_end
+    return (
+        datetime.combine(first, starts, now.tzinfo),
+        min(now, datetime.combine(last + timedelta(days=1), starts, now.tzinfo)),
+    )
 
 
 async def _async_devices(hass: HomeAssistant) -> list[Device]:

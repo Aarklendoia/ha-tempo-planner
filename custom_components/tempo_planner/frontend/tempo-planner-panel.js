@@ -246,6 +246,10 @@ const TEXTS = {
     energy_shed_help:
       "Shedding: what the appliance drew the hour before, less what it still drew while shed, priced at each hour shed. An estimate: an appliance that catches up later still uses that energy, at the price of that time.",
     energy_now_title: "Energy of the day",
+    energy_mode_tempo: "Tempo day",
+    energy_mode_calendar: "Calendar day",
+    energy_mode_tempo_help: "From {from} to {from} the next day, as Tempo counts it",
+    energy_mode_calendar_help: "From midnight to midnight, as Enedis counts it",
     energy_detail: "Details",
     energy_savings: "Savings",
     energy_saved_total: "Total saved",
@@ -488,6 +492,10 @@ const TEXTS = {
     energy_shed_help:
       "Délestage : ce que l'appareil consommait l'heure précédente, moins ce qu'il consommait encore pendant le délestage, au prix de chaque heure délestée. Une estimation : un appareil qui rattrape ensuite consomme quand même cette énergie, au prix du moment.",
     energy_now_title: "Énergie du jour",
+    energy_mode_tempo: "Jour Tempo",
+    energy_mode_calendar: "Jour civil",
+    energy_mode_tempo_help: "De {from} à {from} le lendemain, comme le compte Tempo",
+    energy_mode_calendar_help: "De minuit à minuit, comme le compte Enedis",
     energy_detail: "Détail",
     energy_savings: "Économies",
     energy_saved_total: "Total économisé",
@@ -531,6 +539,17 @@ const UNIDENTIFIED = "unidentified";
 const DEVICE_NOTABLE_KW = 0.3;
 // The devices shown or hidden by hand, kept in the browser.
 const DEVICES_KEY = "tempo_planner.chart_devices";
+
+// The energy card's day: "tempo" or "calendar", kept in the browser.
+const DAY_MODE_KEY = "tempo_planner.day_mode";
+
+function storedDayMode() {
+  try {
+    return localStorage.getItem(DAY_MODE_KEY) === "calendar" ? "calendar" : "tempo";
+  } catch {
+    return "tempo";
+  }
+}
 
 function storedDevices() {
   try {
@@ -904,18 +923,24 @@ function sumDays(days) {
     for (const period of ["offpeak", "peak"]) taken[`${name}_${period}`] = zero();
   }
   for (const d of days) {
-    for (const period of ["offpeak", "peak"]) {
-      const t = totals[`${d.color}_${period}`] ?? totals[`unknown_${period}`];
-      t.kwh += d[`${period}_kwh`] ?? 0;
-      t.eur += d[`${period}_eur`] ?? 0;
+    // A calendar day's early hours: the Tempo day before's off-peak ones.
+    const parts = [
+      ["offpeak", "offpeak", d.color],
+      ["peak", "peak", d.color],
+      ...(d.early_color ? [["early", "offpeak", d.early_color]] : []),
+    ];
+    for (const [part, period, color] of parts) {
+      const t = totals[`${color}_${period}`] ?? totals[`unknown_${period}`];
+      t.kwh += d[`${part}_kwh`] ?? 0;
+      t.eur += d[`${part}_eur`] ?? 0;
       for (const name of [...SAVINGS, "export"]) {
-        saved[`${name}_${period}`].kwh += d[`${period}_${name}_kwh`] ?? 0;
-        saved[`${name}_${period}`].eur += d[`${period}_${name}_eur`] ?? 0;
+        saved[`${name}_${period}`].kwh += d[`${part}_${name}_kwh`] ?? 0;
+        saved[`${name}_${period}`].eur += d[`${part}_${name}_eur`] ?? 0;
       }
-      const tranche = uses[`${d.color}_${period}`] ?? uses[`unknown_${period}`];
+      const tranche = uses[`${color}_${period}`] ?? uses[`unknown_${period}`];
       for (const name of TAKERS) {
         for (const unit of ["kwh", "eur"]) {
-          const v = d[`${period}_${name}_${unit}`] ?? 0;
+          const v = d[`${part}_${name}_${unit}`] ?? 0;
           tranche[name][unit] += v;
           taken[`${name}_${period}`][unit] += v;
         }
@@ -997,8 +1022,10 @@ class TempoPlannerPanel extends LitElement {
     _energyWidth: { state: true },
     _energyHover: { state: true },
     _todayEnergy: { state: true },
-    // The day the energy card shows; null: the Tempo day in progress.
+    // The day the energy card shows; null: the day in progress.
     _todayDay: { state: true },
+    // How the energy card counts a day: "tempo" or "calendar".
+    _todayMode: { state: true },
   };
 
   constructor() {
@@ -1015,6 +1042,7 @@ class TempoPlannerPanel extends LitElement {
     this._chartWidth = 0;
     this._hover = null;
     this._devicesShown = storedDevices();
+    this._todayMode = storedDayMode();
     this._energy = null;
     this._energyScale = "day";
     // A day of the period shown; null: today.
@@ -1096,16 +1124,20 @@ class TempoPlannerPanel extends LitElement {
   }
 
   async _loadToday() {
-    const day = this._todayDay || this._tempoToday();
+    const mode = this._todayMode;
+    const day = this._todayDay || this._dayToday(mode);
     try {
       const data = await this.hass.callWS({
         type: "tempo_planner/energy/history",
         first: day,
         last: day,
         devices: true,
+        calendar: mode === "calendar",
       });
-      // Another day asked for meanwhile: this one is no longer shown.
-      if (day === (this._todayDay || this._tempoToday())) this._todayEnergy = { ...data, day };
+      // Another day or mode asked for meanwhile: this one is no longer shown.
+      if (mode === this._todayMode && day === (this._todayDay || this._dayToday(mode))) {
+        this._todayEnergy = { ...data, day, mode };
+      }
     } catch (err) {
       // The card stays as it was; the Energy tab tells the error.
     }
@@ -1113,14 +1145,31 @@ class TempoPlannerPanel extends LitElement {
 
   // Show the day before or after, never past today.
   _shiftToday(step) {
-    const today = this._tempoToday();
+    const today = this._dayToday(this._todayMode);
     const day = addDays(this._todayDay || today, step);
     this._todayDay = day >= today ? null : day;
     this._loadToday();
   }
 
-  _dayName(day) {
-    const today = this._tempoToday();
+  // Count the card's days as Tempo does, or from midnight; the same date stays shown.
+  _setTodayMode(mode) {
+    if (mode === this._todayMode) return;
+    this._todayMode = mode;
+    try {
+      localStorage.setItem(DAY_MODE_KEY, mode);
+    } catch {
+      // Not kept: the choice still holds until the panel closes.
+    }
+    if (this._todayDay && this._todayDay >= this._dayToday(mode)) this._todayDay = null;
+    this._loadToday();
+  }
+
+  // The day in progress: the Tempo day, or the calendar day.
+  _dayToday(mode) {
+    return mode === "calendar" ? isoDay(new Date()) : this._tempoToday();
+  }
+
+  _dayName(day, today = this._tempoToday()) {
     if (day === today) return this._t("energy_today");
     if (day === addDays(today, -1)) return this._t("energy_yesterday");
     return this._date(day, { weekday: "long", day: "numeric", month: "long" });
@@ -1550,24 +1599,54 @@ class TempoPlannerPanel extends LitElement {
   _renderTodayEnergy() {
     const e = this._todayEnergy;
     if (!e?.source) return nothing;
-    const today = this._tempoToday();
+    const mode = this._todayMode;
+    const today = this._dayToday(mode);
     const day = this._todayDay || today;
     // Shown until the day asked for comes: dimmed.
-    const stale = e.day !== day;
-    const { totals, saved, taken } = sumDays(e.days);
-    const color = e.days[0]?.color || (e.day === today && this._snapshot.today) || "unknown";
-    const offpeak = plus(totals[`${color}_offpeak`] ?? { kwh: 0, eur: 0 });
-    const peak = plus(totals[`${color}_peak`] ?? { kwh: 0, eur: 0 });
-    const total = plus(offpeak, peak);
+    const stale = e.day !== day || e.mode !== mode;
+    const { saved, taken } = sumDays(e.days);
+    const d = e.days[0] || {};
+    const color =
+      d.color || (e.day === today && e.mode === "tempo" && this._snapshot.today) || "unknown";
+    const part = (name, c, period, label) => ({
+      key: `${c}_${period}`,
+      label,
+      kwh: d[`${name}_kwh`] ?? 0,
+      eur: d[`${name}_eur`] ?? 0,
+    });
+    // A calendar day in the order of its hours: the night before's end, the day, its night.
+    const parts =
+      e.mode === "calendar"
+        ? [
+            part(
+              "early",
+              d.early_color || "unknown",
+              "offpeak",
+              `${this._t("offpeak")} 00:00–${e.offpeak_end}`,
+            ),
+            part("peak", color, "peak", `${this._t("peak")} ${e.offpeak_end}–${e.offpeak_start}`),
+            part("offpeak", color, "offpeak", `${this._t("offpeak")} ${e.offpeak_start}–24:00`),
+          ]
+        : [
+            part("offpeak", color, "offpeak", this._t("offpeak")),
+            part("peak", color, "peak", this._t("peak")),
+          ];
+    const total = plus(...parts);
     const names = SAVINGS.filter((n) => hasSaving(e, n));
     const savings = names
       .map((n) => ({ name: n, ...plus(saved[`${n}_offpeak`], saved[`${n}_peak`]) }))
       .filter((t) => Math.abs(t.eur) >= 0.005);
-    const share = total.kwh > 0 ? (offpeak.kwh / total.kwh) * 100 : 0;
-    const row = (key, label, t) => html`<div class="today-row">
-      <span><i class="key" style="background: ${TRANCHE_COLORS[key] || "transparent"}"></i>${label}</span>
-      <span><b>${this._kwh(t.kwh)}</b> · ${this._eur(t.eur)}</span>
+    const offpeakKwh = parts
+      .filter((p) => p.key.endsWith("_offpeak"))
+      .reduce((sum, p) => sum + p.kwh, 0);
+    const row = (p) => html`<div class="today-row">
+      <span><i class="key" style="background: ${TRANCHE_COLORS[p.key] || "transparent"}"></i>${p.label}</span>
+      <span><b>${this._kwh(p.kwh)}</b> · ${this._eur(p.eur)}</span>
     </div>`;
+    const modes = [
+      ["tempo", this._t("energy_mode_tempo_help", { from: e.offpeak_end })],
+      ["calendar", this._t("energy_mode_calendar_help")],
+    ];
     return html`<div class="card today-energy ${stale ? "loading" : ""}">
       <div class="chart-head">
         <h2>${this._t("energy_now_title")}</h2>
@@ -1580,6 +1659,18 @@ class TempoPlannerPanel extends LitElement {
           ${this._t("energy_detail")}
         </button>
       </div>
+      <div class="range day-mode" role="group">
+        ${modes.map(
+          ([m, help]) => html`<button
+            class=${mode === m ? "active" : ""}
+            aria-pressed=${mode === m}
+            title=${help}
+            @click=${() => this._setTodayMode(m)}
+          >
+            ${this._t(`energy_mode_${m}`)}
+          </button>`,
+        )}
+      </div>
       <div class="stepper today-stepper">
         <button
           class="icon-button"
@@ -1589,7 +1680,7 @@ class TempoPlannerPanel extends LitElement {
         >
           <ha-icon icon="mdi:chevron-left"></ha-icon>
         </button>
-        <span class="period-name">${this._dayName(day)}</span>
+        <span class="period-name">${this._dayName(day, today)}</span>
         <button
           class="icon-button"
           title=${this._t("energy_next")}
@@ -1601,13 +1692,22 @@ class TempoPlannerPanel extends LitElement {
         </button>
       </div>
       ${total.kwh > 0
-        ? html`<div class="split" role="img" aria-label="${this._t("offpeak")} ${Math.round(share)} %">
-            <span style="width: ${share}%; background: ${TRANCHE_COLORS[`${color}_offpeak`]}"></span>
-            <span style="width: ${100 - share}%; background: ${TRANCHE_COLORS[`${color}_peak`]}"></span>
+        ? html`<div
+            class="split"
+            role="img"
+            aria-label="${this._t("offpeak")} ${Math.round((offpeakKwh / total.kwh) * 100)} %"
+          >
+            ${parts
+              .filter((p) => p.kwh > 0)
+              .map(
+                (p) =>
+                  html`<span
+                    style="width: ${(p.kwh / total.kwh) * 100}%; background: ${TRANCHE_COLORS[p.key]}"
+                  ></span>`,
+              )}
           </div>`
         : nothing}
-      ${row(`${color}_offpeak`, this._t("offpeak"), offpeak)}
-      ${row(`${color}_peak`, this._t("peak"), peak)}
+      ${parts.map(row)}
       <div class="today-row total">
         <span>${this._t("energy_total")}</span>
         <span><b>${this._kwh(total.kwh)}</b> · <b>${this._eur(total.eur)}</b></span>
@@ -4092,10 +4192,13 @@ class TempoPlannerPanel extends LitElement {
     .today-stepper {
       margin: 4px 0 8px;
     }
+    .day-mode {
+      margin-top: 8px;
+    }
     .today-stepper .period-name {
       min-width: 10em;
     }
-    .today-energy.loading > :not(.chart-head):not(.today-stepper) {
+    .today-energy.loading > :not(.chart-head):not(.today-stepper):not(.day-mode) {
       opacity: 0.5;
     }
     .device-row {

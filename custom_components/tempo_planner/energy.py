@@ -87,16 +87,27 @@ class Period:
 
 @dataclass
 class DayEnergy:
-    """What a Tempo day used, off-peak and peak."""
+    """What a day used, off-peak and peak.
+
+    A Tempo day by default. A calendar day starts with the end of the night
+    of the Tempo day before: those hours are its `early` part, priced in that
+    day's colour, `early_color`.
+    """
 
     day: date
     color: Color
     offpeak: Period = field(default_factory=Period)
     peak: Period = field(default_factory=Period)
+    early: Period | None = None
+    early_color: Color | None = None
 
     def to_dict(self) -> dict[str, str | float]:
         result: dict[str, str | float] = {"day": self.day.isoformat(), "color": str(self.color)}
-        for name, period in (("offpeak", self.offpeak), ("peak", self.peak)):
+        parts = [("offpeak", self.offpeak), ("peak", self.peak)]
+        if self.early is not None:
+            result["early_color"] = str(self.early_color)
+            parts.append(("early", self.early))
+        for name, period in parts:
             for f in fields(Period):
                 value = getattr(period, f.name)
                 digits = 4 if f.name.endswith("eur") else 3
@@ -230,13 +241,25 @@ def energy_by_hour(
     return [hours[h] for h in sorted(hours)]
 
 
-def energy_by_day(hours: list[HourEnergy]) -> list[DayEnergy]:
-    """The hours added up by Tempo day and period, in day order."""
+def energy_by_day(hours: list[HourEnergy], calendar: bool = False) -> list[DayEnergy]:
+    """The hours added up by Tempo day and period, in day order.
+
+    With `calendar`, by calendar day: the hours of the Tempo day before go into
+    each day's early part. A day with only those has an unknown colour.
+    """
     days: dict[date, DayEnergy] = {}
     for hour in hours:
-        if (found := days.get(hour.day)) is None:
-            found = days[hour.day] = DayEnergy(hour.day, hour.color)
-        period = found.offpeak if hour.offpeak else found.peak
+        key = hour.start.date() if calendar else hour.day
+        if (found := days.get(key)) is None:
+            found = days[key] = DayEnergy(key, Color.UNKNOWN)
+            if calendar:
+                found.early = Period()
+        if hour.day == key:
+            found.color = hour.color
+            period = found.offpeak if hour.offpeak else found.peak
+        else:
+            found.early_color = hour.color
+            period = found.early
         for f in fields(Period):
             setattr(period, f.name, getattr(period, f.name) + getattr(hour.energy, f.name))
     return [days[d] for d in sorted(days)]
@@ -337,6 +360,8 @@ class DeviceUse:
     offpeak_eur: float = 0.0
     peak_kwh: float = 0.0
     peak_eur: float = 0.0
+    # kWh by part of the day: "offpeak", "peak", and "early" for a calendar day.
+    parts: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def kwh(self) -> float:
@@ -346,7 +371,9 @@ class DeviceUse:
     def eur(self) -> float:
         return self.offpeak_eur + self.peak_eur
 
-    def add(self, offpeak: bool, kwh: float, eur: float) -> None:
+    def add(self, offpeak: bool, kwh: float, eur: float, part: str | None = None) -> None:
+        part = part or ("offpeak" if offpeak else "peak")
+        self.parts[part] = self.parts.get(part, 0.0) + kwh
         if offpeak:
             self.offpeak_kwh += kwh
             self.offpeak_eur += eur
@@ -377,13 +404,16 @@ def devices_by_day(
     days: list[DayEnergy],
     settings: Settings,
     prices: dict[str, float],
+    calendar: bool = False,
 ) -> dict[date, list[DeviceUse]]:
     """What each device used on each of `days`, most expensive first.
 
     `rows` are each meter's periods, as for the flows. A device is valued at
     the price of its hour's colour and period, wherever its energy came from.
     What the house used besides its devices comes last, as the "unidentified"
-    line; a device within another is not taken off twice.
+    line; a device within another is not taken off twice. With `calendar`,
+    the days are calendar days, as `energy_by_day` gives them: their early
+    hours count as off-peak.
     """
     known = {d.id for d in devices}
     by_day = {day.day: day for day in days}
@@ -392,25 +422,31 @@ def devices_by_day(
         parent = device.parent if device.parent in known else None
         for start, kwh in rows.get(device.id, []):
             hour = start.replace(minute=0, second=0, microsecond=0)
-            day = by_day.get(tempo_day(hour, settings))
+            tempo = tempo_day(hour, settings)
+            day = by_day.get(hour.date() if calendar else tempo)
             if day is None or kwh <= 0:
                 continue
             offpeak = is_offpeak(hour, settings)
-            key = price_key(day.color, offpeak)
+            early = tempo != day.day
+            color = day.early_color if early and day.early_color else day.color
+            key = price_key(color, offpeak)
             use = found.setdefault(day.day, {}).setdefault(
                 device.id, DeviceUse(device.id, device.name, parent)
             )
-            use.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]))
+            use.add(
+                offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]), "early" if early else None
+            )
     result: dict[date, list[DeviceUse]] = {}
     for day in days:
         uses = [u for u in found.get(day.day, {}).values() if u.kwh >= LEAST_KWH]
         rest = DeviceUse(UNIDENTIFIED, UNIDENTIFIED)
-        for offpeak, period in ((True, day.offpeak), (False, day.peak)):
-            metered = sum(
-                u.offpeak_kwh if offpeak else u.peak_kwh for u in uses if u.parent is None
-            )
+        parts = [("offpeak", True, day.offpeak, day.color), ("peak", False, day.peak, day.color)]
+        if day.early is not None:
+            parts.append(("early", True, day.early, day.early_color or day.color))
+        for part, offpeak, period, color in parts:
+            metered = sum(u.parts.get(part, 0.0) for u in uses if u.parent is None)
             if (kwh := house_kwh(period) - metered) > 0:
-                key = price_key(day.color, offpeak)
+                key = price_key(color, offpeak)
                 rest.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]))
         uses.sort(key=lambda u: (-round(u.eur, 4), -u.kwh, u.name))
         if rest.kwh >= LEAST_KWH:
