@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.27.0...v0.27.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* keep the colours read from RTE over a restart ([#136](https://github.com/Aarklendoia/ha-tempo-planner/issues/136)) ([59b50fd](https://github.com/Aarklendoia/ha-tempo-planner/commit/59b50fdb6e424c4d4136f5d93a8f4dbfe23aec84)), closes [#135](https://github.com/Aarklendoia/ha-tempo-planner/issues/135)
+
 ## [0.27.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.26.0...v0.27.0) (2026-12-09)
 
 
