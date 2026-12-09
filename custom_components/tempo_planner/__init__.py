@@ -11,7 +11,14 @@ from homeassistant.loader import async_get_integration
 
 from . import issues, panel, websocket
 from .announcer import Announcer
-from .const import CONF_RTE_CLIENT_ID, CONF_RTE_CLIENT_SECRET, CONF_TOMORROW_COLOR, DOMAIN
+from .conso import REFUSED, ConsoReader
+from .const import (
+    CONF_CONSO_TOKEN,
+    CONF_RTE_CLIENT_ID,
+    CONF_RTE_CLIENT_SECRET,
+    CONF_TOMORROW_COLOR,
+    DOMAIN,
+)
 from .coordinator import (
     TempoPlannerConfigEntry,
     TempoPlannerCoordinator,
@@ -74,6 +81,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         hass, entry.entry_id, coordinator.settings, lambda: coordinator.data
     )
     await coordinator.dishwasher.async_load()
+    if token := config.get(CONF_CONSO_TOKEN):
+        # The Linky's index from Enedis, once a day.
+        coordinator.conso = ConsoReader(hass, entry, token)
+        await coordinator.conso.async_load()
+    else:
+        issues.resolve(hass, REFUSED)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # After the platforms: the appliances' entities follow from the start.
@@ -105,6 +118,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         )
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
+    if coordinator.conso is not None:
+        coordinator.conso.async_start()
     # An entity or a service of the settings gone: said in Repairs.
     issues.SettingsCheck(
         hass,

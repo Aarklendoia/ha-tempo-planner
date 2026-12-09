@@ -379,6 +379,10 @@
     "tomorrow_color_unknown": {
       "title": "Tomorrow's Tempo colour is still unknown",
       "description": "The off-peak hours have begun and tomorrow's Tempo colour is still unknown: {source} has not given it, and RTE has not signalled a peak day. Tonight is planned as a white day, so the battery, the car and the dishwasher may not be ready for a red day. This issue goes away as soon as the colour comes, and at the end of the off-peak hours."
+    },
+    "conso_refused": {
+      "title": "Conso API refuses the token of meter {prm}",
+      "description": "Tempo Planner reads your Linky's index from Enedis with a Conso API token, which Conso API has just refused: it may have expired (after three years), or the consent given to Enedis was withdrawn. The index are no longer read. Give your consent again and create a new token on conso.boris.sh, then paste it in the Tempo Planner panel, Settings tab, Billed meters card. This issue goes away at the next successful read."
     }
   }
 }
