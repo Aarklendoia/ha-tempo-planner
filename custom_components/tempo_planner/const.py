@@ -32,11 +32,14 @@ PRICE_KEYS = (
 )
 CONF_PRICES = {key: f"price_{key}_entity" for key in PRICE_KEYS}
 
-# The billed meters, compared with what the planner counts: either the Linky's
-# six Tempo registers, keyed like the prices, or an off-peak and a peak meter.
-# Long-term statistics, entities or not (an Enedis import), read on demand.
+# The billed meters, compared with what the planner counts, in one of three
+# forms: the Linky's six Tempo registers, keyed like the prices; an off-peak
+# and a peak meter; or one meter of everything (an Enedis import), split by
+# the off-peak hours. Long-term statistics, entities or not, read on demand.
 BILLED_PERIODS = ("offpeak", "peak")
-CONF_BILLED = {key: f"billed_{key}_entity" for key in (*PRICE_KEYS, *BILLED_PERIODS)}
+BILLED_TOTAL = "total"
+BILLED_FORMS = (PRICE_KEYS, BILLED_PERIODS, (BILLED_TOTAL,))
+CONF_BILLED = {key: f"billed_{key}_entity" for form in BILLED_FORMS for key in form}
 
 ENTITY_KEYS = (
     CONF_TOMORROW_COLOR,

@@ -46,20 +46,17 @@ def config_errors(values: dict[str, Any]) -> dict[str, str]:
     """Settings that cannot work together.
 
     The car's meter is taken out of the house's: the same meter would leave
-    nothing. The billed meters are the six registers or the two periods, all
-    of them: a missing one would show as a difference.
+    nothing. The billed meters are one form, all of it: a missing meter would
+    show as a difference.
     """
     errors = {}
     car = values.get(const.CONF_CAR_ENERGY)
     if car and car == values.get(const.CONF_HOUSE_ENERGY):
         errors[const.CONF_CAR_ENERGY] = "same_meter"
-    forms = [
-        [const.CONF_BILLED[key] for key in keys]
-        for keys in (const.PRICE_KEYS, const.BILLED_PERIODS)
-    ]
+    forms = [[const.CONF_BILLED[key] for key in keys] for keys in const.BILLED_FORMS]
     used = [[key for key in form if values.get(key)] for form in forms]
-    if all(used):
-        errors[used[1][0]] = "billed_mixed"
+    if sum(1 for set_ in used if set_) > 1:
+        errors[next(set_[0] for set_ in reversed(used) if set_)] = "billed_mixed"
     else:
         for form, set_ in zip(forms, used, strict=True):
             if set_ and len(set_) < len(form):

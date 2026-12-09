@@ -119,26 +119,27 @@ def billed_by_day(
 ) -> dict[date, Billed]:
     """What the billed meters counted, by Tempo day (or calendar day), priced.
 
-    `meters` maps a register ("blue_peak"…) or a period ("offpeak", "peak") to
-    its energy during periods that start at the given local time. A register
-    counts in its own colour and period; a period meter, in the colour of the
-    Tempo day of its hour. A day is there as soon as a meter has a period in it.
+    `meters` maps a register ("blue_peak"…), a period ("offpeak", "peak") or
+    "total" to its energy during periods that start at the given local time. A
+    register counts in its own colour and period; a period meter, in the colour
+    of the Tempo day of its hour; the total, in that colour and in the period
+    of its hour. A day is there as soon as a meter has a period in it.
     """
     days: dict[date, Billed] = {}
     for meter, rows in meters.items():
-        register = meter not in ("offpeak", "peak")
         for start, kwh in rows:
             day = tempo_day(start, settings)
-            if register:
-                period = meter.split("_")[1]
-                key = meter
+            if meter == "total":
+                offpeak = is_offpeak(start, settings)
+            elif meter in ("offpeak", "peak"):
+                offpeak = meter == "offpeak"
             else:
-                period = meter
-                key = price_key(color_of(day), period == "offpeak")
+                offpeak = meter.endswith("_offpeak")
+            key = meter if "_" in meter else price_key(color_of(day), offpeak)
             price = prices.get(key, DEFAULT_PRICES[key])
             # A meter that went back (a reset) counts as nothing.
             days.setdefault(start.date() if calendar else day, Billed()).add(
-                period == "offpeak", max(0.0, kwh), price
+                offpeak, max(0.0, kwh), price
             )
     return dict(sorted(days.items()))
 

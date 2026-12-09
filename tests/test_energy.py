@@ -339,3 +339,14 @@ def test_billed_periods_take_the_colour_of_their_tempo_day():
     assert days[date(2026, 11, 22)].offpeak_eur == pytest.approx(
         DEFAULT_PRICES["red_offpeak"] + 2 * DEFAULT_PRICES["blue_offpeak"]
     )
+
+
+def test_billed_total_is_split_by_the_offpeak_hours():
+    """One meter of everything (an Enedis import): each hour in its period."""
+    meters = {"total": [(at(22, 5), 1.0), (at(22, 6), 2.0), (at(22, 22), 4.0)]}
+    days = billed_by_day(meters, color_of, Settings(), DEFAULT_PRICES)
+    red, blue = days[date(2026, 11, 21)], days[date(2026, 11, 22)]
+    assert (red.offpeak_kwh, red.peak_kwh) == (1.0, 0.0)
+    assert red.offpeak_eur == pytest.approx(DEFAULT_PRICES["red_offpeak"])
+    assert (blue.offpeak_kwh, blue.peak_kwh) == (4.0, 2.0)
+    assert blue.peak_eur == pytest.approx(2 * DEFAULT_PRICES["blue_peak"])

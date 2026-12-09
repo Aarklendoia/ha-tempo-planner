@@ -279,11 +279,13 @@ compteurs facturés, et l'écart en kWh et en € (calculé moins facturé). Les
 sont valorisés aux mêmes prix : l'écart ne montre que la différence de comptage.
 Deux formes au choix, avec statistiques à long terme :
 
-- **sans matériel**, un compteur heures creuses et un compteur heures pleines,
-  comme ceux qu'importe une intégration Enedis (avec un jour ou plus de
-  retard ; une statistique importée, `linky:…` par exemple, convient aussi).
-  Ils prennent la couleur du jour Tempo de chaque heure. Enedis compte depuis
-  minuit : comparez des jours civils ;
+- **sans matériel**, la consommation qu'importe une source Enedis (ha-linky,
+  MyElectricalData…), avec un jour de retard : un seul compteur, réparti selon
+  les heures creuses réglées dans Tempo Planner, ou un compteur heures creuses et
+  un compteur heures pleines s'ils arrivent séparés. Une statistique importée
+  (`linky:…` par exemple) convient. Chaque heure prend la couleur de son jour
+  Tempo. Seules les données horaires se comparent bien : un jour importé en une
+  seule valeur journalière tombe sur sa première heure ;
 - **avec un module TIC** sur la sortie client du Linky (ZLinky, PiTInfo…), ses
   six registres Tempo, chacun dans sa couleur et sa période : ce qu'EDF facture,
   en direct.
@@ -526,8 +528,8 @@ starts a new appliance from it. The energy of the day, today or a past one, coun
 calendar day (midnight to midnight, as Enedis counts it), is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
-With *billed meters* (an off-peak and a peak meter an Enedis integration imports,
-or the Linky's six Tempo registers read by a TIC module), the energy card and tab
+With *billed meters* (the consumption an Enedis import gives, split by the
+off-peak hours, or the Linky's six Tempo registers read by a TIC module), the energy card and tab
 show the computed and the billed energy side by side, and the difference.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in

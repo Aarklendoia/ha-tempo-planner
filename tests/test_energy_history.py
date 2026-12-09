@@ -308,3 +308,20 @@ async def test_billed_meters_left_out_when_incomplete(
     result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 21))
     assert result["billed"] == []
     assert "billed_offpeak_kwh" not in by_day(result)["2026-11-21"]
+
+
+async def test_energy_compared_with_one_billed_meter(
+    recorder_mock, hass: HomeAssistant, house
+) -> None:
+    """One meter of everything, as an Enedis import gives it: split by the off-peak hours."""
+    entry = await setup_planner(hass, billed_total_entity="sensor.linky")
+    import_hours(hass, {21: 1.0})
+    import_hours(hass, {21: 1.0}, statistic_id="sensor.linky")
+    await async_wait_recording_done(hass)
+
+    result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 21))
+    assert result["billed"] == ["sensor.linky"]
+    day = by_day(result)["2026-11-21"]
+    # Its night not over in the statistics: 22:00 to 24:00 only.
+    assert (day["billed_peak_kwh"], day["billed_offpeak_kwh"]) == (16, 2)
+    assert (day["peak_kwh"], day["offpeak_kwh"]) == (16, 2)

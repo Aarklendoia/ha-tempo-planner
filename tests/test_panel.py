@@ -238,6 +238,7 @@ async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
             const.CONF_BILLED["peak"]: "sensor.linky_hp",
             const.CONF_BILLED["blue_peak"]: "sensor.linky_bleu_hp",
         },
+        {const.CONF_BILLED["total"]: "linky:123", const.CONF_BILLED["peak"]: "sensor.linky_hp"},
     ):
         await client.send_json_auto_id({"type": "tempo_planner/settings/save", "settings": billed})
         error = (await reply(client))["error"]

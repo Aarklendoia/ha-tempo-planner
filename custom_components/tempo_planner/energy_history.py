@@ -168,9 +168,9 @@ async def _async_device_uses(
 
 
 def _billed_meters(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
-    """The billed meters set, by register or period; none unless all of a form are."""
+    """The billed meters set, by register, period or total; none unless all of a form are."""
     config = entry_config(coordinator.config_entry)
-    for keys in (const.PRICE_KEYS, const.BILLED_PERIODS):
+    for keys in const.BILLED_FORMS:
         found = {key: meter for key in keys if (meter := config.get(const.CONF_BILLED[key]))}
         if len(found) == len(keys):
             return found

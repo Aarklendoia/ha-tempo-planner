@@ -110,7 +110,7 @@ const TEXTS = {
     settings_error_billed_incomplete:
       "Billed meters: set both the off-peak and the peak meters, or all six registers.",
     settings_error_billed_mixed:
-      "Billed meters: the off-peak and peak meters, or the six registers, not both.",
+      "Billed meters: one form only, the meter of everything, the off-peak and peak meters or the six registers.",
     settings_delayed: "Delayed start",
     settings_reload: "Saving reloads the integration: a few seconds.",
     power_help:
@@ -370,7 +370,7 @@ const TEXTS = {
     settings_error_billed_incomplete:
       "Compteurs facturés : renseignez les compteurs heures creuses et heures pleines, ou les six registres.",
     settings_error_billed_mixed:
-      "Compteurs facturés : les compteurs heures creuses et heures pleines, ou les six registres, pas les deux.",
+      "Compteurs facturés : une seule forme, le compteur tout compris, les compteurs heures creuses et heures pleines ou les six registres.",
     settings_delayed: "Départ différé",
     settings_reload: "Enregistrer recharge l'intégration : quelques secondes.",
     power_help:
@@ -690,7 +690,7 @@ const SETTINGS_CARDS = [
   {
     id: "billed",
     icon: "mdi:meter-electric",
-    keys: ["billed_offpeak_entity", "billed_peak_entity"],
+    keys: ["billed_total_entity", "billed_offpeak_entity", "billed_peak_entity"],
     group: {
       title: "settings_billed_registers",
       keys: ["blue", "white", "red"].flatMap((c) =>
@@ -722,7 +722,8 @@ const SETTING_TEXTS = {
       "car_target_entity": "Car charge target",
       "house_energy_entity": "House energy meter (kWh, for the history)",
       "car_energy_entity": "Charger energy meter (kWh)",
-      "billed_offpeak_entity": "Billed off-peak meter",
+      "billed_total_entity": "Billed meter, everything",
+      "billed_offpeak_entity": "Or a billed off-peak meter",
       "billed_peak_entity": "Billed peak meter",
       "billed_blue_offpeak_entity": "Register, blue off-peak",
       "billed_blue_peak_entity": "Register, blue peak",
@@ -771,7 +772,8 @@ const SETTING_TEXTS = {
       "car_target_entity": "The car's own target, in %. Without it, the target in the settings is used.",
       "house_energy_entity": "An energy meter of what the house uses (kWh, with long-term statistics), not the grid import. Its history replaces the peak-hour consumption setting.",
       "car_energy_entity": "An energy meter of the car's charger (kWh, with long-term statistics). Only when the house meter above includes the charger: its hourly consumption is then taken out of the house history.",
-      "billed_peak_entity": "What the bill counts, to compare with the energy computed here: an off-peak and a peak meter with long-term statistics, such as the ones an Enedis integration imports (a day or more late). Enedis counts from midnight: compare calendar days.",
+      "billed_total_entity": "What the bill counts, to compare with the energy computed here: a meter with long-term statistics, such as the consumption an Enedis import gives (ha-linky, MyElectricalData), a day late. It is split by the off-peak hours set here. Only hourly data compares well: days imported as one daily value do not.",
+      "billed_peak_entity": "Instead of the meter above, when the off-peak and peak energy come apart.",
       "billed_red_peak_entity": "Without hardware, the two meters above. With a module on the Linky's customer output (TIC), its six Tempo registers instead: exact, and live.",
       "price_red_peak_entity": "Prices in EUR/kWh. Without an entity, a default Tempo price is used (blue 0.1356 / 0.1654, white 0.1536 / 0.1921, red 0.1611 / 0.73).",
       "max_power_kw": "The battery, the car and the dishwasher together: the hard threshold (the subscription) minus what the house uses at night.",
@@ -803,7 +805,8 @@ const SETTING_TEXTS = {
       "car_target_entity": "Objectif de charge de la voiture",
       "house_energy_entity": "Compteur d'énergie de la maison (kWh, pour l'historique)",
       "car_energy_entity": "Compteur d'énergie de la borne (kWh)",
-      "billed_offpeak_entity": "Compteur facturé heures creuses",
+      "billed_total_entity": "Compteur facturé, tout compris",
+      "billed_offpeak_entity": "Ou un compteur facturé heures creuses",
       "billed_peak_entity": "Compteur facturé heures pleines",
       "billed_blue_offpeak_entity": "Registre bleu heures creuses",
       "billed_blue_peak_entity": "Registre bleu heures pleines",
@@ -852,7 +855,8 @@ const SETTING_TEXTS = {
       "car_target_entity": "L'objectif réglé dans la voiture, en %. Sans lui, celui des réglages est utilisé.",
       "house_energy_entity": "Un compteur d'énergie de ce que consomme la maison (kWh, avec statistiques à long terme), pas le soutirage réseau. Son historique remplace le réglage de consommation en heures pleines.",
       "car_energy_entity": "Un compteur d'énergie de la borne de la voiture (kWh, avec statistiques à long terme). Seulement si le compteur de la maison ci-dessus inclut la borne : sa consommation horaire est alors retirée de l'historique de la maison.",
-      "billed_peak_entity": "Ce que compte la facture, pour le comparer à l'énergie calculée ici : un compteur heures creuses et un compteur heures pleines avec statistiques à long terme, comme ceux qu'importe une intégration Enedis (avec un jour ou plus de retard). Enedis compte depuis minuit : comparez des jours civils.",
+      "billed_total_entity": "Ce que compte la facture, pour le comparer à l'énergie calculée ici : un compteur avec statistiques à long terme, comme la consommation qu'importe une source Enedis (ha-linky, MyElectricalData), avec un jour de retard. Il est réparti selon les heures creuses réglées ici. Seules les données horaires se comparent bien : pas les jours importés en une seule valeur journalière.",
+      "billed_peak_entity": "À la place du compteur ci-dessus, quand l'énergie des heures creuses et des heures pleines arrive séparée.",
       "billed_red_peak_entity": "Sans matériel, les deux compteurs ci-dessus. Avec un module sur la sortie client du Linky (TIC), ses six registres Tempo à la place : exacts, et en direct.",
       "price_red_peak_entity": "Tarifs en €/kWh. Sans entité, un tarif Tempo par défaut est utilisé (bleu 0,1356 / 0,1654, blanc 0,1536 / 0,1921, rouge 0,1611 / 0,73).",
       "max_power_kw": "La batterie, la voiture et le lave-vaisselle ensemble : le seuil dur (l'abonnement) moins ce que la maison consomme la nuit.",
