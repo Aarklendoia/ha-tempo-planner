@@ -87,6 +87,26 @@ async def test_energy_from_the_house_meter(
     assert (hours[0]["offpeak"], hours[-1]["offpeak"]) == (False, True)
     assert hours[0]["kwh"] == 1
 
+    # The calendar day: from midnight, its first hours the 21st's night.
+    await client.send_json_auto_id(
+        {
+            "type": "tempo_planner/energy/history",
+            "first": "2026-11-22",
+            "last": "2026-11-22",
+            "calendar": True,
+            "hourly": True,
+        }
+    )
+    reply = await client.receive_json()
+    assert reply["success"], reply
+    day = reply["result"]
+    assert day["calendar"] is True
+    assert [d["day"] for d in day["days"]] == ["2026-11-22"]
+    assert day["hours"][0]["start"] == "2026-11-22T00:00:00+01:00"
+    calendar = day["days"][0]
+    assert (calendar["early_kwh"], calendar["peak_kwh"], calendar["offpeak_kwh"]) == (6, 16, 2)
+    assert calendar["early_color"] == "unknown"
+
     await client.send_json_auto_id(
         {"type": "tempo_planner/energy/history", "first": "2026-11-22", "last": "2026-11-21"}
     )

@@ -61,6 +61,33 @@ def test_grid_by_day_and_period():
     assert days[22].to_dict()["offpeak_kwh"] == 4.5
 
 
+def test_grid_by_calendar_day():
+    """Midnight to midnight: the hours before 06:00 are the Tempo day before's."""
+    prices = {"red_offpeak": 0.2, "blue_peak": 0.15, "blue_offpeak": 0.1}
+    rows = [
+        (at(22, 5), Flows(grid=1.0)),  # the red day's night, on the 22nd
+        (at(22, 6), Flows(grid=2.0)),
+        (at(22, 22), Flows(grid=4.0)),
+        (at(23, 1), Flows(grid=0.5)),  # the blue day's night, on the 23rd
+    ]
+    hours = energy_by_hour(rows, color_of, Settings(), prices)
+    days = {d.day.day: d for d in energy_by_day(hours, calendar=True)}
+    assert sorted(days) == [22, 23]
+    blue = days[22]
+    assert (blue.color, blue.early_color) == (Color.BLUE, Color.RED)
+    assert blue.early is not None
+    assert (blue.early.kwh, blue.early.eur) == (1.0, 0.2)
+    assert (blue.peak.kwh, blue.offpeak.kwh) == (2.0, 4.0)
+    assert blue.to_dict()["early_color"] == "red"
+    assert blue.to_dict()["early_eur"] == 0.2
+    # Only its early hours so far: its own colour is not known from them.
+    assert days[23].color is Color.UNKNOWN
+    assert days[23].early_color is Color.BLUE
+    assert days[23].early is not None and days[23].early.eur == pytest.approx(0.05)
+    # Tempo days have no early part.
+    assert "early_kwh" not in energy_by_day(hours)[0].to_dict()
+
+
 def test_unknown_days_are_priced_as_white():
     days = energy_by_day(energy_by_hour([(at(25, 12), Flows(grid=2.0))], color_of, Settings(), {}))
     assert days[0].color is Color.UNKNOWN
@@ -235,6 +262,28 @@ def test_what_each_device_used():
     assert rest.peak_kwh == pytest.approx(0.35)
     assert rest.offpeak_kwh == pytest.approx(1.5)
     assert rest.to_dict()["peak_eur"] == pytest.approx(0.245)
+
+
+def test_what_each_device_used_by_calendar_day():
+    """A calendar day's early hours valued at the Tempo day before's colour."""
+    prices = {"red_peak": 0.7, "red_offpeak": 0.2, "blue_offpeak": 0.1, "blue_peak": 0.15}
+    settings = Settings()
+    rows = [(at(22, h), Flows(grid=2.0)) for h in (5, 6, 22)]
+    days = energy_by_day(energy_by_hour(rows, color_of, settings, prices), calendar=True)
+    meters = {"sensor.pump": [(at(22, 5), 1.0), (at(22, 6), 0.5), (at(22, 22), 1.5)]}
+    used = devices_by_day(
+        [Device("sensor.pump", "Pump")], meters, days, settings, prices, calendar=True
+    )
+    pump, rest = used[date(2026, 11, 22)]
+    # 05:00 at the red off-peak price, 22:00 at the blue one: both off-peak.
+    assert pump.offpeak_kwh == 2.5
+    assert pump.offpeak_eur == pytest.approx(0.2 + 0.15)
+    assert pump.peak_eur == pytest.approx(0.075)
+    # The rest of each part, at its own price.
+    assert rest.id == UNIDENTIFIED
+    assert rest.offpeak_kwh == pytest.approx(1.5)
+    assert rest.offpeak_eur == pytest.approx(0.2 + 0.05)
+    assert rest.peak_kwh == pytest.approx(1.5)
 
 
 def test_devices_above_the_house_leave_no_rest():

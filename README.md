@@ -32,7 +32,10 @@ Assistant (français, anglais). *Captures sur des données d'exemple.*
   **calendrier** des couleurs passées, mois par mois, avec le nombre de jours
   rouges, blancs et bleus ; un clic sur un jour l'ouvre dans l'onglet Énergie ;
 - l'énergie du jour en heures creuses et pleines, en kWh et en €, et ce qui a
-  été économisé ;
+  été économisé, d'aujourd'hui ou d'un jour passé ; au choix en **jour Tempo**
+  (de la fin des heures creuses à la même heure le lendemain) ou en **jour
+  civil** (de minuit à minuit, comme le compte Enedis : ses premières heures
+  sont les heures creuses du jour Tempo de la veille, à sa couleur) ;
 - la batterie domestique, la voiture, le départ prévu du lave-vaisselle et les
   jours rouges et blancs restants de l'année Tempo (comptés sur les couleurs de
   RTE, ou ceux de RTE Tempo ou de Jour Tempo quand la couleur du jour en vient) ;
@@ -500,7 +503,8 @@ still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
 issue goes once it is fixed.
 The power chart also draws, dashed, the Energy dashboard's other devices that
 have a power sensor, to spot what draws power without being shed; one click
-starts a new appliance from it. The energy of the day, today or a past one, is broken down by device, and
+starts a new appliance from it. The energy of the day, today or a past one, counted as a Tempo day or as a
+calendar day (midnight to midnight, as Enedis counts it), is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
