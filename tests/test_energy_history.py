@@ -267,3 +267,44 @@ async def test_what_each_device_used(recorder_mock, hass: HomeAssistant, house) 
     assert summary is not None
     assert summary.peak_kwh == 16
     assert summary.top == [("Heat pump", 8.0, pytest.approx(8.0 * DEFAULT_PRICES["white_peak"]))]
+
+
+async def test_energy_compared_with_the_billed_meters(
+    recorder_mock, hass: HomeAssistant, house
+) -> None:
+    """An off-peak and a peak meter: the days they cover, side by side."""
+    hass.states.async_set("sensor.price_white_peak", "0.2")
+    entry = await setup_planner(
+        hass,
+        billed_offpeak_entity="sensor.linky_hc",
+        billed_peak_entity="sensor.linky_hp",
+    )
+    import_hours(hass, {21: 1.0, 22: 1.0})
+    import_hours(hass, {21: 0.5}, statistic_id="sensor.linky_hc", hours=range(22, 24))
+    import_hours(hass, {21: 1.1}, statistic_id="sensor.linky_hp", hours=range(6, 22))
+    await async_wait_recording_done(hass)
+
+    result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 21))
+    assert result["billed"] == ["sensor.linky_hc", "sensor.linky_hp"]
+    days = by_day(result)
+    day = days["2026-11-21"]
+    assert (day["peak_kwh"], day["billed_peak_kwh"]) == (16, pytest.approx(17.6))
+    assert day["billed_offpeak_kwh"] == 1
+    # Colour unknown: priced as white, as the computed figures are.
+    assert day["billed_peak_eur"] == pytest.approx(17.6 * 0.2)
+    assert day["billed_offpeak_eur"] == pytest.approx(DEFAULT_PRICES["white_offpeak"])
+    # Not covered by the billed meters yet: no comparison.
+    assert "billed_peak_kwh" not in days["2026-11-22"]
+
+
+async def test_billed_meters_left_out_when_incomplete(
+    recorder_mock, hass: HomeAssistant, house
+) -> None:
+    entry = await setup_planner(hass, billed_offpeak_entity="sensor.linky_hc")
+    import_hours(hass, {21: 1.0})
+    import_hours(hass, {21: 0.5}, statistic_id="sensor.linky_hc")
+    await async_wait_recording_done(hass)
+
+    result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 21))
+    assert result["billed"] == []
+    assert "billed_offpeak_kwh" not in by_day(result)["2026-11-21"]

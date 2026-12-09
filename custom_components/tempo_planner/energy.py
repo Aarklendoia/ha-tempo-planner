@@ -86,6 +86,64 @@ class Period:
 
 
 @dataclass
+class Billed:
+    """What the billed meters counted on a day, off-peak and peak, priced.
+
+    Off-peak holds all of a calendar day's off-peak hours, its early ones too.
+    """
+
+    offpeak_kwh: float = 0.0
+    offpeak_eur: float = 0.0
+    peak_kwh: float = 0.0
+    peak_eur: float = 0.0
+
+    def add(self, offpeak: bool, kwh: float, price: float) -> None:
+        period = "offpeak" if offpeak else "peak"
+        setattr(self, f"{period}_kwh", getattr(self, f"{period}_kwh") + kwh)
+        setattr(self, f"{period}_eur", getattr(self, f"{period}_eur") + kwh * price)
+
+    def to_dict(self) -> dict[str, float]:
+        # "billed_offpeak_kwh"…
+        return {
+            f"billed_{f.name}": round(getattr(self, f.name), 4 if f.name.endswith("eur") else 3)
+            for f in fields(self)
+        }
+
+
+def billed_by_day(
+    meters: dict[str, list[tuple[datetime, float]]],
+    color_of: Callable[[date], Color],
+    settings: Settings,
+    prices: dict[str, float],
+    calendar: bool = False,
+) -> dict[date, Billed]:
+    """What the billed meters counted, by Tempo day (or calendar day), priced.
+
+    `meters` maps a register ("blue_peak"…) or a period ("offpeak", "peak") to
+    its energy during periods that start at the given local time. A register
+    counts in its own colour and period; a period meter, in the colour of the
+    Tempo day of its hour. A day is there as soon as a meter has a period in it.
+    """
+    days: dict[date, Billed] = {}
+    for meter, rows in meters.items():
+        register = meter not in ("offpeak", "peak")
+        for start, kwh in rows:
+            day = tempo_day(start, settings)
+            if register:
+                period = meter.split("_")[1]
+                key = meter
+            else:
+                period = meter
+                key = price_key(color_of(day), period == "offpeak")
+            price = prices.get(key, DEFAULT_PRICES[key])
+            # A meter that went back (a reset) counts as nothing.
+            days.setdefault(start.date() if calendar else day, Billed()).add(
+                period == "offpeak", max(0.0, kwh), price
+            )
+    return dict(sorted(days.items()))
+
+
+@dataclass
 class DayEnergy:
     """What a day used, off-peak and peak.
 
@@ -100,9 +158,13 @@ class DayEnergy:
     peak: Period = field(default_factory=Period)
     early: Period | None = None
     early_color: Color | None = None
+    # What the billed meters counted, when they cover the day.
+    billed: Billed | None = None
 
     def to_dict(self) -> dict[str, str | float]:
         result: dict[str, str | float] = {"day": self.day.isoformat(), "color": str(self.color)}
+        if self.billed is not None:
+            result |= self.billed.to_dict()
         parts = [("offpeak", self.offpeak), ("peak", self.peak)]
         if self.early is not None:
             result["early_color"] = str(self.early_color)

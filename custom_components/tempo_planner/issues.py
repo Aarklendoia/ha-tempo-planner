@@ -134,6 +134,12 @@ def references(
         for key in const.ENTITY_KEYS
         if (entity_id := config.get(key))
     ]
+    # A billed meter imported by an integration ("linky:…") is a statistic, not an entity.
+    found += [
+        Reference("settings", key, meter)
+        for key in const.CONF_BILLED.values()
+        if (meter := config.get(key)) and ":" not in meter
+    ]
     power = shedder.power
     if power.enabled:
         found += [

@@ -19,6 +19,8 @@ _NUMBER = selector.EntitySelector(
 _ENERGY = selector.EntitySelector(
     selector.EntitySelectorConfig(domain="sensor", device_class="energy")
 )
+# Any statistic: an energy sensor, or one an integration imports (Enedis).
+_STATISTIC = selector.StatisticSelector(selector.StatisticSelectorConfig())
 _CALENDAR = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
 _PLUG = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"]))
 
@@ -36,15 +38,33 @@ _ENTITY_SELECTORS = {
     const.CONF_HOUSE_ENERGY: _ENERGY,
     const.CONF_CAR_ENERGY: _ENERGY,
     **{conf: _NUMBER for conf in const.CONF_PRICES.values()},
+    **{conf: _STATISTIC for conf in const.CONF_BILLED.values()},
 }
 
 
 def config_errors(values: dict[str, Any]) -> dict[str, str]:
-    """The car's meter is taken out of the house's: the same meter would leave nothing."""
+    """Settings that cannot work together.
+
+    The car's meter is taken out of the house's: the same meter would leave
+    nothing. The billed meters are the six registers or the two periods, all
+    of them: a missing one would show as a difference.
+    """
+    errors = {}
     car = values.get(const.CONF_CAR_ENERGY)
     if car and car == values.get(const.CONF_HOUSE_ENERGY):
-        return {const.CONF_CAR_ENERGY: "same_meter"}
-    return {}
+        errors[const.CONF_CAR_ENERGY] = "same_meter"
+    forms = [
+        [const.CONF_BILLED[key] for key in keys]
+        for keys in (const.PRICE_KEYS, const.BILLED_PERIODS)
+    ]
+    used = [[key for key in form if values.get(key)] for form in forms]
+    if all(used):
+        errors[used[1][0]] = "billed_mixed"
+    else:
+        for form, set_ in zip(forms, used, strict=True):
+            if set_ and len(set_) < len(form):
+                errors[next(key for key in form if key not in set_)] = "billed_incomplete"
+    return errors
 
 
 def _num(lo: float, hi: float, step: float, unit: str) -> selector.NumberSelector:
