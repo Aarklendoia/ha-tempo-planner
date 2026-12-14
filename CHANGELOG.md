@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.29.0...v0.30.0) (2026-12-14)
+
+
+### Features
+
+* probable colours of the next days, from the weather forecast ([#145](https://github.com/Aarklendoia/ha-tempo-planner/issues/145)) ([33aae90](https://github.com/Aarklendoia/ha-tempo-planner/commit/33aae908ce793dad00e1783a3524d0d67ec071c8))
+
 ## [0.29.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.28.0...v0.29.0) (2026-12-09)
 
 
