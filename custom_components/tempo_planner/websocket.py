@@ -141,6 +141,8 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
         "day_after": str(plan.day_after) if plan else None,
         # RTE's PP signals, by ISO day: a PP day is red, any other one not.
         "pp": coordinator.pp_signals(),
+        # The probable colour of the days to come, from the weather forecast.
+        "probable": coordinator.probable(),
         # The past days' colours, for the calendar.
         "colors": coordinator.colors(),
         "offpeak": not (settings.offpeak_end <= clock < settings.offpeak_start),

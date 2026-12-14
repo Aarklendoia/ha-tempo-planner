@@ -15,11 +15,15 @@ CONF_CAR_PLUGGED = "car_plugged_entity"
 CONF_CAR_CHARGING = "car_charging_entity"
 CONF_TRIP_CALENDAR = "trip_calendar_entity"
 CONF_CAR_TARGET = "car_target_entity"
+# The daily forecast of a weather entity: the probable colours of the days to come.
+CONF_WEATHER = "weather_entity"
 # Read from the recorder's statistics once a day, not watched.
 CONF_HOUSE_ENERGY = "house_energy_entity"
 # Subtracted from the house history when the house meter includes the charger.
 CONF_CAR_ENERGY = "car_energy_entity"
 HISTORY_KEYS = (CONF_HOUSE_ENERGY, CONF_CAR_ENERGY)
+# Entities read on each refresh but whose changes trigger none.
+UNWATCHED_KEYS = (CONF_WEATHER,)
 
 # One price entity per colour and period, keyed like planner.DEFAULT_PRICES.
 PRICE_KEYS = (
@@ -52,6 +56,7 @@ ENTITY_KEYS = (
     CONF_CAR_CHARGING,
     CONF_TRIP_CALENDAR,
     CONF_CAR_TARGET,
+    CONF_WEATHER,
     CONF_HOUSE_ENERGY,
     CONF_CAR_ENERGY,
     *CONF_PRICES.values(),
@@ -84,3 +89,4 @@ DEFAULT_TRIP_KEYWORD = "Voyage"
 TRIP_LOOKAHEAD_DAYS = 3
 CONF_DISHWASHER_MINUTES = "dishwasher_minutes"
 CONF_DISHWASHER_SOLAR = "dishwasher_solar_kwh"
+CONF_FORECAST_OFFSET = "forecast_offset_c"

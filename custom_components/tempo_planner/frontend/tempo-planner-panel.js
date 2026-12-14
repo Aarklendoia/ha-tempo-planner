@@ -26,6 +26,9 @@ const TEXTS = {
     not_red: "Not red",
     pp_signalled: "Peak day signalled by RTE (PP): red before its Tempo colour is published.",
     pp_not_red: "RTE signals no peak day (PP): white or blue.",
+    probable: "{color} likely",
+    probable_help:
+      "Estimated from the weather forecast, not yet given by RTE. About four winter days in five come out right.",
     blue: "Blue",
     white: "White",
     red: "Red",
@@ -35,6 +38,7 @@ const TEXTS = {
     cal_previous: "Previous month",
     cal_next: "Next month",
     cal_day: "{date}: {color}",
+    cal_probable: "{date}: {color} likely, from the weather forecast",
     shed_now: "Shed now",
     nothing_shed: "No appliance is shed.",
     no_today_color:
@@ -285,6 +289,9 @@ const TEXTS = {
     not_red: "Pas rouge",
     pp_signalled: "Jour de pointe signalé par RTE (PP) : rouge avant même que sa couleur Tempo ne soit publiée.",
     pp_not_red: "RTE ne signale pas de jour de pointe (PP) : blanc ou bleu.",
+    probable: "{color} probable",
+    probable_help:
+      "Estimé d'après la prévision météo, pas encore donné par RTE. Environ quatre jours d'hiver sur cinq tombent juste.",
     blue: "Bleu",
     white: "Blanc",
     red: "Rouge",
@@ -294,6 +301,7 @@ const TEXTS = {
     cal_previous: "Mois précédent",
     cal_next: "Mois suivant",
     cal_day: "{date} : {color}",
+    cal_probable: "{date} : {color} probable, d'après la prévision météo",
     shed_now: "Délestés en ce moment",
     nothing_shed: "Aucun appareil délesté.",
     no_today_color:
@@ -637,7 +645,14 @@ const SETTINGS_CARDS = [
   {
     id: "tempo",
     icon: "mdi:calendar-star",
-    keys: ["tomorrow_color_entity", "today_color_entity", "offpeak_start", "offpeak_end"],
+    keys: [
+      "tomorrow_color_entity",
+      "today_color_entity",
+      "offpeak_start",
+      "offpeak_end",
+      "weather_entity",
+      "forecast_offset_c",
+    ],
     group: {
       title: "settings_prices",
       keys: ["blue", "white", "red"].flatMap((c) =>
@@ -757,7 +772,9 @@ const SETTING_TEXTS = {
       "car_reserve_pct": "Car reserve",
       "car_daily_kwh": "Car energy a day",
       "trip_keyword": "Trip keyword",
-      "car_starts_at_offpeak": "The car starts charging when the off-peak hours open"
+      "car_starts_at_offpeak": "The car starts charging when the off-peak hours open",
+      "weather_entity": "Weather forecast",
+      "forecast_offset_c": "Local temperature offset"
     },
     "help": {
       "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow). Leave both colours empty to have them read from RTE by the planner, without any other integration.",
@@ -788,7 +805,9 @@ const SETTING_TEXTS = {
       "trip_keyword": "Calendar events whose title contains it are trips.",
       "car_starts_at_offpeak": "On for a car that follows its own charge program (it starts at the start of the off-peak hours). Off for a charger the planner drives: the charge then ends just before the end of the off-peak hours.",
       "inverter_kw": "Solar and battery reach the house through the hybrid inverter: together, they never deliver more.",
-      "resale_ct": "What the grid pays for the energy sold."
+      "resale_ct": "What the grid pays for the energy sold.",
+      "weather_entity": "Its daily forecast gives the probable colour of the next days, until RTE gives theirs: the colder, the likelier white, then red. Only an estimate.",
+      "forecast_offset_c": "How much warmer than France's average the forecast's place is in winter: about +1 °C in the west, -1 °C in the north-east, -2 °C in the mountains. Leave 0 when unsure."
     }
   },
   "fr": {
@@ -840,7 +859,9 @@ const SETTING_TEXTS = {
       "car_reserve_pct": "Réserve de la voiture",
       "car_daily_kwh": "Énergie de la voiture par jour",
       "trip_keyword": "Mot-clé de voyage",
-      "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses"
+      "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses",
+      "weather_entity": "Prévision météo",
+      "forecast_offset_c": "Écart de température local"
     },
     "help": {
       "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo). Laissez les deux couleurs vides pour que le planificateur les lise lui-même chez RTE, sans autre intégration.",
@@ -871,7 +892,9 @@ const SETTING_TEXTS = {
       "trip_keyword": "Les événements du calendrier dont le titre le contient sont des voyages.",
       "car_starts_at_offpeak": "Activé pour une voiture qui suit son propre programme de charge (elle démarre au début des heures creuses). Désactivé pour une borne pilotée par le planificateur : la charge finit alors juste avant la fin des heures creuses.",
       "inverter_kw": "Le solaire et la batterie passent par l'onduleur hybride : ensemble, ils ne fournissent jamais plus.",
-      "resale_ct": "Ce que le réseau paie pour l'énergie vendue."
+      "resale_ct": "Ce que le réseau paie pour l'énergie vendue.",
+      "weather_entity": "Sa prévision quotidienne donne la couleur probable des prochains jours, en attendant celle de RTE : plus il fait froid, plus le blanc, puis le rouge, sont probables. Ce n'est qu'une estimation.",
+      "forecast_offset_c": "De combien le lieu de la prévision est plus chaud que la moyenne de la France en hiver : environ +1 °C dans l'Ouest, -1 °C dans le Nord-Est, -2 °C en montagne. Laissez 0 dans le doute."
     }
   }
 };
@@ -1426,9 +1449,19 @@ class TempoPlannerPanel extends LitElement {
     return html`<span class="chip ${color || "unknown"}">${this._t(color || "unknown")}</span>`;
   }
 
-  // A day to come: its colour, or what RTE's PP signal tells of it.
+  // A day to come: its colour, or what RTE's PP signal tells of it, or else
+  // its colour likely from the weather forecast.
   _dayChip(color, iso) {
     const pp = (this._snapshot.pp || {})[iso];
+    const probable = (this._snapshot.probable || {})[iso];
+    if ((!color || color === "unknown") && !pp && probable) {
+      const title = pp === false
+        ? `${this._t("pp_not_red")} ${this._t("probable_help")}`
+        : this._t("probable_help");
+      return html`<span class="chip probable ${probable}" title=${title}
+        >${this._t("probable", { color: this._t(probable) })}</span
+      >`;
+    }
     if ((!color || color === "unknown") && pp === false) {
       return html`<span class="chip unknown" title=${this._t("pp_not_red")}
         >${this._t("not_red")}</span
@@ -1450,6 +1483,10 @@ class TempoPlannerPanel extends LitElement {
     if (s.tomorrow && s.tomorrow !== "unknown") colors[tomorrow] = s.tomorrow;
     const dayAfter = addDays(today, 2);
     if (s.day_after === "red") colors[dayAfter] = s.day_after;
+    // The days RTE has not given yet, likely from the weather forecast.
+    const probable = Object.fromEntries(
+      Object.entries(s.probable || {}).filter(([iso]) => !colors[iso]),
+    );
     const month = this._calMonth || `${today.slice(0, 7)}-01`;
     const date = localDay(month);
     const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
@@ -1457,7 +1494,10 @@ class TempoPlannerPanel extends LitElement {
     const blanks = (date.getDay() + 6) % 7;
     const known = Object.keys(colors).sort();
     const earliest = known.length ? `${known[0].slice(0, 7)}-01` : month;
-    const last = colors[dayAfter] ? dayAfter : colors[tomorrow] ? tomorrow : today;
+    const last = [...Object.keys(probable), dayAfter, tomorrow, today]
+      .filter((iso) => colors[iso] || probable[iso] || iso === today)
+      .sort()
+      .pop();
     const latest = `${last.slice(0, 7)}-01`;
     const shift = (step) => {
       const next = shiftPeriod("month", month, step);
@@ -1472,11 +1512,14 @@ class TempoPlannerPanel extends LitElement {
       const iso = isoDay(new Date(date.getFullYear(), date.getMonth(), i + 1));
       const color = colors[iso];
       if (color in count) count[color] += 1;
-      const label = this._t("cal_day", {
+      const likely = !color && probable[iso];
+      const label = this._t(likely ? "cal_probable" : "cal_day", {
         date: this._date(iso, { weekday: "long", day: "numeric", month: "long" }),
-        color: this._t(color || "unknown"),
+        color: this._t(color || likely || "unknown"),
       });
-      const classes = `cal-day ${color || "none"}${iso === today ? " today" : ""}`;
+      const classes = likely
+        ? `cal-day probable ${likely}`
+        : `cal-day ${color || "none"}${iso === today ? " today" : ""}`;
       return iso <= today && color
         ? html`<button
             class=${classes}
@@ -1489,7 +1532,7 @@ class TempoPlannerPanel extends LitElement {
           >
             ${i + 1}
           </button>`
-        : html`<span class=${classes} title=${color ? label : nothing}>${i + 1}</span>`;
+        : html`<span class=${classes} title=${color || likely ? label : nothing}>${i + 1}</span>`;
     });
     return html`<div class="calendar">
       <div class="cal-head">
@@ -4597,6 +4640,20 @@ class TempoPlannerPanel extends LitElement {
     .cal-day.unknown {
       border-color: var(--divider-color);
     }
+    .cal-day.probable {
+      background: none;
+      border: 2px dashed;
+      color: var(--primary-text-color);
+    }
+    .cal-day.probable.blue {
+      border-color: #1e88e5;
+    }
+    .cal-day.probable.white {
+      border-color: var(--primary-text-color);
+    }
+    .cal-day.probable.red {
+      border-color: #e53935;
+    }
     .cal-day.today {
       box-shadow:
         0 0 0 2px var(--card-background-color, #fff),
@@ -4646,6 +4703,20 @@ class TempoPlannerPanel extends LitElement {
     .chip.unknown {
       background: var(--disabled-color, #bdbdbd);
       color: var(--primary-text-color);
+    }
+    .chip.probable {
+      background: none;
+      border: 2px dashed;
+      color: var(--primary-text-color);
+    }
+    .chip.probable.blue {
+      border-color: #1e88e5;
+    }
+    .chip.probable.white {
+      border-color: var(--primary-text-color);
+    }
+    .chip.probable.red {
+      border-color: #e53935;
     }
     .list {
       list-style: none;
