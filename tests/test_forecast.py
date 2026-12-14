@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.tempo_planner import const
@@ -142,21 +142,33 @@ def test_probable_colors_shift_by_the_offset() -> None:
     }
 
 
+def test_probable_colors_start_a_new_season() -> None:
+    # 29 August, the old season's stock spent: from 1 September, a full one.
+    today = date(2026, 8, 29)
+    temps = {today + timedelta(days=n): 0.0 for n in range(1, 4)}
+    assert probable_colors(temps, {}, {}, today, 0, 0) == {
+        date(2026, 8, 30): Color.BLUE,
+        date(2026, 8, 31): Color.BLUE,
+        date(2026, 9, 1): Color.WHITE,
+    }
+
+
 def test_daily_means() -> None:
     assert daily_means(
         [
             {"datetime": "2026-11-25", "temperature": 6, "templow": 0},
+            # No low: a typical half range below the high.
             {"datetime": "2026-11-26T12:00:00+01:00", "temperature": 8},
             {"datetime": "2026-11-26", "temperature": 20, "templow": 10},
             {"datetime": "2026-11-27", "temperature": None},
             {"datetime": "nope", "temperature": 3},
             {"temperature": 3},
         ]
-    ) == {date(2026, 11, 25): 3.0, date(2026, 11, 26): 8.0}
+    ) == {date(2026, 11, 25): 3.0, date(2026, 11, 26): 5.0}
 
 
 def weather_forecast(hass: HomeAssistant, days: dict[date, tuple[float, float]]) -> list:
-    """The weather entity's daily forecast: highs and lows, given at midnight UTC."""
+    """The weather entity's daily forecast: highs and lows, given at local midnight."""
     return async_mock_service(
         hass,
         "weather",
@@ -165,7 +177,7 @@ def weather_forecast(hass: HomeAssistant, days: dict[date, tuple[float, float]])
             WEATHER: {
                 "forecast": [
                     {
-                        # Midnight in Paris, the evening before in UTC.
+                        # Midnight in Paris, 23:00 UTC the day before.
                         "datetime": (datetime.combine(day, datetime.min.time(), PARIS)).isoformat(),
                         "temperature": high,
                         "templow": low,
@@ -239,9 +251,37 @@ async def test_no_weather_entity(hass: HomeAssistant, house) -> None:
     assert snapshot(entry.runtime_data)["probable"] == {}
 
 
-async def test_weather_failing(hass: HomeAssistant, house) -> None:
-    async_mock_service(
-        hass, "weather", "get_forecasts", raise_exception=RuntimeError("no forecast")
+async def test_weather_failing(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory, caplog
+) -> None:
+    calls = async_mock_service(
+        hass,
+        "weather",
+        "get_forecasts",
+        supports_response=SupportsResponse.ONLY,
+        raise_exception=RuntimeError("no forecast"),
     )
     entry = await _setup(hass)
-    assert snapshot(entry.runtime_data)["probable"] == {}
+    coordinator = entry.runtime_data
+    assert snapshot(coordinator)["probable"] == {}
+    # Not asked again at each refresh, only once the cache expires.
+    await coordinator.async_refresh()
+    assert len(calls) == 1
+    await move_to(hass, freezer, datetime(2026, 11, 23, 16, 31, tzinfo=PARIS))
+    assert len(calls) == 2
+    warnings = [
+        r
+        for r in caplog.records
+        if r.levelname == "WARNING" and r.getMessage().startswith("Cannot read the daily forecast")
+    ]
+    # Twice, without the traceback: that one is for debugging.
+    assert len(warnings) == 2
+    assert not any(r.exc_info for r in warnings)
+
+
+async def test_weather_changes_trigger_no_refresh(hass: HomeAssistant, house) -> None:
+    weather_forecast(hass, {date(2026, 11, 25): (4, -2)})
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+    assert WEATHER not in coordinator.watched
+    assert const.CONF_WEATHER in const.ENTITY_KEYS

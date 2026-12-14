@@ -291,10 +291,13 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
     @property
     def watched(self) -> list[str]:
         # The energy meters move all the time; their history is read daily.
+        # The weather forecast is read on each refresh, cached for a while.
         return [
             e
             for k in const.ENTITY_KEYS
-            if k not in const.HISTORY_KEYS and (e := self._config.get(k))
+            if k not in const.HISTORY_KEYS
+            and k not in const.UNWATCHED_KEYS
+            and (e := self._config.get(k))
         ]
 
     @callback
@@ -647,14 +650,17 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
                 blocking=True,
                 return_response=True,
             )
-        except Exception:  # noqa: BLE001 - no probable colours is a safe default
-            _LOGGER.warning("Cannot read the daily forecast of %s", entity_id, exc_info=True)
+        except Exception as err:  # noqa: BLE001 - no probable colours is a safe default
+            # Not again before the cache expires: a failure is logged once in a while.
+            self._weather_read = now
+            _LOGGER.warning("Cannot read the daily forecast of %s: %s", entity_id, err)
+            _LOGGER.debug("Daily forecast of %s", entity_id, exc_info=True)
             return self._temperatures
         entries = []
         for entry in (response or {}).get(entity_id, {}).get("forecast", []):
             when = dt_util.parse_datetime(str(entry.get("datetime", "")))
             if when is not None:
-                # Its local day: a forecast given at midnight UTC is the evening before.
+                # Its local day: a forecast given at 23:00 UTC is for the next day in Paris.
                 entries.append({**entry, "datetime": dt_util.as_local(when).date().isoformat()})
         self._temperatures = daily_means(entries)
         self._weather_read = now

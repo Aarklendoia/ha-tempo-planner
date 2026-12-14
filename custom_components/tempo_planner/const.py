@@ -22,6 +22,8 @@ CONF_HOUSE_ENERGY = "house_energy_entity"
 # Subtracted from the house history when the house meter includes the charger.
 CONF_CAR_ENERGY = "car_energy_entity"
 HISTORY_KEYS = (CONF_HOUSE_ENERGY, CONF_CAR_ENERGY)
+# Entities read on each refresh but whose changes trigger none.
+UNWATCHED_KEYS = (CONF_WEATHER,)
 
 # One price entity per colour and period, keyed like planner.DEFAULT_PRICES.
 PRICE_KEYS = (

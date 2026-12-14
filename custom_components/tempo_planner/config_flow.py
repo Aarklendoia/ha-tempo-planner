@@ -22,7 +22,15 @@ _ENERGY = selector.EntitySelector(
 # Any statistic: an energy sensor, or one an integration imports (Enedis).
 _STATISTIC = selector.StatisticSelector(selector.StatisticSelectorConfig())
 _CALENDAR = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
-_WEATHER = selector.EntitySelector(selector.EntitySelectorConfig(domain="weather"))
+# Only a weather entity that gives a forecast by day.
+_WEATHER = selector.EntitySelector(
+    selector.EntitySelectorConfig(
+        filter={
+            "domain": "weather",
+            "supported_features": ["weather.WeatherEntityFeature.FORECAST_DAILY"],
+        }
+    )
+)
 _PLUG = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"]))
 
 _ENTITY_SELECTORS = {

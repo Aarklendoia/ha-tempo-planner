@@ -22,6 +22,10 @@ from datetime import date, timedelta
 from .energy import QUOTAS, season_start
 from .planner import Color
 
+# Half the gap between a winter day's high and low in France, in °C: the mean
+# of a forecast that gives only the high.
+HALF_RANGE = 3.0
+
 # Days ahead estimated, today being 0: as far as the weather forecasts go well.
 HORIZON = 6
 
@@ -148,6 +152,9 @@ def probable_colors(
     found: dict[date, Color] = {}
     for ahead in range(1, HORIZON + 1):
         day = today + timedelta(days=ahead)
+        if day == season_start(day):
+            # A new Tempo year: its whole quota to place.
+            reds_left, whites_left = QUOTAS[Color.RED], QUOTAS[Color.WHITE]
         if known.get(day, Color.UNKNOWN) is not Color.UNKNOWN:
             continue
         signal = pp.get(day)
@@ -173,7 +180,8 @@ def daily_means(forecast: list[dict]) -> dict[date, float]:
     """Mean temperature of each day of a daily weather forecast, by local day.
 
     Each entry has the day's `datetime` already as a local date (YYYY-MM-DD
-    first), its `temperature` (the high) and, often, its `templow`.
+    first), its `temperature` (the high) and, often, its `templow`; without it,
+    the mean is taken a typical half range below the high.
     """
     means: dict[date, float] = {}
     for entry in forecast:
@@ -185,6 +193,6 @@ def daily_means(forecast: list[dict]) -> dict[date, float]:
         try:
             low = float(entry["templow"])
         except (KeyError, TypeError, ValueError):
-            low = high
+            low = high - 2 * HALF_RANGE
         means.setdefault(day, (high + low) / 2)
     return means
