@@ -1,12 +1,16 @@
 """The probable colours of the days to come, from the weather forecast."""
 
+import asyncio
+from dataclasses import replace
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, SupportsResponse
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.tempo_planner import const
+from custom_components.tempo_planner.coordinator import WEATHER_TIMEOUT
 from custom_components.tempo_planner.forecast import (
     HORIZON,
     Thresholds,
@@ -264,19 +268,59 @@ async def test_weather_failing(
     entry = await _setup(hass)
     coordinator = entry.runtime_data
     assert snapshot(coordinator)["probable"] == {}
-    # Not asked again at each refresh, only once the cache expires.
+    # Not asked again at each refresh, but sooner than after a success.
     await coordinator.async_refresh()
     assert len(calls) == 1
-    await move_to(hass, freezer, datetime(2026, 11, 23, 16, 31, tzinfo=PARIS))
+    # The next refresh, a quarter of an hour later: within the half hour kept
+    # after a success.
+    await move_to(hass, freezer, datetime(2026, 11, 23, 16, 16, tzinfo=PARIS))
     assert len(calls) == 2
-    warnings = [
-        r
-        for r in caplog.records
-        if r.levelname == "WARNING" and r.getMessage().startswith("Cannot read the daily forecast")
-    ]
-    # Twice, without the traceback: that one is for debugging.
-    assert len(warnings) == 2
-    assert not any(r.exc_info for r in warnings)
+
+    def warnings() -> list:
+        return [
+            r
+            for r in caplog.records
+            if r.levelname == "WARNING"
+            and r.getMessage().startswith("Cannot read the daily forecast")
+        ]
+
+    # Once per outage, without the traceback: that one is for debugging.
+    assert len(warnings()) == 1
+    assert not warnings()[0].exc_info
+
+
+async def test_weather_too_slow(hass: HomeAssistant, house, freezer: FrozenDateTimeFactory) -> None:
+    asked = asyncio.Event()
+
+    async def never(call):
+        asked.set()
+        await asyncio.Event().wait()
+
+    hass.services.async_register(
+        "weather", "get_forecasts", never, supports_response=SupportsResponse.ONLY
+    )
+    setting_up = hass.async_create_task(_setup(hass))
+    await asyncio.wait_for(asked.wait(), 5)
+    # The clock is frozen: past the timeout by hand.
+    freezer.tick(timedelta(seconds=WEATHER_TIMEOUT + 1))
+    entry = await asyncio.wait_for(setting_up, 5)
+    # The plan is made all the same, without probable colours.
+    assert entry.runtime_data.data is not None
+    assert snapshot(entry.runtime_data)["probable"] == {}
+
+
+async def test_tomorrow_red_from_pp_uses_up_a_red(hass: HomeAssistant, house) -> None:
+    weather_forecast(hass, {date(2026, 11, 25): (-2, -8)})
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+    inputs = replace(coordinator.read_inputs(), tomorrow=Color.RED)
+    left = {"red_left": 1, "white_left": 40, "days_left_source": "rte"}
+    with patch.object(coordinator, "_days_left", return_value=left):
+        # Tomorrow red only from RTE's PP signal: RTE Tempo has not counted it.
+        assert await coordinator._async_probable(inputs) == {date(2026, 11, 25): Color.WHITE}
+        # Tomorrow's red given by RTE: already counted.
+        hass.states.async_set("sensor.rte_tempo_prochaine_couleur", "Rouge")
+        assert await coordinator._async_probable(inputs) == {date(2026, 11, 25): Color.RED}
 
 
 async def test_weather_changes_trigger_no_refresh(hass: HomeAssistant, house) -> None:

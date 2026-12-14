@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 import logging
@@ -9,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -78,6 +79,10 @@ HISTORY_LEAD = timedelta(hours=1)
 FORECASTS_KEPT = timedelta(days=30)
 # The weather forecast is read again after this, not at every refresh.
 WEATHER_KEPT = timedelta(minutes=30)
+# After a failure, sooner: at startup the weather entity often comes after us.
+WEATHER_RETRY = timedelta(minutes=5)
+# How long the forecast may take: the plan waits for it.
+WEATHER_TIMEOUT = 10
 STORAGE_VERSION = 1
 
 type TempoPlannerConfigEntry = ConfigEntry[TempoPlannerCoordinator]
@@ -181,6 +186,9 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         # The weather forecast's mean temperature by day, and when it was read.
         self._temperatures: dict[date, float] = {}
         self._weather_read: datetime | None = None
+        self._weather_kept = WEATHER_KEPT
+        # Whether the last reading failed: a failure is logged once, until it works again.
+        self._weather_failed = False
         # The probable colour of the days to come whose colour is not known.
         self._probable: dict[date, Color] = {}
 
@@ -640,22 +648,32 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         if not entity_id:
             return {}
         now = dt_util.now()
-        if self._weather_read is not None and now - self._weather_read < WEATHER_KEPT:
+        if self._weather_read is not None and now - self._weather_read < self._weather_kept:
             return self._temperatures
+        self._weather_read = now
         try:
-            response = await self.hass.services.async_call(
-                "weather",
-                "get_forecasts",
-                {"entity_id": entity_id, "type": "daily"},
-                blocking=True,
-                return_response=True,
-            )
+            async with asyncio.timeout(WEATHER_TIMEOUT):
+                response = await self.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": entity_id, "type": "daily"},
+                    blocking=True,
+                    return_response=True,
+                )
         except Exception as err:  # noqa: BLE001 - no probable colours is a safe default
-            # Not again before the cache expires: a failure is logged once in a while.
-            self._weather_read = now
-            _LOGGER.warning("Cannot read the daily forecast of %s: %s", entity_id, err)
+            self._weather_kept = WEATHER_RETRY
+            # Once per outage, and not while Home Assistant starts: the weather
+            # integration may not be loaded yet.
+            starting = self.hass.state is not CoreState.running
+            level = logging.DEBUG if self._weather_failed or starting else logging.WARNING
+            self._weather_failed = not starting
+            _LOGGER.log(level, "Cannot read the daily forecast of %s: %r", entity_id, err)
             _LOGGER.debug("Daily forecast of %s", entity_id, exc_info=True)
             return self._temperatures
+        if self._weather_failed:
+            _LOGGER.info("The daily forecast of %s is back", entity_id)
+        self._weather_kept = WEATHER_KEPT
+        self._weather_failed = False
         entries = []
         for entry in (response or {}).get(entity_id, {}).get("forecast", []):
             when = dt_util.parse_datetime(str(entry.get("datetime", "")))
@@ -663,7 +681,6 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
                 # Its local day: a forecast given at 23:00 UTC is for the next day in Paris.
                 entries.append({**entry, "datetime": dt_util.as_local(when).date().isoformat()})
         self._temperatures = daily_means(entries)
-        self._weather_read = now
         return self._temperatures
 
     async def _async_probable(self, inputs: Inputs) -> dict[date, Color]:
@@ -673,12 +690,22 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             return {}
         today = tempo_day(inputs.now, self._settings)
         left = self._days_left(inputs)
+        reds_left = left["red_left"]
+        tomorrow = today + timedelta(days=1)
+        if left["days_left_source"] != "count" and inputs.tomorrow is Color.RED:
+            # A Tempo integration counts only RTE's colours: not a tomorrow red
+            # from the PP signal alone.
+            official = read_colors(
+                self.hass, None, self._config.get(const.CONF_TOMORROW_COLOR), today
+            )
+            if official.get(tomorrow, Color.UNKNOWN) is not Color.RED:
+                reds_left = max(0, reds_left - 1)
         return probable_colors(
             temperatures,
-            {today: inputs.today, today + timedelta(days=1): inputs.tomorrow},
+            {today: inputs.today, tomorrow: inputs.tomorrow},
             (self.pp.data or {}) if self.pp is not None else {},
             today,
-            left["red_left"],
+            reds_left,
             left["white_left"],
             self._settings.forecast_offset_c,
         )
