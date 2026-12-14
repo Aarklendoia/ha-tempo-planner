@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.30.1...v0.31.0) (2026-12-14)
+
+
+### Features
+
+* probable colours from the RTE consumption forecast less the wind ([#149](https://github.com/Aarklendoia/ha-tempo-planner/issues/149)) ([cc72f6c](https://github.com/Aarklendoia/ha-tempo-planner/commit/cc72f6c5884af40080dff23e10443d0b1c4f5f12))
+
 ## [0.30.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.30.0...v0.30.1) (2026-12-14)
 
 
