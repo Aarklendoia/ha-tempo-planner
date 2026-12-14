@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.30.0...v0.30.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* keep the plan from waiting on the weather forecast ([#147](https://github.com/Aarklendoia/ha-tempo-planner/issues/147)) ([46c9b7b](https://github.com/Aarklendoia/ha-tempo-planner/commit/46c9b7bdc75e6ea346e6dab83f4c99a3b9c82759))
+
 ## [0.30.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.29.0...v0.30.0) (2026-12-14)
 
 
