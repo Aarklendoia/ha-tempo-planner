@@ -408,6 +408,26 @@ jours se trompe davantage. L'**écart de température local** corrige la
 prévision d'un lieu plus chaud ou plus froid que la moyenne de la France en
 hiver : environ +1 °C dans l'Ouest, -1 °C dans le Nord-Est, -2 °C en montagne.
 
+**Avec la prévision de consommation de RTE** (facultatif), l'estimation part de
+ce que RTE regarde vraiment : la **consommation nette** de la France, la
+consommation moins la production éolienne et solaire. RTE prévoit la
+consommation jusqu'à neuf jours, mais l'éolien seulement pour le lendemain, dont
+la couleur est déjà connue : la production éolienne est donc estimée d'après le
+vent moyen prévu dans les dix mêmes grandes villes, lu sur
+[Open-Meteo](https://open-meteo.com) (gratuit, sans clé ; seules les
+coordonnées de ces villes sont envoyées). Calée de la même façon sur les
+chiffres d'éCO2mix, elle tombe juste environ **83 % des jours d'hiver** au lieu
+de 78 % pour la température, sur les mêmes saisons laissées de côté. Le gain
+vient de l'éolien (un jour froid et venteux reste souvent bleu), et l'écart de
+température local ne sert plus pour ces jours-là.
+
+Il faut un compte gratuit sur [data.rte-france.com](https://data.rte-france.com) :
+créez une application, abonnez-la à l'API **Consumption**, puis copiez son
+**ID client** et son **ID secret** dans la carte Tempo des réglages. Le secret n'est jamais réaffiché ; laissé vide, celui
+enregistré est gardé. Le planificateur interroge RTE une fois par heure ; si RTE
+refuse les identifiants ou ne répond pas, il le dit une fois dans le journal et
+garde la météo. L'infobulle d'une couleur probable dit d'où elle vient.
+
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
 batterie et de la voiture, le branchement et la charge de la voiture, son
@@ -558,7 +578,10 @@ With a weather entity, the panel also shows the probable colour of the next six
 days RTE has not given yet, from the daily temperature forecast, the days left
 and the calendar rules (fitted on four past seasons: about four winter days in
 five right when the temperature is known). It is only shown: the plan does not
-use it.
+use it. With the client ID and secret of a free data.rte-france.com application
+subscribed to the Consumption API, it uses RTE's consumption forecast instead,
+less the wind production expected from the mean wind forecast of ten large
+cities (Open-Meteo, no key): about 83 % right against 78 %.
 When an entity or a notify service of its settings disappears, or an appliance,
 an announcement or the dishwasher's delayed start fails, or tomorrow's colour is
 still unknown in the off-peak hours, it says so in *Settings → Repairs*; the

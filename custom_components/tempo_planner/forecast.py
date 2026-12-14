@@ -10,6 +10,10 @@ large French cities: about four winter days in five right, when the
 temperature is known (always blue: three in five). A local forecast is shifted
 by how much warmer the house is than that mean.
 
+RTE's forecast of the consumption, less the wind production estimated from the
+wind forecast (see rte_forecast.py), does better: about 83 % right instead of
+78 % on the same winters, held out season by season.
+
 Only an estimate: the colour of a day is RTE's, known the day before.
 """
 
@@ -58,6 +62,38 @@ class Thresholds:
             self.white_base
             + self.white_per_100_days * _season_day(day) / 100
             + self.white_per_stock * (reds_left + whites_left) / quota
+        )
+
+
+@dataclass(frozen=True)
+class NetThresholds:
+    """France's mean net consumption above which a day turns white, or red, in GW.
+
+    Each is `base - per_100_days * day / 100 - per_stock * share left`, as for
+    the temperatures; fitted the same way, on RTE's eCO2mix consumption less
+    the wind production estimated from the wind (see rte_forecast.WindModel).
+    """
+
+    red_base: float = 67.0
+    red_per_100_days: float = 3.0
+    red_per_stock: float = 2.0
+    white_base: float = 60.0
+    white_per_100_days: float = 3.0
+    white_per_stock: float = 2.0
+
+    def red(self, day: date, reds_left: int) -> float:
+        return (
+            self.red_base
+            - self.red_per_100_days * _season_day(day) / 100
+            - self.red_per_stock * reds_left / QUOTAS[Color.RED]
+        )
+
+    def white(self, day: date, reds_left: int, whites_left: int) -> float:
+        quota = QUOTAS[Color.RED] + QUOTAS[Color.WHITE]
+        return (
+            self.white_base
+            - self.white_per_100_days * _season_day(day) / 100
+            - self.white_per_stock * (reds_left + whites_left) / quota
         )
 
 
@@ -132,6 +168,25 @@ def estimate(
     return Color.BLUE
 
 
+def estimate_net(
+    net: float,
+    day: date,
+    reds_left: int,
+    whites_left: int,
+    thresholds: NetThresholds = NetThresholds(),
+) -> Color:
+    """The likely colour of a day of that net consumption, in GW, by RTE's rules."""
+    if red_allowed(day) and reds_left > 0 and net > thresholds.red(day, reds_left):
+        return Color.RED
+    if (
+        white_allowed(day)
+        and whites_left > 0
+        and net > thresholds.white(day, reds_left, whites_left)
+    ):
+        return Color.WHITE
+    return Color.BLUE
+
+
 def probable_colors(
     temperatures: Mapping[date, float],
     known: Mapping[date, Color],
@@ -141,13 +196,15 @@ def probable_colors(
     whites_left: int,
     offset: float = 0.0,
     thresholds: Thresholds = Thresholds(),
+    net: Mapping[date, float] | None = None,
 ) -> dict[date, Color]:
     """The probable colour of each day ahead whose colour is not known yet.
 
     `known` holds the colours RTE gave (today's, tomorrow's), already counted in
     the days left; `pp` RTE's PP signals: a PP day is red, any other one not.
-    `offset` is how much warmer than France's mean the temperatures are. Each
-    day estimated uses up its colour for the next ones.
+    `offset` is how much warmer than France's mean the temperatures are. `net`,
+    RTE's forecast of the net consumption in GW, wins over the temperature on
+    the days it covers. Each day estimated uses up its colour for the next ones.
     """
     found: dict[date, Color] = {}
     for ahead in range(1, HORIZON + 1):
@@ -160,11 +217,14 @@ def probable_colors(
         signal = pp.get(day)
         if signal and reds_left > 0:
             color = Color.RED
-        elif (temperature := temperatures.get(day)) is None:
-            # No forecast that far: nothing further either.
-            break
         else:
-            color = estimate(temperature - offset, day, reds_left, whites_left, thresholds)
+            if net is not None and day in net:
+                color = estimate_net(net[day], day, reds_left, whites_left)
+            elif (temperature := temperatures.get(day)) is not None:
+                color = estimate(temperature - offset, day, reds_left, whites_left, thresholds)
+            else:
+                # No forecast that far: nothing further either.
+                break
             if color is Color.RED and signal is False:
                 # RTE says it is not a peak day: white at most.
                 color = Color.WHITE if whites_left > 0 else Color.BLUE

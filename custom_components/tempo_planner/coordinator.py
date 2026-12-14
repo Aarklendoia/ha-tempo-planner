@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from .load_shedding import LoadShedder
     from .pp import PpCoordinator
     from .rte import RteCoordinator
+    from .rte_forecast import RteForecastCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -166,6 +167,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self.rte = rte
         # RTE's PP signals: a red day known a day before its colour.
         self.pp = pp
+        # RTE's forecasts of the net consumption, with an RTE application set.
+        self.rte_forecast: RteForecastCoordinator | None = None
         self._settings = settings_from(self._config)
         # Set up right after the coordinator, see async_setup_entry.
         self.shedder: LoadShedder
@@ -201,8 +204,17 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         return {d.isoformat(): str(c) for d, c in sorted((self._colors or {}).items())}
 
     def probable(self) -> dict[str, str]:
-        """The probable colour of the days to come, by ISO day, from the weather."""
+        """The probable colour of the days to come, by ISO day."""
         return {d.isoformat(): str(c) for d, c in sorted(self._probable.items())}
+
+    def probable_sources(self) -> dict[str, str]:
+        """What each probable colour comes from: "rte", its net consumption; else "weather"."""
+        net = self._net()
+        return {d.isoformat(): "rte" if d in net else "weather" for d in sorted(self._probable)}
+
+    def _net(self) -> dict[date, float]:
+        """RTE's forecast of the net consumption, in GW, by day."""
+        return (self.rte_forecast.data or {}) if self.rte_forecast is not None else {}
 
     def pp_color(self, day: date) -> Color:
         """Red when RTE signals `day` as a PP day; unknown otherwise."""
@@ -686,7 +698,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
     async def _async_probable(self, inputs: Inputs) -> dict[date, Color]:
         """The probable colours of the days ahead whose colour is not known."""
         temperatures = await self._async_temperatures()
-        if not temperatures:
+        net = self._net()
+        if not temperatures and not net:
             return {}
         today = tempo_day(inputs.now, self._settings)
         left = self._days_left(inputs)
@@ -708,6 +721,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             reds_left,
             left["white_left"],
             self._settings.forecast_offset_c,
+            net=net,
         )
 
     def read_inputs(self) -> Inputs:

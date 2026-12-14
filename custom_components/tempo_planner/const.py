@@ -17,6 +17,10 @@ CONF_TRIP_CALENDAR = "trip_calendar_entity"
 CONF_CAR_TARGET = "car_target_entity"
 # The daily forecast of a weather entity: the probable colours of the days to come.
 CONF_WEATHER = "weather_entity"
+# An application of data.rte-france.com: RTE's forecasts of the net
+# consumption, for the probable colours. The secret is never sent back.
+CONF_RTE_CLIENT_ID = "rte_client_id"
+CONF_RTE_CLIENT_SECRET = "rte_client_secret"
 # Read from the recorder's statistics once a day, not watched.
 CONF_HOUSE_ENERGY = "house_energy_entity"
 # Subtracted from the house history when the house meter includes the charger.

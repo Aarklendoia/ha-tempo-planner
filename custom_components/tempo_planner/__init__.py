@@ -11,7 +11,7 @@ from homeassistant.loader import async_get_integration
 
 from . import issues, panel, websocket
 from .announcer import Announcer
-from .const import CONF_TOMORROW_COLOR, DOMAIN
+from .const import CONF_RTE_CLIENT_ID, CONF_RTE_CLIENT_SECRET, CONF_TOMORROW_COLOR, DOMAIN
 from .coordinator import (
     TempoPlannerConfigEntry,
     TempoPlannerCoordinator,
@@ -24,6 +24,7 @@ from .load_shedding import LoadShedder, signal_update
 from .planner import Color
 from .pp import PpCoordinator
 from .rte import RteCoordinator, own_color_entities, remove_own_sensors
+from .rte_forecast import RteForecastCoordinator
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
 
@@ -87,6 +88,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         hass.async_create_task(coordinator.announcer.async_announce_pp())
 
     entry.async_on_unload(pp.async_add_listener(_new_signals))
+    if config.get(CONF_RTE_CLIENT_ID) and config.get(CONF_RTE_CLIENT_SECRET):
+        # RTE's forecasts of the net consumption: in the background, the
+        # probable colours follow when they come.
+        forecast = RteForecastCoordinator(
+            hass, entry, config[CONF_RTE_CLIENT_ID], config[CONF_RTE_CLIENT_SECRET]
+        )
+        coordinator.rte_forecast = forecast
+        entry.async_on_unload(
+            forecast.async_add_listener(
+                lambda: hass.async_create_task(coordinator.async_request_refresh())
+            )
+        )
+        entry.async_create_background_task(
+            hass, forecast.async_refresh(), f"{DOMAIN} RTE forecasts"
+        )
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
     # An entity or a service of the settings gone: said in Repairs.
