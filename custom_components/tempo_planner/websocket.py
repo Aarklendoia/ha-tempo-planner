@@ -13,7 +13,7 @@ import voluptuous as vol
 
 from . import const
 from .announcements import AnnouncementSettings, Channel
-from .config_flow import config_errors, config_schema, config_values
+from .config_flow import config_errors, config_schema, config_values, keep_secret
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .dishwasher import DishwasherSettings
 from .energy_history import async_energy_history
@@ -143,6 +143,7 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
         "pp": coordinator.pp_signals(),
         # The probable colour of the days to come, from the weather forecast.
         "probable": coordinator.probable(),
+        "probable_sources": coordinator.probable_sources(),
         # The past days' colours, for the calendar.
         "colors": coordinator.colors(),
         "offpeak": not (settings.offpeak_end <= clock < settings.offpeak_start),
@@ -299,11 +300,14 @@ async def ws_settings_save(
         _not_loaded(connection, msg)
         return
     entry = coordinator.config_entry
-    values = {
-        key: value
-        for key, value in {**config_values(entry_config(entry)), **msg["settings"]}.items()
-        if value is not None and value != ""
-    }
+    values = keep_secret(
+        {
+            key: value
+            for key, value in {**config_values(entry_config(entry)), **msg["settings"]}.items()
+            if value is not None and value != ""
+        },
+        entry_config(entry),
+    )
     try:
         values = config_schema()(values)
     except vol.Invalid as err:

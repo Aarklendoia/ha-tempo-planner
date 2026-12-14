@@ -29,6 +29,8 @@ const TEXTS = {
     probable: "{color} likely",
     probable_help:
       "Estimated from the weather forecast, not yet given by RTE. About four winter days in five come out right.",
+    probable_help_rte:
+      "Estimated from RTE's forecast of the consumption, less the wind production expected from the wind forecast; not yet given by RTE. A little more often right than from the temperature.",
     blue: "Blue",
     white: "White",
     red: "Red",
@@ -39,6 +41,7 @@ const TEXTS = {
     cal_next: "Next month",
     cal_day: "{date}: {color}",
     cal_probable: "{date}: {color} likely, from the weather forecast",
+    cal_probable_rte: "{date}: {color} likely, from RTE's consumption forecast",
     shed_now: "Shed now",
     nothing_shed: "No appliance is shed.",
     no_today_color:
@@ -292,6 +295,8 @@ const TEXTS = {
     probable: "{color} probable",
     probable_help:
       "Estimé d'après la prévision météo, pas encore donné par RTE. Environ quatre jours d'hiver sur cinq tombent juste.",
+    probable_help_rte:
+      "Estimé d'après la prévision de consommation de RTE, moins la production éolienne attendue d'après le vent prévu ; pas encore donné par RTE. Un peu plus souvent juste que d'après la température.",
     blue: "Bleu",
     white: "Blanc",
     red: "Rouge",
@@ -302,6 +307,7 @@ const TEXTS = {
     cal_next: "Mois suivant",
     cal_day: "{date} : {color}",
     cal_probable: "{date} : {color} probable, d'après la prévision météo",
+    cal_probable_rte: "{date} : {color} probable, d'après la prévision de consommation de RTE",
     shed_now: "Délestés en ce moment",
     nothing_shed: "Aucun appareil délesté.",
     no_today_color:
@@ -652,6 +658,8 @@ const SETTINGS_CARDS = [
       "offpeak_end",
       "weather_entity",
       "forecast_offset_c",
+      "rte_client_id",
+      "rte_client_secret",
     ],
     group: {
       title: "settings_prices",
@@ -774,7 +782,9 @@ const SETTING_TEXTS = {
       "trip_keyword": "Trip keyword",
       "car_starts_at_offpeak": "The car starts charging when the off-peak hours open",
       "weather_entity": "Weather forecast",
-      "forecast_offset_c": "Local temperature offset"
+      "forecast_offset_c": "Local temperature offset",
+      "rte_client_id": "RTE application: client ID",
+      "rte_client_secret": "RTE application: client secret"
     },
     "help": {
       "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow). Leave both colours empty to have them read from RTE by the planner, without any other integration.",
@@ -807,7 +817,9 @@ const SETTING_TEXTS = {
       "inverter_kw": "Solar and battery reach the house through the hybrid inverter: together, they never deliver more.",
       "resale_ct": "What the grid pays for the energy sold.",
       "weather_entity": "Its daily forecast gives the probable colour of the next days, until RTE gives theirs: the colder, the likelier white, then red. Only an estimate.",
-      "forecast_offset_c": "How much warmer than France's average the forecast's place is in winter: about +1 °C in the west, -1 °C in the north-east, -2 °C in the mountains. Leave 0 when unsure."
+      "forecast_offset_c": "How much warmer than France's average the forecast's place is in winter: about +1 °C in the west, -1 °C in the north-east, -2 °C in the mountains. Leave 0 when unsure.",
+      "rte_client_id": "Optional: RTE's forecast of the consumption, less the wind production expected from the wind forecast of ten large cities (Open-Meteo), gives better probable colours. Create a free account on data.rte-france.com, subscribe an application to the Consumption API, and copy its IDs here.",
+      "rte_client_secret": "Kept once saved, and never shown again: leave empty to keep it, or type a new one. Cleared with the client ID."
     }
   },
   "fr": {
@@ -861,7 +873,9 @@ const SETTING_TEXTS = {
       "trip_keyword": "Mot-clé de voyage",
       "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses",
       "weather_entity": "Prévision météo",
-      "forecast_offset_c": "Écart de température local"
+      "forecast_offset_c": "Écart de température local",
+      "rte_client_id": "Application RTE : ID client",
+      "rte_client_secret": "Application RTE : ID secret"
     },
     "help": {
       "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo). Laissez les deux couleurs vides pour que le planificateur les lise lui-même chez RTE, sans autre intégration.",
@@ -894,7 +908,9 @@ const SETTING_TEXTS = {
       "inverter_kw": "Le solaire et la batterie passent par l'onduleur hybride : ensemble, ils ne fournissent jamais plus.",
       "resale_ct": "Ce que le réseau paie pour l'énergie vendue.",
       "weather_entity": "Sa prévision quotidienne donne la couleur probable des prochains jours, en attendant celle de RTE : plus il fait froid, plus le blanc, puis le rouge, sont probables. Ce n'est qu'une estimation.",
-      "forecast_offset_c": "De combien le lieu de la prévision est plus chaud que la moyenne de la France en hiver : environ +1 °C dans l'Ouest, -1 °C dans le Nord-Est, -2 °C en montagne. Laissez 0 dans le doute."
+      "forecast_offset_c": "De combien le lieu de la prévision est plus chaud que la moyenne de la France en hiver : environ +1 °C dans l'Ouest, -1 °C dans le Nord-Est, -2 °C en montagne. Laissez 0 dans le doute.",
+      "rte_client_id": "Facultatif : la prévision de consommation de RTE, moins la production éolienne attendue d'après le vent prévu dans dix grandes villes (Open-Meteo), donne de meilleures couleurs probables. Créez un compte gratuit sur data.rte-france.com, abonnez une application à l'API Consumption, et copiez ici ses identifiants.",
+      "rte_client_secret": "Gardé une fois enregistré, et jamais réaffiché : laissez vide pour le garder, ou saisissez-en un nouveau. Effacé avec l'ID client."
     }
   }
 };
@@ -1455,9 +1471,9 @@ class TempoPlannerPanel extends LitElement {
     const pp = (this._snapshot.pp || {})[iso];
     const probable = (this._snapshot.probable || {})[iso];
     if ((!color || color === "unknown") && !pp && probable) {
-      const title = pp === false
-        ? `${this._t("pp_not_red")} ${this._t("probable_help")}`
-        : this._t("probable_help");
+      const rte = (this._snapshot.probable_sources || {})[iso] === "rte";
+      const help = this._t(rte ? "probable_help_rte" : "probable_help");
+      const title = pp === false ? `${this._t("pp_not_red")} ${help}` : help;
       return html`<span class="chip probable ${probable}" title=${title}
         >${this._t("probable", { color: this._t(probable) })}</span
       >`;
@@ -1514,7 +1530,8 @@ class TempoPlannerPanel extends LitElement {
       const color = colors[iso];
       if (color in count) count[color] += 1;
       const likely = !color && probable[iso];
-      const label = this._t(likely ? "cal_probable" : "cal_day", {
+      const rte = (s.probable_sources || {})[iso] === "rte";
+      const label = this._t(likely ? (rte ? "cal_probable_rte" : "cal_probable") : "cal_day", {
         date: this._date(iso, { weekday: "long", day: "numeric", month: "long" }),
         color: this._t(color || likely || "unknown"),
       });

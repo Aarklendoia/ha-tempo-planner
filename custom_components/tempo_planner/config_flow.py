@@ -118,6 +118,13 @@ def settings_fields() -> dict[str, tuple[Any, Any]]:
         ),
         const.CONF_DISHWASHER_SOLAR: (d.dishwasher_solar_kwh, _num(0, 100, 0.5, "kWh")),
         const.CONF_FORECAST_OFFSET: (d.forecast_offset_c, _num(-10, 10, 0.1, "°C")),
+        const.CONF_RTE_CLIENT_ID: ("", selector.TextSelector()),
+        const.CONF_RTE_CLIENT_SECRET: (
+            "",
+            selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            ),
+        ),
     }
 
 
@@ -130,7 +137,10 @@ def config_schema() -> vol.Schema:
 
 
 def config_values(config: dict[str, Any]) -> dict[str, Any]:
-    """The setup's values, with the defaults of the settings left unset."""
+    """The setup's values, with the defaults of the settings left unset.
+
+    Not the RTE secret: it is only ever written.
+    """
     values = {key: default for key, (default, _) in settings_fields().items()}
     values |= {
         key: value
@@ -138,6 +148,18 @@ def config_values(config: dict[str, Any]) -> dict[str, Any]:
         if key in _ENTITY_SELECTORS or key in values
         if value is not None and value != ""
     }
+    values[const.CONF_RTE_CLIENT_SECRET] = ""
+    return values
+
+
+def keep_secret(values: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """The values to save: the RTE secret kept when none is typed, dropped with its client id."""
+    if not values.get(const.CONF_RTE_CLIENT_ID):
+        values.pop(const.CONF_RTE_CLIENT_SECRET, None)
+    elif not values.get(const.CONF_RTE_CLIENT_SECRET) and (
+        secret := config.get(const.CONF_RTE_CLIENT_SECRET)
+    ):
+        values[const.CONF_RTE_CLIENT_SECRET] = secret
     return values
 
 
