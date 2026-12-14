@@ -28,9 +28,12 @@ Assistant (français, anglais). *Captures sur des données d'exemple.*
   chaque jour Tempo ; ce qu'ont fourni la batterie et les panneaux solaires, et
   la charge de la batterie ;
 - les couleurs du jour, du lendemain et du surlendemain (rouge quand RTE le
-  signale jour de pointe, voir *Signaux PP*), la période tarifaire en cours, et un
-  **calendrier** des couleurs passées, mois par mois, avec le nombre de jours
-  rouges, blancs et bleus ; un clic sur un jour l'ouvre dans l'onglet Énergie ;
+  signale jour de pointe, voir *Signaux PP* ; sinon, avec une prévision météo,
+  sa couleur probable, voir *Couleurs probables*), la période tarifaire en
+  cours, et un **calendrier** des couleurs passées, mois par mois, avec le
+  nombre de jours rouges, blancs et bleus, et les couleurs probables des
+  prochains jours, en pointillés ; un clic sur un jour l'ouvre dans l'onglet
+  Énergie ;
 - l'énergie du jour en heures creuses et pleines, en kWh et en €, et ce qui a
   été économisé, d'aujourd'hui ou d'un jour passé ; au choix en **jour Tempo**
   (de la fin des heures creuses à la même heure le lendemain) ou en **jour
@@ -380,6 +383,31 @@ jusqu'à connaître le surlendemain, quelle que soit la source des couleurs :
   jusqu'à la couleur Tempo (le panneau l'affiche *Pas rouge*) ;
 - la couleur Tempo, une fois connue, l'emporte toujours.
 
+### Couleurs probables
+
+Avec une **prévision météo** (une entité `weather` qui donne une prévision
+quotidienne), le panneau estime la couleur des six prochains jours dont RTE n'a
+pas encore donné la couleur : *Blanc probable*, et en pointillés dans le
+calendrier. Ce n'est qu'une estimation, affichée à part : le plan de la nuit,
+le délestage et les annonces n'en tiennent pas compte.
+
+RTE choisit la couleur d'après la consommation de la France, qui suit la
+température : plus il fait froid, plus le blanc, puis le rouge, sont probables.
+Le seuil de chaque couleur monte au fil de la saison et avec les jours qui
+restent à placer, comme dans la méthode de RTE, et les règles du calendrier
+s'appliquent (pas de rouge le week-end, les jours fériés ni hors de novembre à
+mars ; le dimanche toujours bleu). Un signal PP l'emporte : rouge s'il est
+signalé, pas rouge sinon. Chaque jour estimé use un jour de sa couleur pour les
+suivants.
+
+Les seuils ont été calés sur les saisons 2022-2023 à 2025-2026, d'après la
+température moyenne de dix grandes villes : sur une saison laissée de côté,
+environ **quatre jours d'hiver sur cinq** tombent juste quand la température est
+connue (trois sur cinq en annonçant toujours bleu). Une prévision à plusieurs
+jours se trompe davantage. L'**écart de température local** corrige la
+prévision d'un lieu plus chaud ou plus froid que la moyenne de la France en
+hiver : environ +1 °C dans l'Ouest, -1 °C dans le Nord-Est, -2 °C en montagne.
+
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
 batterie et de la voiture, le branchement et la charge de la voiture, son
@@ -526,6 +554,11 @@ Since November 2026 the red days are RTE's peak (PP) days, which RTE signals two
 days ahead: the planner reads these signals too, treats a PP day as red until
 its Tempo colour is out, shows the day after tomorrow, notifies a red day as soon
 as it is signalled and has a *Next red day* sensor.
+With a weather entity, the panel also shows the probable colour of the next six
+days RTE has not given yet, from the daily temperature forecast, the days left
+and the calendar rules (fitted on four past seasons: about four winter days in
+five right when the temperature is known). It is only shown: the plan does not
+use it.
 When an entity or a notify service of its settings disappears, or an appliance,
 an announcement or the dishwasher's delayed start fails, or tomorrow's colour is
 still unknown in the off-peak hours, it says so in *Settings → Repairs*; the

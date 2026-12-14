@@ -140,6 +140,10 @@ class Settings:
     dishwasher_power_kw: float = 2.2
     # A blue day with at least this much solar forecast runs the dishwasher at noon.
     dishwasher_solar_kwh: float = 6.0
+
+    # How much warmer than France's mean the weather forecast's place is in
+    # winter, °C: the probable colours read its temperatures less this.
+    forecast_offset_c: float = 0.0
     stagger: timedelta = timedelta(minutes=30)
 
 

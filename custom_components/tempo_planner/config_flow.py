@@ -22,6 +22,7 @@ _ENERGY = selector.EntitySelector(
 # Any statistic: an energy sensor, or one an integration imports (Enedis).
 _STATISTIC = selector.StatisticSelector(selector.StatisticSelectorConfig())
 _CALENDAR = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
+_WEATHER = selector.EntitySelector(selector.EntitySelectorConfig(domain="weather"))
 _PLUG = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"]))
 
 _ENTITY_SELECTORS = {
@@ -35,6 +36,7 @@ _ENTITY_SELECTORS = {
     const.CONF_CAR_CHARGING: _PLUG,
     const.CONF_TRIP_CALENDAR: _CALENDAR,
     const.CONF_CAR_TARGET: _NUMBER,
+    const.CONF_WEATHER: _WEATHER,
     const.CONF_HOUSE_ENERGY: _ENERGY,
     const.CONF_CAR_ENERGY: _ENERGY,
     **{conf: _NUMBER for conf in const.CONF_PRICES.values()},
@@ -107,6 +109,7 @@ def settings_fields() -> dict[str, tuple[Any, Any]]:
             _num(10, 600, 5, "min"),
         ),
         const.CONF_DISHWASHER_SOLAR: (d.dishwasher_solar_kwh, _num(0, 100, 0.5, "kWh")),
+        const.CONF_FORECAST_OFFSET: (d.forecast_offset_c, _num(-10, 10, 0.1, "°C")),
     }
 
 

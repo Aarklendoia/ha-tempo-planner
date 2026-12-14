@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from . import const
 from .colors import read_colors
 from .energy import QUOTAS, days_left
+from .forecast import daily_means, probable_colors
 from .planner import (
     Color,
     Inputs,
@@ -75,6 +76,8 @@ COLORS_KEPT = timedelta(days=400)
 HISTORY_LEAD = timedelta(hours=1)
 # Forecasts waiting for their review.
 FORECASTS_KEPT = timedelta(days=30)
+# The weather forecast is read again after this, not at every refresh.
+WEATHER_KEPT = timedelta(minutes=30)
 STORAGE_VERSION = 1
 
 type TempoPlannerConfigEntry = ConfigEntry[TempoPlannerCoordinator]
@@ -128,6 +131,7 @@ def settings_from(config: dict) -> Settings:
             )
         ),
         dishwasher_solar_kwh=num(const.CONF_DISHWASHER_SOLAR, default.dishwasher_solar_kwh),
+        forecast_offset_c=num(const.CONF_FORECAST_OFFSET, default.forecast_offset_c),
     )
 
 
@@ -174,6 +178,11 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self._forecasts: dict[date, Forecast] = {}
         self._reviews: dict[date, DayReview] = {}
         self._reviewed_on: date | None = None
+        # The weather forecast's mean temperature by day, and when it was read.
+        self._temperatures: dict[date, float] = {}
+        self._weather_read: datetime | None = None
+        # The probable colour of the days to come whose colour is not known.
+        self._probable: dict[date, Color] = {}
 
     def color_of(self, day: date) -> Color:
         """The remembered colour of a past Tempo day; unknown when not remembered."""
@@ -182,6 +191,10 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
     def colors(self) -> dict[str, str]:
         """The remembered colour of each Tempo day, by ISO day, in day order."""
         return {d.isoformat(): str(c) for d, c in sorted((self._colors or {}).items())}
+
+    def probable(self) -> dict[str, str]:
+        """The probable colour of the days to come, by ISO day, from the weather."""
+        return {d.isoformat(): str(c) for d, c in sorted(self._probable.items())}
 
     def pp_color(self, day: date) -> Color:
         """Red when RTE signals `day` as a PP day; unknown otherwise."""
@@ -618,6 +631,52 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
                 hours[dt_util.as_local(when)] = wh / 1000
         return hours
 
+    async def _async_temperatures(self) -> dict[date, float]:
+        """The daily mean temperatures of the weather entity's forecast."""
+        entity_id = self._config.get(const.CONF_WEATHER)
+        if not entity_id:
+            return {}
+        now = dt_util.now()
+        if self._weather_read is not None and now - self._weather_read < WEATHER_KEPT:
+            return self._temperatures
+        try:
+            response = await self.hass.services.async_call(
+                "weather",
+                "get_forecasts",
+                {"entity_id": entity_id, "type": "daily"},
+                blocking=True,
+                return_response=True,
+            )
+        except Exception:  # noqa: BLE001 - no probable colours is a safe default
+            _LOGGER.warning("Cannot read the daily forecast of %s", entity_id, exc_info=True)
+            return self._temperatures
+        entries = []
+        for entry in (response or {}).get(entity_id, {}).get("forecast", []):
+            when = dt_util.parse_datetime(str(entry.get("datetime", "")))
+            if when is not None:
+                # Its local day: a forecast given at midnight UTC is the evening before.
+                entries.append({**entry, "datetime": dt_util.as_local(when).date().isoformat()})
+        self._temperatures = daily_means(entries)
+        self._weather_read = now
+        return self._temperatures
+
+    async def _async_probable(self, inputs: Inputs) -> dict[date, Color]:
+        """The probable colours of the days ahead whose colour is not known."""
+        temperatures = await self._async_temperatures()
+        if not temperatures:
+            return {}
+        today = tempo_day(inputs.now, self._settings)
+        left = self._days_left(inputs)
+        return probable_colors(
+            temperatures,
+            {today: inputs.today, today + timedelta(days=1): inputs.tomorrow},
+            (self.pp.data or {}) if self.pp is not None else {},
+            today,
+            left["red_left"],
+            left["white_left"],
+            self._settings.forecast_offset_c,
+        )
+
     def read_inputs(self) -> Inputs:
         now = dt_util.now()
         day = tempo_day(now, self._settings)
@@ -664,6 +723,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             load_profile=hourly_profile(self._hours, self._settings.peak_load_days),
         )
         self._remember_today(inputs)
+        self._probable = await self._async_probable(inputs)
         peak_load: PeakLoad | None = None
         if self._hours:
             peak_load = peak_load_from_history(self._hours, self._settings, colors, inputs.tomorrow)

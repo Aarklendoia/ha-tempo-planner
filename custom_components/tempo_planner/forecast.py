@@ -1,0 +1,190 @@
+"""The probable colour of the Tempo days to come, from the weather forecast.
+
+Pure Python, no Home Assistant import: everything here can be tested on its own.
+
+RTE picks a colour from France's consumption, which follows the temperature:
+the colder the day, the likelier white, then red. The thresholds rise as the
+season goes on and with the days left to place, as in RTE's method. They were
+fitted on the seasons 2022-2023 to 2025-2026, from the mean temperature of ten
+large French cities: about four winter days in five right, when the
+temperature is known (always blue: three in five). A local forecast is shifted
+by how much warmer the house is than that mean.
+
+Only an estimate: the colour of a day is RTE's, known the day before.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from .energy import QUOTAS, season_start
+from .planner import Color
+
+# Days ahead estimated, today being 0: as far as the weather forecasts go well.
+HORIZON = 6
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    """Mean temperatures below which a day turns white, or red, in °C.
+
+    Each is `base + per_100_days * day / 100 + per_stock * share left`, the day
+    counted from 1 September and the share left that of the season's quota.
+    """
+
+    red_base: float = -2.5
+    red_per_100_days: float = 5.5
+    red_per_stock: float = 1.0
+    white_base: float = 3.0
+    white_per_100_days: float = 3.0
+    white_per_stock: float = 1.0
+
+    def red(self, day: date, reds_left: int) -> float:
+        return (
+            self.red_base
+            + self.red_per_100_days * _season_day(day) / 100
+            + self.red_per_stock * reds_left / QUOTAS[Color.RED]
+        )
+
+    def white(self, day: date, reds_left: int, whites_left: int) -> float:
+        quota = QUOTAS[Color.RED] + QUOTAS[Color.WHITE]
+        return (
+            self.white_base
+            + self.white_per_100_days * _season_day(day) / 100
+            + self.white_per_stock * (reds_left + whites_left) / quota
+        )
+
+
+def _season_day(day: date) -> int:
+    """1 on 1 September."""
+    return (day - season_start(day)).days + 1
+
+
+def _easter(year: int) -> date:
+    """Easter Sunday (anonymous Gregorian algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = divmod(b, 4)
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l_ = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l_) // 451
+    month, day = divmod(h + l_ - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def holidays(year: int) -> set[date]:
+    """France's public holidays."""
+    easter = _easter(year)
+    return {
+        date(year, 1, 1),
+        easter + timedelta(days=1),
+        date(year, 5, 1),
+        date(year, 5, 8),
+        easter + timedelta(days=39),
+        easter + timedelta(days=50),
+        date(year, 7, 14),
+        date(year, 8, 15),
+        date(year, 11, 1),
+        date(year, 11, 11),
+        date(year, 12, 25),
+    }
+
+
+def red_allowed(day: date) -> bool:
+    """Red: a weekday from November to March, not a holiday."""
+    return (
+        (day.month >= 11 or day.month <= 3) and day.weekday() < 5 and day not in holidays(day.year)
+    )
+
+
+def white_allowed(day: date) -> bool:
+    """White: any day but Sunday."""
+    return day.weekday() != 6
+
+
+def estimate(
+    temperature: float,
+    day: date,
+    reds_left: int,
+    whites_left: int,
+    thresholds: Thresholds = Thresholds(),
+) -> Color:
+    """The likely colour of a day of that mean temperature, by RTE's rules.
+
+    Red is weighed on its own: late in a season with many red days left, its
+    threshold passes white's.
+    """
+    if red_allowed(day) and reds_left > 0 and temperature < thresholds.red(day, reds_left):
+        return Color.RED
+    if (
+        white_allowed(day)
+        and whites_left > 0
+        and temperature < thresholds.white(day, reds_left, whites_left)
+    ):
+        return Color.WHITE
+    return Color.BLUE
+
+
+def probable_colors(
+    temperatures: Mapping[date, float],
+    known: Mapping[date, Color],
+    pp: Mapping[date, bool],
+    today: date,
+    reds_left: int,
+    whites_left: int,
+    offset: float = 0.0,
+    thresholds: Thresholds = Thresholds(),
+) -> dict[date, Color]:
+    """The probable colour of each day ahead whose colour is not known yet.
+
+    `known` holds the colours RTE gave (today's, tomorrow's), already counted in
+    the days left; `pp` RTE's PP signals: a PP day is red, any other one not.
+    `offset` is how much warmer than France's mean the temperatures are. Each
+    day estimated uses up its colour for the next ones.
+    """
+    found: dict[date, Color] = {}
+    for ahead in range(1, HORIZON + 1):
+        day = today + timedelta(days=ahead)
+        if known.get(day, Color.UNKNOWN) is not Color.UNKNOWN:
+            continue
+        signal = pp.get(day)
+        if signal and reds_left > 0:
+            color = Color.RED
+        elif (temperature := temperatures.get(day)) is None:
+            # No forecast that far: nothing further either.
+            break
+        else:
+            color = estimate(temperature - offset, day, reds_left, whites_left, thresholds)
+            if color is Color.RED and signal is False:
+                # RTE says it is not a peak day: white at most.
+                color = Color.WHITE if whites_left > 0 else Color.BLUE
+        if color is Color.RED:
+            reds_left -= 1
+        elif color is Color.WHITE:
+            whites_left -= 1
+        found[day] = color
+    return found
+
+
+def daily_means(forecast: list[dict]) -> dict[date, float]:
+    """Mean temperature of each day of a daily weather forecast, by local day.
+
+    Each entry has the day's `datetime` already as a local date (YYYY-MM-DD
+    first), its `temperature` (the high) and, often, its `templow`.
+    """
+    means: dict[date, float] = {}
+    for entry in forecast:
+        try:
+            day = date.fromisoformat(str(entry["datetime"])[:10])
+            high = float(entry["temperature"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        try:
+            low = float(entry["templow"])
+        except (KeyError, TypeError, ValueError):
+            low = high
+        means.setdefault(day, (high + low) / 2)
+    return means
