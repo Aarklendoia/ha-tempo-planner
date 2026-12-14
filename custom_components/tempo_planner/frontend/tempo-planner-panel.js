@@ -1483,9 +1483,10 @@ class TempoPlannerPanel extends LitElement {
     if (s.tomorrow && s.tomorrow !== "unknown") colors[tomorrow] = s.tomorrow;
     const dayAfter = addDays(today, 2);
     if (s.day_after === "red") colors[dayAfter] = s.day_after;
-    // The days RTE has not given yet, likely from the weather forecast.
+    // The days RTE has not given yet, likely from the weather forecast; not
+    // today, should the snapshot date from before the day changed.
     const probable = Object.fromEntries(
-      Object.entries(s.probable || {}).filter(([iso]) => !colors[iso]),
+      Object.entries(s.probable || {}).filter(([iso]) => iso > today && !colors[iso]),
     );
     const month = this._calMonth || `${today.slice(0, 7)}-01`;
     const date = localDay(month);
