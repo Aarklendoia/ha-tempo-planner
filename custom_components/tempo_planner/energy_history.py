@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from . import const
 from .announcements import DaySummary
 from .chart import on_intervals
+from .conso import statistic_id
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .energy import (
     DayEnergy,
@@ -168,12 +169,17 @@ async def _async_device_uses(
 
 
 def _billed_meters(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
-    """The billed meters set, by register, period or total; none unless all of a form are."""
+    """The billed meters set, by register, period or total; none unless all of a form are.
+
+    Without them, the registers read from Enedis with a Conso API token.
+    """
     config = entry_config(coordinator.config_entry)
     for keys in const.BILLED_FORMS:
         found = {key: meter for key in keys if (meter := config.get(const.CONF_BILLED[key]))}
         if len(found) == len(keys):
             return found
+    if config.get(const.CONF_CONSO_TOKEN):
+        return {key: statistic_id(key) for key in const.PRICE_KEYS}
     return {}
 
 

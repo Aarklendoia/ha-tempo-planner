@@ -10,29 +10,47 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import (
+    async_wait_recording_done,
+)
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.tempo_planner import const
 from custom_components.tempo_planner.config_flow import config_errors
 from custom_components.tempo_planner.conso import (
     AFTERNOON,
+    CLASSES,
     INDEX_URL,
     MORNING,
     REFUSED,
     USER_AGENT,
     ConsoReader,
     ConsoState,
+    async_import,
     next_attempt,
+    parse_index,
+    place,
     prm_of,
     random_time,
+    registers_by_day,
     request_days,
+    statistic_id,
 )
+from custom_components.tempo_planner.energy_history import async_energy_history
+from custom_components.tempo_planner.planner import Color, Settings
 
 from .conftest import PARIS
+from .test_energy_history import by_day
+from .test_history import import_hours, setup_planner
 from .test_init import ENTITIES, SETTINGS
 from .test_load_shedding import move_to
 
 PRM = "12345678901234"
+
+
+@pytest.fixture
+def mock_recorder_before_hass(async_setup_recorder_instance) -> None:
+    """Start the recorder before Home Assistant."""
 
 
 def token(sub: object = (PRM,)) -> str:
@@ -96,8 +114,8 @@ def test_random_time_in_its_window_never_round() -> None:
         # It did not, or the retry is made: tomorrow.
         (ConsoState(at(9, 8, 41), False), at(9, 8, 42), (at(10, 8), at(10, 10))),
         (ConsoState(at(9, 13, 7), True), at(9, 13, 8), (at(10, 8), at(10, 10))),
-        # Yesterday already read: nothing today.
-        (ConsoState(read_through=date(2026, 12, 8)), at(9, 7), (at(10, 8), at(10, 10))),
+        # All Enedis can give already read, up to the day before yesterday: nothing today.
+        (ConsoState(read_through=date(2026, 12, 7)), at(9, 7), (at(10, 8), at(10, 10))),
     ],
 )
 def test_next_attempt(state: ConsoState, now: datetime, window: tuple) -> None:
@@ -113,14 +131,14 @@ def test_request_days() -> None:
         date(2026, 12, 7),
         today,
     )
-    assert request_days(ConsoState(read_through=date(2026, 12, 8)), today) is None
+    assert request_days(ConsoState(read_through=date(2026, 12, 7)), today) is None
 
 
 async def reader(hass: HomeAssistant, entry: MockConfigEntry | None = None) -> ConsoReader:
     if entry is None:
         entry = MockConfigEntry(domain=const.DOMAIN)
         entry.add_to_hass(hass)
-    conso = ConsoReader(hass, entry, token(), random.Random(3))
+    conso = ConsoReader(hass, entry, token(), lambda _: Color.UNKNOWN, Settings(), random.Random(3))
     await conso.async_load()
     conso.async_start()
     return conso
@@ -190,7 +208,7 @@ async def test_nothing_asked_when_up_to_date(
 ) -> None:
     aioclient_mock.get(INDEX_URL, status=503)
     conso = await reader(hass)
-    conso.state.read_through = date(2026, 12, 8)
+    conso.state.read_through = date(2026, 12, 7)
     await conso.async_attempt()
     assert not [c for c in aioclient_mock.mock_calls if str(c[1]).startswith(INDEX_URL)]
     assert conso.state.last_attempt is None
@@ -217,3 +235,169 @@ async def test_set_up_with_a_token(
     assert conso.next_at.date() == date(2026, 11, 24)
     assert not [c for c in aioclient_mock.mock_calls if str(c[1]).startswith(INDEX_URL)]
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def answer(index: dict[str, dict[str, int]], unit: str = "Wh") -> dict:
+    """An answer of Conso API, shaped like Enedis': the index in Wh by day and class.
+
+    Along with the distributor's calendar and the total, which are not billed.
+    """
+
+    def values(by_day: dict[str, int]) -> list[dict]:
+        return [{"d": f"{day} 00:00:00", "iv": 0, "v": v} for day, v in by_day.items()]
+
+    classes = {cls: {day: index[day][cls] for day in index} for cls in CLASSES}
+    return {
+        "idPrm": PRM,
+        "periode": {"dateDebut": min(index), "dateFin": max(index)},
+        "grandeur": [],
+        "contexte": [
+            {
+                "contexteReleve": "COL",
+                "etapeMetier": "BRUT",
+                "typeReleve": "AQ",
+                "grandeur": [
+                    {
+                        "grandeurMetier": "CONS",
+                        "grandeurPhysique": "EA",
+                        "unite": unit,
+                        "points": [],
+                        "cadranTotalisateur": {"codeCadran": "IDX_EAS_T", "valeur": []},
+                        "calendrier": [
+                            {
+                                "idCalendrier": "DI000003",
+                                "libelleCalendrier": "Avec différenciation temporelle",
+                                "classeTemporelle": [
+                                    {
+                                        "idClasseTemporelle": "HCH",
+                                        "libelleClasseTemporelle": "Heures Creuses Hiver",
+                                        "codeCadran": "IDX_EAS_D3",
+                                        "valeur": values(dict.fromkeys(index, 999)),
+                                    }
+                                ],
+                            },
+                            {
+                                "idCalendrier": "FC000050",
+                                "libelleCalendrier": "6 cadrans",
+                                "classeTemporelle": [
+                                    {
+                                        "idClasseTemporelle": cls,
+                                        "libelleClasseTemporelle": cls,
+                                        "codeCadran": f"IDX_EAS_F{n}",
+                                        "valeur": values(by_day),
+                                    }
+                                    for n, (cls, by_day) in enumerate(classes.items(), 1)
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "grandeurMetier": "CONS",
+                        "grandeurPhysique": "ERC",
+                        "unite": "VArh",
+                        "points": [],
+                        "cadranTotalisateur": {"codeCadran": "IDX_ERS_C", "valeur": []},
+                    },
+                ],
+            }
+        ],
+    }
+
+
+def index(**days: dict[str, int]) -> dict[str, dict[str, int]]:
+    """Index in Wh by day (`d2026_11_21`), every class at 1000 unless given."""
+    return {
+        key[1:].replace("_", "-"): {cls: 1000 for cls in CLASSES} | given
+        for key, given in days.items()
+    }
+
+
+def test_parse_index() -> None:
+    payload = answer(index(d2026_12_08={"RHP": 5000}, d2026_12_09={"RHP": 7500}))
+    found = parse_index(payload)
+    assert found[date(2026, 12, 8)]["red_peak"] == 5
+    assert found[date(2026, 12, 9)] == {
+        **dict.fromkeys(CLASSES.values(), 1.0),
+        "red_peak": 7.5,
+    }
+    assert (
+        parse_index(answer(index(d2026_12_08={}), unit="kWh"))[date(2026, 12, 8)]["blue_peak"]
+        == 1000
+    )
+    # A day without all six registers is left out.
+    partial = answer(index(d2026_12_08={}))
+    partial["contexte"][0]["grandeur"][0]["calendrier"][1]["classeTemporelle"].pop()
+    assert parse_index(partial) == {}
+    for bad in (None, [], {"contexte": None}, {"contexte": [{"grandeur": [1]}]}):
+        assert parse_index(bad) == {}
+
+
+def test_registers_by_day() -> None:
+    found = parse_index(
+        answer(index(d2026_12_07={}, d2026_12_08={"RHP": 3000}, d2026_12_09={"RHP": 4000}))
+    )
+    days = registers_by_day(found)
+    # The 9th's energy needs the 10th's index.
+    assert list(days) == [date(2026, 12, 7), date(2026, 12, 8)]
+    assert days[date(2026, 12, 7)]["red_peak"] == 2
+    assert days[date(2026, 12, 8)]["red_peak"] == 1
+    assert days[date(2026, 12, 8)]["blue_offpeak"] == 0
+
+
+@pytest.mark.usefixtures("paris")
+async def test_place() -> None:
+    day = date(2026, 12, 8)
+    colors = {date(2026, 12, 7): Color.RED, day: Color.WHITE}
+    settings = Settings()
+
+    def where(key: str, kwh: float = 8.0) -> list:
+        return [(at.hour, kwh) for at, kwh in place(day, key, kwh, colors.get, settings)]
+
+    assert where("white_peak") == [(12, 8)]
+    # The red night before ends on the 8th, the white one starts in its evening.
+    assert where("red_offpeak") == [(0, 8)]
+    assert where("white_offpeak") == [(22, 8)]
+    # Both days of a colour, or neither known: split by the hours, 6 and 2.
+    colors[date(2026, 12, 7)] = Color.WHITE
+    assert where("white_offpeak") == [(0, 6), (22, 2)]
+    assert where("blue_offpeak") == [(0, 6), (22, 2)]
+
+
+async def test_registers_compared_with_the_energy(
+    recorder_mock, hass: HomeAssistant, house
+) -> None:
+    """The registers read from Enedis, imported, as the billed meters of the day."""
+    hass.states.async_set("sensor.price_white_peak", "0.2")
+    entry = await setup_planner(hass, conso_api_token=token())
+    import_hours(hass, {21: 1.0, 22: 1.0})
+    await async_wait_recording_done(hass)
+    # The 20th blue, the 21st white, the 22nd blue.
+    colors = {
+        date(2026, 11, 20): Color.BLUE,
+        date(2026, 11, 21): Color.WHITE,
+        date(2026, 11, 22): Color.BLUE,
+    }
+    found = parse_index(
+        answer(
+            index(
+                d2026_11_21={},
+                d2026_11_22={"BCHP": 18000, "BCHC": 2000, "BUHC": 4000},
+                d2026_11_23={"BCHP": 18000, "BCHC": 8000, "BUHC": 6000},
+            )
+        )
+    )
+    settings = entry.runtime_data.settings
+    assert await async_import(hass, found, colors.get, settings) == date(2026, 11, 22)
+    # Again: nothing more.
+    assert await async_import(hass, found, colors.get, settings) == date(2026, 11, 22)
+    await async_wait_recording_done(hass)
+
+    result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 21))
+    assert result["billed"] == sorted(statistic_id(key) for key in CLASSES.values())
+    day = by_day(result)["2026-11-21"]
+    # The 21st's white peak, its evening (the 21st's index) and its night (the 22nd's).
+    assert day["billed_peak_kwh"] == 17
+    assert day["billed_offpeak_kwh"] == 1 + 6
+    assert day["billed_peak_eur"] == pytest.approx(17 * 0.2)
+    # The 22nd's blue evening, but not the night before the 21st.
+    assert by_day(result)["2026-11-22"]["billed_offpeak_kwh"] == 2

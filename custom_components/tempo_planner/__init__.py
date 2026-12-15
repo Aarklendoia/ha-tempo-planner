@@ -83,7 +83,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     await coordinator.dishwasher.async_load()
     if token := config.get(CONF_CONSO_TOKEN):
         # The Linky's index from Enedis, once a day.
-        coordinator.conso = ConsoReader(hass, entry, token)
+        coordinator.conso = ConsoReader(
+            hass, entry, token, coordinator.color_of, coordinator.settings
+        )
         await coordinator.conso.async_load()
     else:
         issues.resolve(hass, REFUSED)

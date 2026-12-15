@@ -8,8 +8,16 @@ without a word: one request a day per meter, at a random time between 6:00 and
 restart, and one week at most per request. The reader keeps to them: it saves
 each attempt before making it, and plans the next one from what it saved.
 
-Enedis gives a day's index the next morning, around 8:00: the morning attempt
-is made between 8:00 and 10:00.
+Enedis reads the index at midnight, and gives them the next morning, around
+8:00: the morning attempt is made between 8:00 and 10:00. The index dated
+D 00:00 is the one at the start of day D, the last one is yesterday's: a day's
+energy is known two days later. Of the meter's calendars, the supplier's
+gives the six Tempo registers EDF bills.
+
+Each register's energy is imported as a statistic of its own, keyed like the
+prices (`tempo_planner:linky_red_peak`), hour by hour where it fell: the peak
+hours at midday, the off-peak ones before their end (the night before) or
+after their start (the evening), as the colours of the two Tempo days tell.
 """
 
 from __future__ import annotations
@@ -32,6 +40,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import const, issues
+from .planner import Color, Settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,8 +56,24 @@ AFTERNOON = (time(13, 0), time(15, 0))
 # One request covers a week at most.
 MAX_DAYS = 7
 
-# Raised in Repairs: the token refused, or the meter's data not given.
+# Raised in Repairs: the token refused.
 REFUSED = "conso_refused"
+
+# The supplier calendar's Tempo classes, by Enedis' id, keyed like the prices.
+CLASSES = {
+    "BUHC": "blue_offpeak",
+    "BUHP": "blue_peak",
+    "BCHC": "white_offpeak",
+    "BCHP": "white_peak",
+    "RHC": "red_offpeak",
+    "RHP": "red_peak",
+}
+UNITS = {"Wh": 0.001, "kWh": 1.0}
+
+
+def statistic_id(key: str) -> str:
+    """The statistic a register is imported as."""
+    return f"{const.DOMAIN}:linky_{key}"
 
 
 def prm_of(token: str | None) -> str | None:
@@ -126,18 +151,23 @@ def random_time(
     return at
 
 
+def last_known(today: date) -> date:
+    """The last day whose energy Enedis can give: the day before yesterday."""
+    return today - timedelta(days=2)
+
+
 def next_attempt(state: ConsoState, now: datetime, rng: random.Random) -> datetime:
     """When to ask Conso API next, by its rules.
 
     Once a day, in the morning; again in the early afternoon only when the
-    morning's attempt failed on Enedis' side. Not asked again the day the data
-    is already read through yesterday. Started too late for the morning, the
+    morning's attempt failed on Enedis' side. Not asked the day all that
+    Enedis can give is already read. Started too late for the morning, the
     day's one attempt is made in the afternoon.
     """
     today = now.date()
     tomorrow = today + timedelta(days=1)
     tried_today = state.last_attempt is not None and state.last_attempt.date() == today
-    up_to_date = state.read_through is not None and state.read_through >= today - timedelta(days=1)
+    up_to_date = state.read_through is not None and state.read_through >= last_known(today)
     at = None
     if not tried_today and not up_to_date:
         at = random_time(today, MORNING, now, rng) or random_time(today, AFTERNOON, now, rng)
@@ -147,23 +177,140 @@ def next_attempt(state: ConsoState, now: datetime, rng: random.Random) -> dateti
 
 
 def request_days(state: ConsoState, today: date) -> tuple[date, date] | None:
-    """The days to ask for, the last one excluded; None when nothing is missing.
+    """The index to ask for, the last day excluded; None when nothing is missing.
 
-    From the day after the last one read, a week at most, up to yesterday.
+    From the start of the first day not read, a week at most, up to
+    yesterday's index: the energy of the days before it.
     """
     start = today - timedelta(days=MAX_DAYS)
     if state.read_through is not None:
         start = max(start, state.read_through + timedelta(days=1))
-    return (start, today) if start < today else None
+    return (start, today) if start <= last_known(today) else None
 
 
 def parse_index(payload: Any) -> dict[date, dict[str, float]]:
-    """The index of each day, in kWh, by register (keyed like the prices).
+    """The index at the start of each day, in kWh, by register keyed like the prices.
 
-    To be written from a live answer (#139): the ids of Enedis' Tempo
-    classes, the unit and the time of each index are not documented.
+    Read from the supplier calendar's Tempo classes, active energy consumed;
+    only the days with all six.
     """
-    return {}
+    found: dict[date, dict[str, float]] = {}
+    contexts = payload.get("contexte") if isinstance(payload, dict) else None
+    quantities = [
+        quantity
+        for context in (contexts if isinstance(contexts, list) else [])
+        if isinstance(context, dict)
+        for quantity in context.get("grandeur") or []
+        # Active energy consumed.
+        if isinstance(quantity, dict)
+        and quantity.get("grandeurMetier") == "CONS"
+        and quantity.get("grandeurPhysique") == "EA"
+    ]
+    for quantity in quantities:
+        if (factor := UNITS.get(quantity.get("unite"))) is None:
+            continue
+        for calendar in quantity.get("calendrier") or []:
+            for class_ in calendar.get("classeTemporelle") or []:
+                if (key := CLASSES.get(class_.get("idClasseTemporelle"))) is None:
+                    continue
+                for value in class_.get("valeur") or []:
+                    try:
+                        day = datetime.fromisoformat(value["d"]).date()
+                        found.setdefault(day, {})[key] = float(value["v"]) * factor
+                    except (KeyError, TypeError, ValueError):
+                        continue
+    return {day: index for day, index in sorted(found.items()) if len(index) == len(CLASSES)}
+
+
+def registers_by_day(index: dict[date, dict[str, float]]) -> dict[date, dict[str, float]]:
+    """Each register's energy of each day, from its index and the next day's."""
+    return {
+        day: {key: max(0.0, after[key] - value) for key, value in index[day].items()}
+        for day in index
+        if (after := index.get(day + timedelta(days=1))) is not None
+    }
+
+
+def place(
+    day: date, key: str, kwh: float, color_of: Callable[[date], Color], settings: Settings
+) -> list[tuple[datetime, float]]:
+    """Where a register's energy of a day fell, by hour.
+
+    The peak hours belong to the day's own Tempo day: at midday. The off-peak
+    ones are the end of the night before, a Tempo day earlier (from midnight),
+    and the evening (from the start of the off-peak hours): the register's
+    colour tells which, split by their length when both days had it.
+    """
+    tz = dt_util.get_default_time_zone()
+    if not key.endswith("_offpeak"):
+        return [(datetime.combine(day, time(12), tz), kwh)]
+    color = key.removesuffix("_offpeak")
+    night = datetime.combine(day, time(), tz)
+    evening = datetime.combine(day, time(settings.offpeak_start.hour), tz)
+    before = color_of(day - timedelta(days=1)) == color
+    after = color_of(day) == color
+    if before != after:
+        return [(night if before else evening, kwh)]
+    night_hours = settings.offpeak_end.hour + settings.offpeak_end.minute / 60
+    evening_hours = 24 - settings.offpeak_start.hour - settings.offpeak_start.minute / 60
+    share = night_hours / (night_hours + evening_hours)
+    return [(night, kwh * share), (evening, kwh * (1 - share))]
+
+
+async def async_import(
+    hass: HomeAssistant,
+    index: dict[date, dict[str, float]],
+    color_of: Callable[[date], Color],
+    settings: Settings,
+) -> date | None:
+    """Import the registers' energy as statistics; the last day imported.
+
+    Each statistic sums from where it was, its state the register's index.
+    The hours already imported are skipped: reading a day again changes nothing.
+    """
+    days = registers_by_day(index)
+    if not days or "recorder" not in hass.config.components:
+        return None
+    # Imported here: the recorder is only an after-dependency.
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.models import StatisticMeanType
+    from homeassistant.components.recorder.statistics import (
+        async_add_external_statistics,
+        get_last_statistics,
+    )
+
+    for key in CLASSES.values():
+        stat_id = statistic_id(key)
+        last = await get_instance(hass).async_add_executor_job(
+            get_last_statistics, hass, 1, stat_id, False, {"sum", "state"}
+        )
+        rows = last.get(stat_id) or []
+        total = (rows[0]["sum"] or 0.0) if rows else 0.0
+        since = dt_util.utc_from_timestamp(rows[0]["start"]) if rows else None
+        statistics = []
+        for day, energy in days.items():
+            done = index[day][key]
+            for start, kwh in place(day, key, energy[key], color_of, settings):
+                done += kwh
+                if since is not None and start <= since:
+                    continue
+                total += kwh
+                statistics.append({"start": start, "state": round(done, 3), "sum": round(total, 3)})
+        if statistics:
+            async_add_external_statistics(
+                hass,
+                {
+                    "mean_type": StatisticMeanType.NONE,
+                    "has_sum": True,
+                    "name": f"Linky {key.replace('_', ' ')}",
+                    "source": const.DOMAIN,
+                    "statistic_id": stat_id,
+                    "unit_class": "energy",
+                    "unit_of_measurement": "kWh",
+                },
+                statistics,
+            )
+    return max(days)
 
 
 class ConsoReader:
@@ -174,11 +321,15 @@ class ConsoReader:
         hass: HomeAssistant,
         entry: ConfigEntry,
         token: str,
+        color_of: Callable[[date], Color],
+        settings: Settings,
         rng: random.Random | None = None,
     ) -> None:
         self.hass = hass
         self._entry = entry
         self._token = token.strip()
+        self._color_of = color_of
+        self._settings = settings
         self.prm = prm_of(token)
         self._rng = rng or random.Random()
         self._session = async_get_clientsession(hass)
@@ -188,15 +339,9 @@ class ConsoReader:
         self.state = ConsoState()
         self.next_at: datetime | None = None
         self._cancel: CALLBACK_TYPE | None = None
-        self._listeners: list[Callable[[dict[date, dict[str, float]]], None]] = []
 
     async def async_load(self) -> None:
         self.state = ConsoState.from_dict(await self._store.async_load())
-
-    @callback
-    def async_add_listener(self, listener: Callable[[dict[date, dict[str, float]]], None]) -> None:
-        """Called with the index of the days read."""
-        self._listeners.append(listener)
 
     @callback
     def async_start(self) -> None:
@@ -258,8 +403,8 @@ class ConsoReader:
             return status >= 500
         issues.resolve(self.hass, REFUSED)
         index = parse_index(payload)
-        if index:
-            self.state.read_through = max(index)
-            for listener in self._listeners:
-                listener(index)
+        if (last := await async_import(self.hass, index, self._color_of, self._settings)) is None:
+            _LOGGER.warning("Conso API gave no Tempo index for %s to %s", start, end)
+        else:
+            self.state.read_through = last
         return False
