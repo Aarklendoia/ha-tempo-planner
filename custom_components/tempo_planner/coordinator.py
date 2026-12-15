@@ -61,6 +61,7 @@ DAYS_LEFT_SENSORS: dict[str, tuple[str, dict[Color, str]]] = {
 
 if TYPE_CHECKING:
     from .announcer import Announcer
+    from .conso import ConsoReader
     from .dishwasher import DishwasherStart
     from .load_shedding import LoadShedder
     from .pp import PpCoordinator
@@ -174,6 +175,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self.shedder: LoadShedder
         self.announcer: Announcer
         self.dishwasher: DishwasherStart
+        # The Linky's index from Enedis, with a Conso API token.
+        self.conso: ConsoReader | None = None
         # Hourly house consumption, reloaded once a day.
         self._hours: list[tuple[datetime, float]] = []
         self._hours_day: date | None = None

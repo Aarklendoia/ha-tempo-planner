@@ -280,9 +280,24 @@ jour affiché.
 en heures creuses et en heures pleines, l'énergie calculée et celle des
 compteurs facturés, et l'écart en kWh et en € (calculé moins facturé). Les deux
 sont valorisés aux mêmes prix : l'écart ne montre que la différence de comptage.
-Deux formes au choix, avec statistiques à long terme :
+Trois sources au choix :
 
-- **sans matériel**, la consommation qu'importe une source Enedis (ha-linky,
+- **sans matériel ni autre intégration**, un *jeton Conso API* : Tempo Planner
+  lit lui-même chez Enedis les six registres Tempo du Linky (ce qu'EDF facture),
+  par [Conso API](https://conso.boris.sh), une fois par jour. Donnez votre
+  consentement sur le site de Conso API, puis collez le jeton qu'il donne dans la
+  carte *Compteurs facturés*. Enedis relève les index à minuit et les donne le
+  lendemain matin : l'énergie d'un jour est connue deux jours plus tard. Tempo
+  Planner respecte les règles de Conso API : une requête par jour, à une heure
+  tirée au hasard entre 8 h et 10 h, une seule nouvelle tentative en début
+  d'après-midi si Enedis ne répond pas, jamais de relance au redémarrage. Les
+  registres sont importés comme statistiques (`tempo_planner:linky_red_peak`…),
+  utilisables aussi dans le tableau de bord Énergie. Enedis ne donne que des
+  jours civils : les heures creuses d'un jour sont réparties entre la nuit qui le
+  commence et la soirée qui le finit d'après la couleur des deux jours Tempo
+  (exact en jours civils, à peu près en jours Tempo quand deux jours de même
+  couleur se suivent). Un jeton refusé est signalé dans *Réparations* ;
+- **sans matériel**, avec une autre intégration, la consommation qu'importe une source Enedis (ha-linky,
   MyElectricalData…), avec un jour de retard : un seul compteur, réparti selon
   les heures creuses réglées dans Tempo Planner, ou un compteur heures creuses et
   un compteur heures pleines s'ils arrivent séparés. Une statistique importée
@@ -293,7 +308,8 @@ Deux formes au choix, avec statistiques à long terme :
   six registres Tempo, chacun dans sa couleur et sa période : ce qu'EDF facture,
   en direct.
 
-Un jour que les compteurs facturés ne couvrent pas encore n'a pas de comparaison.
+Les compteurs choisis passent avant le jeton Conso API. Un jour que les compteurs
+facturés ne couvrent pas encore n'a pas de comparaison.
 
 ## Annonces
 
@@ -592,8 +608,10 @@ starts a new appliance from it. The energy of the day, today or a past one, coun
 calendar day (midnight to midnight, as Enedis counts it), is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
-With *billed meters* (the consumption an Enedis import gives, split by the
-off-peak hours, or the Linky's six Tempo registers read by a TIC module), the energy card and tab
+With *billed meters* (the Linky's six Tempo registers read from Enedis once a
+day with a [Conso API](https://conso.boris.sh) token, the consumption an Enedis
+import gives, split by the off-peak hours, or the six registers read by a TIC
+module), the energy card and tab
 show the computed and the billed energy side by side, and the difference.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
