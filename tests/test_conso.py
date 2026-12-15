@@ -4,6 +4,7 @@ import base64
 from datetime import date, datetime, time
 import json
 import random
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -132,6 +133,11 @@ def test_request_days() -> None:
         today,
     )
     assert request_days(ConsoState(read_through=date(2026, 12, 7)), today) is None
+    # After a long outage: caught up from the first day missed, a week at a time.
+    assert request_days(ConsoState(read_through=date(2026, 11, 20)), today) == (
+        date(2026, 11, 21),
+        date(2026, 11, 28),
+    )
 
 
 async def reader(hass: HomeAssistant, entry: MockConfigEntry | None = None) -> ConsoReader:
@@ -342,6 +348,31 @@ def test_registers_by_day() -> None:
     assert days[date(2026, 12, 7)]["red_peak"] == 2
     assert days[date(2026, 12, 8)]["red_peak"] == 1
     assert days[date(2026, 12, 8)]["blue_offpeak"] == 0
+    # A day left out by Enedis: the energy across it shared evenly.
+    gap = parse_index(answer(index(d2026_12_07={}, d2026_12_09={"RHP": 5000})))
+    days = registers_by_day(gap)
+    assert list(days) == [date(2026, 12, 7), date(2026, 12, 8)]
+    assert days[date(2026, 12, 7)]["red_peak"] == days[date(2026, 12, 8)]["red_peak"] == 2
+
+
+def test_parse_index_odd_shapes() -> None:
+    payload = answer(index(d2026_12_08={}))
+    grandeur = payload["contexte"][0]["grandeur"][0]
+    grandeur["calendrier"].append("FC000050")
+    grandeur["calendrier"][1]["classeTemporelle"].append(42)
+    assert list(parse_index(payload)) == [date(2026, 12, 8)]
+
+
+@pytest.mark.usefixtures("paris")
+async def test_still_planned_after_an_error(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(INDEX_URL, json={"contexte": []})
+    conso = await reader(hass)
+    with patch("custom_components.tempo_planner.conso.parse_index", side_effect=RuntimeError):
+        await conso.async_attempt()
+    assert conso.next_at is not None and conso._cancel is not None
+    conso.async_stop()
 
 
 @pytest.mark.usefixtures("paris")
@@ -399,5 +430,9 @@ async def test_registers_compared_with_the_energy(
     assert day["billed_peak_kwh"] == 17
     assert day["billed_offpeak_kwh"] == 1 + 6
     assert day["billed_peak_eur"] == pytest.approx(17 * 0.2)
-    # The 22nd's blue evening, but not the night before the 21st.
-    assert by_day(result)["2026-11-22"]["billed_offpeak_kwh"] == 2
+    # The 22nd's night is not read yet: no comparison for it.
+    assert "billed_offpeak_kwh" not in by_day(result)["2026-11-22"]
+    # By calendar day, the 22nd is whole: the end of the 21st's white night
+    # and its own blue evening.
+    result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 22), calendar=True)
+    assert by_day(result)["2026-11-22"]["billed_offpeak_kwh"] == 6 + 2

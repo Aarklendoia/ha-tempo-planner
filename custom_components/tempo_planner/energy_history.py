@@ -107,6 +107,15 @@ async def async_energy_history(
             prices,
             calendar,
         )
+        if not calendar and billed_meters.get("blue_peak") == statistic_id("blue_peak"):
+            # Enedis' registers come by calendar day: a Tempo day is whole once
+            # the next calendar day, with the end of its night, is read.
+            read_through = max(
+                (start.date() for rows in billed_rows.values() for start, _ in rows), default=None
+            )
+            billed = {
+                day: value for day, value in billed.items() if read_through and day < read_through
+            }
         for day in days:
             day.billed = billed.get(day.day)
     return {

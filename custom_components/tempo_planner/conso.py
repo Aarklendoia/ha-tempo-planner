@@ -180,12 +180,15 @@ def request_days(state: ConsoState, today: date) -> tuple[date, date] | None:
     """The index to ask for, the last day excluded; None when nothing is missing.
 
     From the start of the first day not read, a week at most, up to
-    yesterday's index: the energy of the days before it.
+    yesterday's index: the energy of the days before it. After a long
+    outage, the days missed are caught up a week a day.
     """
-    start = today - timedelta(days=MAX_DAYS)
-    if state.read_through is not None:
-        start = max(start, state.read_through + timedelta(days=1))
-    return (start, today) if start <= last_known(today) else None
+    if state.read_through is None:
+        start = today - timedelta(days=MAX_DAYS)
+    else:
+        start = state.read_through + timedelta(days=1)
+    end = min(today, start + timedelta(days=MAX_DAYS))
+    return (start, end) if start <= last_known(today) else None
 
 
 def parse_index(payload: Any) -> dict[date, dict[str, float]]:
@@ -210,8 +213,13 @@ def parse_index(payload: Any) -> dict[date, dict[str, float]]:
         if (factor := UNITS.get(quantity.get("unite"))) is None:
             continue
         for calendar in quantity.get("calendrier") or []:
+            if not isinstance(calendar, dict):
+                continue
             for class_ in calendar.get("classeTemporelle") or []:
-                if (key := CLASSES.get(class_.get("idClasseTemporelle"))) is None:
+                if (
+                    not isinstance(class_, dict)
+                    or (key := CLASSES.get(class_.get("idClasseTemporelle"))) is None
+                ):
                     continue
                 for value in class_.get("valeur") or []:
                     try:
@@ -223,12 +231,21 @@ def parse_index(payload: Any) -> dict[date, dict[str, float]]:
 
 
 def registers_by_day(index: dict[date, dict[str, float]]) -> dict[date, dict[str, float]]:
-    """Each register's energy of each day, from its index and the next day's."""
-    return {
-        day: {key: max(0.0, after[key] - value) for key, value in index[day].items()}
-        for day in index
-        if (after := index.get(day + timedelta(days=1))) is not None
-    }
+    """Each register's energy of each day, from its index and the next day's.
+
+    A day Enedis left out shares the energy from the index before it to the
+    one after, evenly: the sum keeps up with the index.
+    """
+    days = sorted(index)
+    found: dict[date, dict[str, float]] = {}
+    for day, next_day in zip(days, days[1:], strict=False):
+        span = (next_day - day).days
+        for n in range(span):
+            found[day + timedelta(days=n)] = {
+                key: max(0.0, index[next_day][key] - value) / span
+                for key, value in index[day].items()
+            }
+    return found
 
 
 def place(
@@ -273,7 +290,7 @@ async def async_import(
         return None
     # Imported here: the recorder is only an after-dependency.
     from homeassistant.components.recorder import get_instance
-    from homeassistant.components.recorder.models import StatisticMeanType
+    from homeassistant.components.recorder.models import StatisticMeanType, StatisticMetaData
     from homeassistant.components.recorder.statistics import (
         async_add_external_statistics,
         get_last_statistics,
@@ -288,8 +305,9 @@ async def async_import(
         total = (rows[0]["sum"] or 0.0) if rows else 0.0
         since = dt_util.utc_from_timestamp(rows[0]["start"]) if rows else None
         statistics = []
+        done = 0.0
         for day, energy in days.items():
-            done = index[day][key]
+            done = index[day][key] if day in index else done
             for start, kwh in place(day, key, energy[key], color_of, settings):
                 done += kwh
                 if since is not None and start <= since:
@@ -297,19 +315,18 @@ async def async_import(
                 total += kwh
                 statistics.append({"start": start, "state": round(done, 3), "sum": round(total, 3)})
         if statistics:
-            async_add_external_statistics(
-                hass,
-                {
-                    "mean_type": StatisticMeanType.NONE,
-                    "has_sum": True,
-                    "name": f"Linky {key.replace('_', ' ')}",
-                    "source": const.DOMAIN,
-                    "statistic_id": stat_id,
-                    "unit_class": "energy",
-                    "unit_of_measurement": "kWh",
-                },
-                statistics,
-            )
+            metadata: dict[str, Any] = {
+                "mean_type": StatisticMeanType.NONE,
+                "has_sum": True,
+                "name": f"Linky {key.replace('_', ' ')}",
+                "source": const.DOMAIN,
+                "statistic_id": stat_id,
+                "unit_of_measurement": "kWh",
+            }
+            # Unknown to older recorders, required from 2026.11.
+            if "unit_class" in StatisticMetaData.__annotations__:
+                metadata["unit_class"] = "energy"
+            async_add_external_statistics(hass, metadata, statistics)
     return max(days)
 
 
@@ -370,16 +387,23 @@ class ConsoReader:
 
     async def async_attempt(self) -> None:
         """One request: saved before it is sent, so that a restart cannot repeat it."""
-        now = dt_util.now()
-        days = request_days(self.state, now.date())
-        retry = self.state.last_attempt is not None and self.state.last_attempt.date() == now.date()
-        if days is not None:
-            self.state.last_attempt = now
-            self.state.retry_wanted = False
-            await self._store.async_save(self.state.to_dict())
-            self.state.retry_wanted = await self._async_read(*days) and not retry
-            await self._store.async_save(self.state.to_dict())
-        self._schedule()
+        try:
+            now = dt_util.now()
+            days = request_days(self.state, now.date())
+            retry = (
+                self.state.last_attempt is not None and self.state.last_attempt.date() == now.date()
+            )
+            if days is not None:
+                self.state.last_attempt = now
+                self.state.retry_wanted = False
+                await self._store.async_save(self.state.to_dict())
+                self.state.retry_wanted = await self._async_read(*days) and not retry
+                await self._store.async_save(self.state.to_dict())
+        except Exception:
+            _LOGGER.exception("Cannot read the Linky's index from Conso API")
+        finally:
+            # Whatever happened, tomorrow is another day.
+            self._schedule()
 
     async def _async_read(self, start: date, end: date) -> bool:
         """Ask for the index of `start` to `end` (excluded); True when worth a retry."""
