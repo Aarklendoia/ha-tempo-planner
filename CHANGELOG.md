@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.31.0...v0.32.0) (2026-12-15)
+
+
+### Features
+
+* compare with the Tempo registers read from Enedis (Conso API) ([#144](https://github.com/Aarklendoia/ha-tempo-planner/issues/144)) ([4bc2519](https://github.com/Aarklendoia/ha-tempo-planner/commit/4bc25190d17bb564ee104ebd4b4049b5233c8160))
+
 ## [0.31.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.30.1...v0.31.0) (2026-12-14)
 
 
