@@ -37,6 +37,7 @@ from .shedding import (
     ShedReason,
     current_color,
     is_running,
+    needs_keeping,
     power_level,
     power_step,
     scheduled_state,
@@ -178,6 +179,9 @@ class LoadShedder:
         self._unsubs: list[Callable[[], None]] = []
         self._unsub_watch: Callable[[], None] | None = None
         self._unsub_schedules: Callable[[], None] | None = None
+        self._unsub_keep: Callable[[], None] | None = None
+        # Appliances handed back by their keep entity, until the end of that shedding.
+        self.kept: dict[str, datetime] = {}
         # The colour whose schedules the appliances follow; they switch when it changes.
         self._schedule_color: Color | None = None
         # Load shedding by power.
@@ -213,6 +217,9 @@ class LoadShedder:
         for appliance_id, start, end in stored.get("sheds", []):
             if (begin := dt_util.parse_datetime(start)) and (finish := dt_util.parse_datetime(end)):
                 self.sheds.append((appliance_id, begin, finish))
+        for appliance_id, until in stored.get("kept", {}).items():
+            if appliance_id in self.appliances and (end := dt_util.parse_datetime(until)):
+                self.kept[appliance_id] = end
         for day, color in stored.get("announced", {}).items():
             try:
                 self._announced[date.fromisoformat(day)] = Color(color)
@@ -258,10 +265,10 @@ class LoadShedder:
 
     @callback
     def _unwatch(self) -> None:
-        for unsub in (self._unsub_watch, self._unsub_schedules):
+        for unsub in (self._unsub_watch, self._unsub_schedules, self._unsub_keep):
             if unsub:
                 unsub()
-        self._unsub_watch = self._unsub_schedules = None
+        self._unsub_watch = self._unsub_schedules = self._unsub_keep = None
 
     @callback
     def _watch(self) -> None:
@@ -276,6 +283,9 @@ class LoadShedder:
             self._unsub_schedules = async_track_state_change_event(
                 self.hass, schedules, self._on_schedule
             )
+        keep = sorted({a.keep_entity for a in self.appliances.values() if a.keep_entity})
+        if keep:
+            self._unsub_keep = async_track_state_change_event(self.hass, keep, self._on_keep)
 
     # --- Changes from the API and the switches ------------------------------
 
@@ -316,6 +326,7 @@ class LoadShedder:
                 await self._release(appliance, self._state(appliance_id), follow_schedule=False)
             del self.appliances[appliance_id]
             self.states.pop(appliance_id, None)
+            self.kept.pop(appliance_id, None)
             self._save()
         issues.resolve(self.hass, issues.APPLIANCE_FAILED + appliance_id)
         self._watch()
@@ -334,6 +345,10 @@ class LoadShedder:
 
     @callback
     def _on_time(self, _: datetime) -> None:
+        self.hass.async_create_task(self.async_evaluate())
+
+    @callback
+    def _on_keep(self, _: Event[EventStateChangedData]) -> None:
         self.hass.async_create_task(self.async_evaluate())
 
     @callback
@@ -407,6 +422,8 @@ class LoadShedder:
         color = self.color()
         async with self._lock:
             changed = False
+            kept = len(self.kept)
+            self.kept = {k: end for k, end in self.kept.items() if end > now}
             # Released by this pass: already put where their schedule wants them.
             released: set[str] = set()
             for appliance in list(self.appliances.values()):
@@ -418,6 +435,9 @@ class LoadShedder:
                     self._settings.offpeak_start,
                     self._settings.offpeak_end,
                 )
+                if until is not None and self._kept(appliance, until):
+                    # Its keep entity is low: handed back until this shedding ends.
+                    until = None
                 # The colour entity is briefly unavailable: no flicker, the
                 # shedding in progress goes on until its end.
                 if (
@@ -449,7 +469,7 @@ class LoadShedder:
                     await self._release(appliance, state)
                     released.add(appliance.id)
                     changed = True
-            if changed:
+            if changed or kept != len(self.kept):
                 self._save()
             if color is not Color.UNKNOWN and color != self._schedule_color:
                 # A new Tempo day: each appliance follows the schedule of its colour.
@@ -458,6 +478,21 @@ class LoadShedder:
                     if appliance.id not in released and not self._state(appliance.id).shed:
                         await self._follow_schedule(appliance, color)
         async_dispatcher_send(self.hass, signal_update(self.entry_id))
+
+    def _kept(self, appliance: Appliance, until: datetime) -> bool:
+        """Whether the appliance escapes the tariff shedding that ends at `until`."""
+        if self.kept.get(appliance.id) == until:
+            return True
+        if appliance.keep_entity is None:
+            return False
+        current = self.hass.states.get(appliance.keep_entity)
+        if not needs_keeping(appliance, None if _missing(current) else current.state):
+            return False
+        self.kept[appliance.id] = until
+        _LOGGER.info(
+            "%s handed back until %s: %s is low", appliance.name, until, appliance.keep_entity
+        )
+        return True
 
     def _state(self, appliance_id: str) -> ShedState:
         return self.states.setdefault(appliance_id, ShedState())
@@ -838,6 +873,7 @@ class LoadShedder:
             "announced": {d.isoformat(): str(c) for d, c in self._announced.items()},
             "power": self.power.to_dict(),
             "sheds": [[a, s.isoformat(), e.isoformat()] for a, s, e in self.sheds],
+            "kept": {a: end.isoformat() for a, end in self.kept.items()},
         }
 
     def status(self, appliance_id: str) -> ShedState:
@@ -865,6 +901,7 @@ class LoadShedder:
                     **self.status(a.id).to_dict(),
                     "shed": self.is_shed(a.id),
                     "watched": self.watched(a.id),
+                    "kept_until": k.isoformat() if (k := self.kept.get(a.id)) else None,
                 },
             }
             for a in sorted(self.appliances.values(), key=lambda a: (a.priority, a.name))

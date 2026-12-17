@@ -93,6 +93,10 @@ const TEXTS = {
     power: "Power",
     field_hard_only: "Hard limit only (stopping it costs, like a car's charge)",
     hard_only: "hard limit only",
+    field_keep_entity: "Not shed when this sensor is low (a hot water tank)",
+    field_keep_at: "Low at or under",
+    keep: "not shed at {entity} ≤ {value}",
+    kept: "Handed back (low)",
     power_now: "Drawn from the grid",
     power_off: "Load shedding by power is off.",
     power_no_reading: "No reading from the power sensor.",
@@ -364,6 +368,10 @@ const TEXTS = {
     power: "Puissance",
     field_hard_only: "Seuil dur seulement (le couper coûte, comme la charge d'une voiture)",
     hard_only: "seuil dur seulement",
+    field_keep_entity: "Pas de délestage quand ce capteur est bas (un ballon d'eau chaude)",
+    field_keep_at: "Bas à partir de (inclus)",
+    keep: "pas délesté à {entity} ≤ {value}",
+    kept: "Rendu (réserve basse)",
     power_now: "Tiré du réseau",
     power_off: "Le délestage en puissance est désactivé.",
     power_no_reading: "Aucune mesure du capteur de puissance.",
@@ -965,6 +973,8 @@ const EMPTY = {
   power_kw: null,
   enabled: true,
   hard_only: false,
+  keep_entity: null,
+  keep_at: null,
   schedule_blue: null,
   schedule_white: null,
   schedule_red: null,
@@ -3112,6 +3122,11 @@ class TempoPlannerPanel extends LitElement {
     ];
     const scheduled = COLORS.filter((c) => a[`schedule_${c}`]);
     if (a.hard_only) details.push(this._t("hard_only"));
+    if (a.keep_entity) {
+      details.push(
+        this._t("keep", { entity: this._entityName(a.keep_entity), value: a.keep_at }),
+      );
+    }
     if (scheduled.length) {
       details.push(
         this._t("schedules", { colors: scheduled.map((c) => this._t(c).toLowerCase()).join(", ") }),
@@ -3127,7 +3142,12 @@ class TempoPlannerPanel extends LitElement {
                 ? html`<span class="badge"
                     >${this._t("shed")} · ${this._t("until", { time: this._time(a.status.until) })}</span
                   >`
-                : a.status.watched
+                : a.status.kept_until
+                  ? html`<span class="badge quiet"
+                      >${this._t("kept")} ·
+                      ${this._t("until", { time: this._time(a.status.kept_until) })}</span
+                    >`
+                  : a.status.watched
                   ? html`<span class="badge ${a.status.running ? "" : "quiet"}"
                       >${this._t(a.status.running ? "running_now" : "watched")} ·
                       ${this._t("until", { time: this._time(a.status.until) })}</span
@@ -3296,6 +3316,8 @@ class TempoPlannerPanel extends LitElement {
         selector: { number: { min: 0, max: 50, step: 0.1, mode: "box", unit_of_measurement: "kW" } },
       },
       { name: "hard_only", selector: { boolean: {} } },
+      { name: "keep_entity", selector: { entity: { domain: ["sensor", "number", "input_number"] } } },
+      { name: "keep_at", selector: { number: { step: "any", mode: "box" } } },
       { name: "enabled", selector: { boolean: {} } },
     );
     return schema;
@@ -3324,6 +3346,8 @@ class TempoPlannerPanel extends LitElement {
   _valid(draft) {
     if (!draft.name || !draft.entity_id || !draft.colors?.length) return false;
     if (draft.behaviour === "reduced" && !draft.reduced_option) return false;
+    const keepAt = draft.keep_at !== null && draft.keep_at !== undefined && draft.keep_at !== "";
+    if (!!draft.keep_entity !== keepAt) return false;
     const scheduled = COLORS.some((c) => draft[`schedule_${c}`]);
     if (scheduled && draft.behaviour === "reduced" && !draft.normal_option) return false;
     return true;

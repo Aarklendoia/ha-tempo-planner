@@ -99,6 +99,10 @@ class Appliance:
     normal_option: str | None = None
     # Shed by power above the hard limit only (stopping it costs, like a car's charge).
     hard_only: bool = False
+    # Not shed by its tariff once this entity reads at most `keep_at` (a hot water
+    # tank nearly empty): handed back until the end of that shedding.
+    keep_entity: str | None = None
+    keep_at: float | None = None
 
     @property
     def domain(self) -> str:
@@ -155,6 +159,8 @@ class Appliance:
             schedule_red=data.get("schedule_red"),
             normal_option=data.get("normal_option"),
             hard_only=bool(data.get("hard_only", False)),
+            keep_entity=data.get("keep_entity"),
+            keep_at=_float(data.get("keep_at")),
         )
 
 
@@ -179,7 +185,23 @@ def problems(appliance: Appliance) -> list[str]:
             found.append("schedule_not_a_schedule")
     if not appliance.colors:
         found.append("no_color")
+    if bool(appliance.keep_entity) != (appliance.keep_at is not None):
+        found.append("keep_incomplete")
     return found
+
+
+def needs_keeping(appliance: Appliance, state: str | None) -> bool:
+    """Whether the keep entity's state says the appliance must not be shed.
+
+    A state that is no number (unavailable, unknown) does not: a sensor that
+    drops out for a few seconds must not hand the appliance back for the day.
+    """
+    if appliance.keep_entity is None or appliance.keep_at is None or state is None:
+        return False
+    try:
+        return float(state) <= appliance.keep_at
+    except ValueError:
+        return False
 
 
 def tariff_until(
