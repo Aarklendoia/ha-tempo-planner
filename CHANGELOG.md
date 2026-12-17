@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.33.0...v0.34.0) (2026-12-17)
+
+
+### Features
+
+* hand a shed appliance back when its reserve runs low ([#156](https://github.com/Aarklendoia/ha-tempo-planner/issues/156)) ([cfed66d](https://github.com/Aarklendoia/ha-tempo-planner/commit/cfed66d88f6376b690e8312cb7aa0a6dc845ac83)), closes [#155](https://github.com/Aarklendoia/ha-tempo-planner/issues/155)
+
 ## [0.33.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.32.0...v0.33.0) (2026-12-17)
 
 
