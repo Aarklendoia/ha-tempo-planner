@@ -46,6 +46,8 @@ _APPLIANCE = vol.Schema(
         vol.Optional("schedule_red"): vol.Any(None, cv.entity_id),
         vol.Optional("normal_option"): vol.Any(None, cv.string),
         vol.Optional("hard_only", default=False): cv.boolean,
+        vol.Optional("keep_entity"): vol.Any(None, cv.entity_id),
+        vol.Optional("keep_at"): vol.Any(None, vol.Coerce(float)),
     }
 )
 

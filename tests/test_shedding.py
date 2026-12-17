@@ -9,6 +9,7 @@ from custom_components.tempo_planner.shedding import (
     Behaviour,
     Hours,
     is_running,
+    needs_keeping,
     problems,
     tariff_until,
 )
@@ -326,3 +327,31 @@ def test_power_helpers():
     assert power_level(7, 6, 9) is PowerLevel.SOFT
     assert power_level(5, 6, 9) is PowerLevel.NONE
     assert power_level(None, 6, 9) is PowerLevel.NONE
+
+
+WATER = Appliance(
+    id="water",
+    name="Hot water",
+    entity_id="select.dhw_mode",
+    behaviour=Behaviour.REDUCED,
+    reduced_option="Off",
+    keep_entity="sensor.dhw_level",
+    keep_at=2,
+)
+
+
+def test_kept_while_the_keep_entity_is_low():
+    assert needs_keeping(WATER, "2.0")
+    assert needs_keeping(WATER, "1")
+    assert not needs_keeping(WATER, "3.0")
+    # A sensor out for a while hands nothing back.
+    assert not needs_keeping(WATER, None)
+    assert not needs_keeping(WATER, "unavailable")
+    assert not needs_keeping(TREE, "0")
+
+
+def test_keep_needs_both_fields():
+    assert problems(WATER) == []
+    half = Appliance.from_dict({**WATER.to_dict(), "keep_at": None})
+    assert problems(half) == ["keep_incomplete"]
+    assert Appliance.from_dict(WATER.to_dict()) == WATER

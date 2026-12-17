@@ -200,6 +200,14 @@ comportement :
   50 W, ou `on`, ou les états que vous donnez) ; une notification part quand il
   se met en route pendant le délestage.
 
+**Réserve basse** (facultatif) : un capteur et un seuil, par exemple le niveau
+d'un ballon d'eau chaude. Dès que le capteur est au seuil ou en dessous,
+l'appareil n'est plus délesté par sa couleur, et ne l'est plus jusqu'à la fin
+de ce délestage, même si le capteur remonte entre-temps : le ballon chauffe une
+fois au lieu de s'arrêter à chaque palier. Un capteur indisponible ne rend rien.
+Exemple : une pompe à chaleur d'eau chaude en mode `Off` les heures pleines
+rouges, sauf si son ballon tombe à 25 %.
+
 **Plannings par couleur** (facultatif, pas pour les alertes) : une entité
 `schedule` par couleur. Un jour de cette couleur, l'appareil est allumé (ou mis
 dans son mode normal, comme `Confort`) quand le planning s'active, et éteint (ou
@@ -588,7 +596,8 @@ plans the night: when to charge the home battery from the grid (only when the
 saving beats the battery's wear), how far to charge the car (with a recommended
 target that accounts for trips), how much the car can take from tomorrow's
 solar surplus, and when the dishwasher should run, whose delayed start it can
-set. It sheds the appliances you choose on red days or above power thresholds,
+set. It sheds the appliances you choose on red days or above power thresholds
+(a hot water heat pump can be handed back for the day once its tank runs low),
 announces tomorrow's colour by notification and voice, and totals the energy and
 its cost by colour and period, with what solar, the battery and the shedding
 saved.

@@ -644,3 +644,57 @@ async def test_power_settings_errors(hass: HomeAssistant, planner, hass_ws_clien
         await client.send_json_auto_id({"type": "tempo_planner/power/save", "power": power})
         reply = await client.receive_json()
         assert reply["error"]["code"] == code, reply
+
+
+async def test_kept_when_its_tank_runs_low(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    hass.states.async_set("input_select.water", "On")
+    hass.states.async_set("sensor.dhw_level", "4")
+    client = await hass_ws_client(hass)
+    reply = await save(
+        client,
+        name="Water",
+        entity_id="input_select.water",
+        behaviour="reduced",
+        reduced_option="Off",
+        keep_entity="sensor.dhw_level",
+        keep_at=2,
+    )
+    assert reply["success"], reply
+    water = reply["result"]["appliance"]["id"]
+    await red_day(hass)
+    assert calls["select"][-1].data == {"entity_id": "input_select.water", "option": "Off"}
+    hass.states.async_set("input_select.water", "Off")
+    await hass.async_block_till_done()
+
+    hass.states.async_set("sensor.dhw_level", "3")
+    await hass.async_block_till_done()
+    assert len(calls["select"]) == 1
+
+    # Low: handed back until the peak hours end.
+    hass.states.async_set("sensor.dhw_level", "2")
+    await hass.async_block_till_done()
+    assert calls["select"][-1].data == {"entity_id": "input_select.water", "option": "On"}
+    hass.states.async_set("input_select.water", "On")
+    await hass.async_block_till_done()
+    shedder = planner.runtime_data.shedder
+    assert not shedder.is_shed(water)
+    assert shedder.kept == {water: datetime(2026, 11, 23, 22, 0, tzinfo=PARIS)}
+    # Kept across restarts.
+    assert shedder._data()["kept"] == {water: "2026-11-23T22:00:00+01:00"}
+    await client.send_json_auto_id({"type": "tempo_planner/appliances/list"})
+    listed = (await client.receive_json())["result"]["appliances"][0]
+    assert listed["status"]["kept_until"] == "2026-11-23T22:00:00+01:00"
+
+    # Out for a while, then heated again: still handed back, no new shedding.
+    hass.states.async_set("sensor.dhw_level", "unavailable")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.dhw_level", "4")
+    await hass.async_block_till_done()
+    assert len(calls["select"]) == 2
+    assert not shedder.is_shed(water)
+
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
+    assert shedder.kept == {}
+    assert len(calls["select"]) == 2
