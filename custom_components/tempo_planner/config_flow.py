@@ -33,6 +33,11 @@ _WEATHER = selector.EntitySelector(
         }
     )
 )
+# Anything homeassistant.turn_on and turn_off drive.
+_TOGGLE = selector.EntitySelector(selector.EntitySelectorConfig(domain=["switch", "input_boolean"]))
+_SETTABLE = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain=["number", "input_number"])
+)
 _PLUG = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"]))
 
 _ENTITY_SELECTORS = {
@@ -41,6 +46,8 @@ _ENTITY_SELECTORS = {
     const.CONF_SOLAR_TOMORROW: _SENSOR,
     const.CONF_SOLAR_PEAK: _SENSOR,
     const.CONF_BATTERY_SOC: _SENSOR,
+    const.CONF_BATTERY_CHARGE: _TOGGLE,
+    const.CONF_BATTERY_POWER: _SETTABLE,
     const.CONF_CAR_SOC: _SENSOR,
     const.CONF_CAR_PLUGGED: _PLUG,
     const.CONF_CAR_CHARGING: _PLUG,
@@ -74,6 +81,9 @@ def config_errors(values: dict[str, Any]) -> dict[str, str]:
         for form, set_ in zip(forms, used, strict=True):
             if set_ and len(set_) < len(form):
                 errors[next(key for key in form if key not in set_)] = "billed_incomplete"
+    # The power alone drives nothing: the grid charge is never switched on.
+    if values.get(const.CONF_BATTERY_POWER) and not values.get(const.CONF_BATTERY_CHARGE):
+        errors[const.CONF_BATTERY_CHARGE] = "battery_charge_missing"
     token = values.get(const.CONF_CONSO_TOKEN)
     if token and prm_of(token) is None:
         errors[const.CONF_CONSO_TOKEN] = "conso_token_invalid"

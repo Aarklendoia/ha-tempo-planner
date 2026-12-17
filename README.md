@@ -8,9 +8,9 @@ l'énergie de la maison, couleur par couleur.
 
 > **Le plan se contente d'observer.** Il est exposé en capteurs et ne pilote
 > rien : comparez-le pendant une ou deux semaines avec ce que vous auriez fait,
-> puis servez-vous des capteurs dans vos automatisations. **Le délestage et le
-> départ différé du lave-vaisselle, eux, agissent**, mais seulement sur les
-> appareils que vous leur confiez.
+> puis servez-vous des capteurs dans vos automatisations. **Le délestage, le
+> départ différé du lave-vaisselle et la charge de la batterie, eux, agissent**,
+> mais seulement sur les appareils que vous leur confiez.
 
 *[English summary below](#english).*
 
@@ -92,6 +92,29 @@ prévision solaire :
   le capteur *Heures pleines au-delà de la batterie* dit combien il manque et ce
   que cela coûte ; les annonces de la veille le rappellent les jours blancs et
   rouges.
+  La charge **finit avec les heures creuses** : chargée en début de nuit, la
+  batterie rendrait son énergie à la maison avant les heures pleines, avec ses
+  pertes et son usure. Quand la puissance de charge se règle, la charge est
+  étalée sur le reste de la nuit, à la puissance qui atteint juste l'objectif à
+  6 h (au plus la puissance de charge sur le réseau), recalculée à mesure que la
+  batterie charge ; sinon, elle se fait à pleine puissance, le plus tard
+  possible.
+  Celle-ci peut agir : dans la carte *Batterie domestique*, indiquez **la charge
+  sur le réseau à piloter**, toute entité qui s'allume et s'éteint (`switch`,
+  `input_boolean`…), et, si elle se règle, **sa puissance** (un `number` en W ou
+  kW). La charge est activée dans le créneau, à sa puissance, et coupée à sa fin
+  ou dès que la batterie atteint son objectif (pas de nouveau cette nuit-là). Le
+  planificateur en a la main : allumée à la main en dehors du créneau, elle est
+  recoupée. Une commande que l'appareil ne suit pas est renvoyée chaque minute ;
+  au bout de quatre essais, une alerte le dit dans Réparations.
+  Avec une **PowerOcean EcoFlow** et l'intégration
+  [powerocean](https://github.com/niltrip/powerocean) (connexion étendue MQTT) :
+  créez dans l'application une plage de charge sur les heures creuses
+  (22 h – 6 h), passez en mode autonome (le mode IA refuse les plages), puis
+  choisissez *Plage de charge 1* et *Puissance de la plage de charge 1*.
+  Désactivez les automatisations qui pilotaient déjà la plage. Pour une autre
+  batterie, un `input_boolean` suivi par votre propre automatisation fait
+  l'affaire.
 - **Voiture** : charger jusqu'à l'objectif. Par défaut, la voiture démarre dès
   l'ouverture des heures creuses, comme une voiture qui suit son propre
   programme ; pour une borne que le planificateur pilotera, la charge peut
@@ -117,7 +140,7 @@ prévision solaire :
   de la puissance de la voiture les jours bleus et blancs, hors d'atteinte les
   jours rouges.
 - **Lave-vaisselle** : un jour bleu avec assez de soleil prévu, autour du pic
-  solaire ; sinon la nuit, après la batterie.
+  solaire ; sinon la nuit, en heures creuses.
   Celui-ci peut agir : dans l'onglet *Réglages*, carte *Lave-vaisselle*,
   indiquez l'entité qui passe à « on » quand il est préparé (son alimentation,
   par exemple) et son départ différé (un `number` en s, min ou h, comme chez
@@ -481,7 +504,8 @@ réglages, et pilote des appareils. Quand l'un d'eux lui manque, il le dit dans
   ou renommées, les services qui vont et viennent, et chaque enregistrement ;
 - un appareil qui n'a pas pu être délesté ou rendu, une annonce ou une
   notification qui n'est pas partie, un départ différé du lave-vaisselle qui n'a
-  pas pu être réglé ;
+  pas pu être réglé, une charge de la batterie que l'appareil ne suit pas (ou
+  dont la puissance est dans une unité inconnue) ;
 - des réglages enregistrés illisibles, ignorés (un appareil, le délestage en
   puissance, les annonces).
 - la couleur de demain toujours inconnue pendant les heures creuses : ni RTE (ou
@@ -569,8 +593,16 @@ announces tomorrow's colour by notification and voice, and totals the energy and
 its cost by colour and period, with what solar, the battery and the shedding
 saved.
 
-The plan is exposed as sensors and controls nothing; only the load shedding and
-the dishwasher's delayed start act, on the appliances you give them.
+The plan is exposed as sensors and controls nothing; only the load shedding,
+the dishwasher's delayed start and the battery's grid charge act, on the
+appliances you give them. The battery's charge ends with the off-peak hours, so
+that it is not given back to the house during the night. Give the *Home battery*
+card a grid charge to drive (anything that turns on and off, such as an EcoFlow
+PowerOcean charging window from the [powerocean](https://github.com/niltrip/powerocean)
+integration, in self-powered mode, or an `input_boolean` your own automation
+follows) and, optionally, its power (a number in W or kW): the charge is then
+switched on in the night's slot, spread at just the power that reaches the target
+at 06:00, and off at the target.
 
 Install it from the Marketplace (*Settings → Marketplace*, Home Assistant
 2026.11 or later; *Add from link* with
@@ -599,7 +631,7 @@ subscribed to the Consumption API, it uses RTE's consumption forecast instead,
 less the wind production expected from the mean wind forecast of ten large
 cities (Open-Meteo, no key): about 83 % right against 78 %.
 When an entity or a notify service of its settings disappears, or an appliance,
-an announcement or the dishwasher's delayed start fails, or tomorrow's colour is
+an announcement, the dishwasher's delayed start or the battery's grid charge fails, or tomorrow's colour is
 still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
 issue goes once it is fixed.
 The power chart also draws, dashed, the Energy dashboard's other devices that

@@ -104,7 +104,11 @@ class Settings:
 
     battery_capacity_kwh: float = 10.0
     battery_reserve_pct: float = 5.0
+    # The highest grid charging power.
     battery_charge_kw: float = 3.0
+    # The grid charging power can be set (a power entity is driven): the
+    # charge is spread over the rest of the night instead of at full power.
+    battery_power_adjustable: bool = False
     battery_efficiency: float = 0.9
     # Hybrid inverter rating: solar and battery reach the house through it.
     inverter_kw: float = 6.0
@@ -396,12 +400,22 @@ def _plan_battery(plan: Plan, inputs: Inputs, settings: Settings) -> None:
 
     plan.battery_grid_kwh = round(missing_kwh / settings.battery_efficiency, 2)
     plan.reasons.append(Reason.BATTERY_CHARGE)
+    # Last in the night: charged early, the battery would give it back to the
+    # house before the peak hours, with its losses and wear.
+    start = max(plan.night_start, inputs.now)
+    left_h = (plan.night_end - start).total_seconds() / 3600
+    if settings.battery_power_adjustable and left_h > 0:
+        # Just enough power to reach the target as the off-peak hours end;
+        # recomputed as the battery charges, so the charge corrects itself.
+        power = min(
+            settings.battery_charge_kw,
+            math.ceil(plan.battery_grid_kwh / left_h * 10) / 10,
+        )
+        plan.battery = Slot(start, plan.night_end, power)
+        return
     duration = timedelta(hours=plan.battery_grid_kwh / settings.battery_charge_kw)
-    # First in the night: the car comes last and the dishwasher in between.
     plan.battery = Slot(
-        plan.night_start,
-        min(plan.night_start + duration, plan.night_end),
-        settings.battery_charge_kw,
+        max(start, plan.night_end - duration), plan.night_end, settings.battery_charge_kw
     )
 
 

@@ -40,7 +40,7 @@ _TEXTS: dict[str, dict[Reason, str]] = {
             " during the day."
         ),
         Reason.DISHWASHER_SOLAR: "Sunny blue day: the dishwasher runs around the solar peak.",
-        Reason.DISHWASHER_NIGHT: "The dishwasher runs at night, after the battery.",
+        Reason.DISHWASHER_NIGHT: "The dishwasher runs at night, in the off-peak hours.",
         Reason.PEAK_OVER_LIMIT: "The planned loads exceed the available power.",
     },
     "fr": {
@@ -78,7 +78,7 @@ _TEXTS: dict[str, dict[Reason, str]] = {
             " branchée en journée."
         ),
         Reason.DISHWASHER_SOLAR: "Jour bleu ensoleillé : lave-vaisselle autour du pic solaire.",
-        Reason.DISHWASHER_NIGHT: "Lave-vaisselle la nuit, après la batterie.",
+        Reason.DISHWASHER_NIGHT: "Lave-vaisselle la nuit, en heures creuses.",
         Reason.PEAK_OVER_LIMIT: "Les charges prévues dépassent la puissance disponible.",
     },
 }

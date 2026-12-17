@@ -40,6 +40,7 @@ SERVICE_FAILED = "service_failed_"
 # An appliance that could not be driven, by appliance.
 APPLIANCE_FAILED = "appliance_failed_"
 DISHWASHER = "dishwasher_delay"
+BATTERY_CHARGE = "battery_charge"
 UNREADABLE_APPLIANCE = "unreadable_appliance_"
 UNREADABLE_POWER = "unreadable_power"
 UNREADABLE_ANNOUNCEMENTS = "unreadable_announcements"

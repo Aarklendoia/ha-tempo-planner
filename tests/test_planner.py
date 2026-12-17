@@ -1,5 +1,6 @@
 """Tests of the planner alone (no Home Assistant needed)."""
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -63,8 +64,36 @@ def test_night_before_a_white_day_charges_the_battery_for_peak_hours():
     # 8 kWh needed, 3 from the sun: 5 kWh above the 5 % reserve.
     assert plan.battery_target_pct == 55
     assert plan.battery_grid_kwh == pytest.approx(3.5 / 0.9, abs=0.01)
-    assert plan.battery.start == at(22, 22)
+    # At full power, as late as possible: kept for the peak hours.
+    assert plan.battery.end == at(23, 6)
+    assert plan.battery.start == at(23, 6) - timedelta(hours=plan.battery_grid_kwh / 3)
+    assert plan.battery.power_kw == 3
     assert Reason.BATTERY_CHARGE in plan.reasons
+
+
+def test_an_adjustable_power_spreads_the_charge_over_the_night():
+    inputs = Inputs(
+        now=at(22, 16),
+        today=Color.BLUE,
+        tomorrow=Color.WHITE,
+        solar_tomorrow_kwh=3,
+        battery_soc=20,
+    )
+    s = Settings(
+        peak_load_kwh=8,
+        battery_capacity_kwh=10,
+        battery_reserve_pct=5,
+        battery_power_adjustable=True,
+    )
+    plan = make_plan(inputs, s)
+    # 3.89 kWh over the 8 hours of the night: 0.49 kW, rounded up.
+    assert plan.battery == Slot(at(22, 22), at(23, 6), 0.5)
+    # In the night, half charged: the rest over what is left of it.
+    plan = make_plan(replace(inputs, now=at(23, 2), battery_soc=37.5), s)
+    assert plan.battery == Slot(at(23, 2), at(23, 6), 0.5)
+    # Never above the grid charging power.
+    plan = make_plan(replace(inputs, now=at(23, 5), battery_soc=5), s)
+    assert plan.battery == Slot(at(23, 5), at(23, 6), 3.0)
 
 
 def test_a_battery_too_small_for_a_red_day():

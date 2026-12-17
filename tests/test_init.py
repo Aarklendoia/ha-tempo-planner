@@ -103,8 +103,12 @@ async def test_sensors_follow_the_inputs(
     tomorrow = hass.states.get("sensor.tempo_planner_tomorrow")
     assert "The home battery" not in tomorrow.attributes["explanation"][0]
     assert tomorrow.attributes["explanation"][0].startswith("The battery charges")
+    # As late as possible: it ends with the off-peak hours, 3.89 kWh at 3 kW.
     assert hass.states.get("sensor.tempo_planner_home_battery_charge_start").state == (
-        "2026-11-23T21:00:00+00:00"
+        "2026-11-24T03:42:12+00:00"
+    )
+    assert hass.states.get("sensor.tempo_planner_home_battery_charge_end").state == (
+        "2026-11-24T05:00:00+00:00"
     )
     # The car's own program starts at 22:00.
     assert hass.states.get("sensor.tempo_planner_car_charge_start").state == (

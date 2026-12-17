@@ -11,8 +11,11 @@ from homeassistant.loader import async_get_integration
 
 from . import issues, panel, websocket
 from .announcer import Announcer
+from .battery_charge import BatteryCharge
 from .conso import REFUSED, ConsoReader
 from .const import (
+    CONF_BATTERY_CHARGE,
+    CONF_BATTERY_POWER,
     CONF_CONSO_TOKEN,
     CONF_RTE_CLIENT_ID,
     CONF_RTE_CLIENT_SECRET,
@@ -81,6 +84,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         hass, entry.entry_id, coordinator.settings, lambda: coordinator.data
     )
     await coordinator.dishwasher.async_load()
+    coordinator.battery_charge = BatteryCharge(
+        hass,
+        coordinator.settings,
+        config.get(CONF_BATTERY_CHARGE),
+        config.get(CONF_BATTERY_POWER),
+        lambda: coordinator.data,
+    )
     if token := config.get(CONF_CONSO_TOKEN):
         # The Linky's index from Enedis, once a day.
         coordinator.conso = ConsoReader(
@@ -120,6 +130,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         )
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
+    # The battery's grid charge, driven when an entity is set for it.
+    coordinator.battery_charge.async_start()
+    entry.async_on_unload(coordinator.battery_charge.async_stop)
+    entry.async_on_unload(
+        coordinator.async_add_listener(coordinator.battery_charge.async_plan_changed)
+    )
     if coordinator.conso is not None:
         coordinator.conso.async_start()
     # An entity or a service of the settings gone: said in Repairs.
