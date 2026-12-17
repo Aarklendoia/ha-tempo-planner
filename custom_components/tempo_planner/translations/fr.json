@@ -383,6 +383,18 @@
     "conso_refused": {
       "title": "Conso API refuse le jeton du compteur {prm}",
       "description": "Tempo Planner lit les index de votre Linky chez Enedis avec un jeton Conso API, que Conso API vient de refuser : il a peut-être expiré (au bout de trois ans), ou le consentement donné à Enedis a été retiré. Les index ne sont plus lus. Refaites le consentement et générez un nouveau jeton sur conso.boris.sh, puis collez-le dans le panneau Tempo Planner, onglet Réglages, carte Compteurs facturés. Cette alerte disparaît à la prochaine lecture réussie."
+    },
+    "battery_charge_refused": {
+      "title": "La charge de la batterie domestique sur le réseau ne suit pas le plan",
+      "description": "Tempo Planner a demandé plusieurs fois de passer {target} à {state}, sans effet : la batterie peut charger au mauvais moment, ou pas du tout. Avec une PowerOcean EcoFlow, le mode IA refuse les plages de charge : choisissez le mode autonome dans l'application EcoFlow. Tempo Planner réessaie chaque minute ; ce problème disparaît dès que l'entité suit."
+    },
+    "battery_charge_failed": {
+      "title": "La charge de la batterie domestique sur le réseau n'a pas pu être pilotée",
+      "description": "Le pilotage de {target} a échoué : {error}. La batterie peut charger au mauvais moment, ou pas du tout. Tempo Planner réessaie chaque minute ; ce problème disparaît dès que cela fonctionne."
+    },
+    "battery_charge_unit": {
+      "title": "La puissance de charge de la batterie domestique n'a pas pu être réglée",
+      "description": "{target} est en {unit}, une unité que Tempo Planner ne connaît pas (W ou kW) : la charge sur le réseau n'est pas activée. Choisissez une autre entité dans le panneau Tempo Planner, onglet Réglages, carte Batterie domestique."
     }
   }
 }

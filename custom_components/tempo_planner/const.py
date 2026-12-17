@@ -15,6 +15,10 @@ CONF_CAR_PLUGGED = "car_plugged_entity"
 CONF_CAR_CHARGING = "car_charging_entity"
 CONF_TRIP_CALENDAR = "trip_calendar_entity"
 CONF_CAR_TARGET = "car_target_entity"
+# Driven, not read: the battery's grid charge (anything turn_on/turn_off
+# drives, like an EcoFlow charging window) and its power (a number, W or kW).
+CONF_BATTERY_CHARGE = "battery_charge_entity"
+CONF_BATTERY_POWER = "battery_power_entity"
 # The daily forecast of a weather entity: the probable colours of the days to come.
 CONF_WEATHER = "weather_entity"
 # An application of data.rte-france.com: RTE's forecasts of the net
@@ -27,7 +31,7 @@ CONF_HOUSE_ENERGY = "house_energy_entity"
 CONF_CAR_ENERGY = "car_energy_entity"
 HISTORY_KEYS = (CONF_HOUSE_ENERGY, CONF_CAR_ENERGY)
 # Entities read on each refresh but whose changes trigger none.
-UNWATCHED_KEYS = (CONF_WEATHER,)
+UNWATCHED_KEYS = (CONF_WEATHER, CONF_BATTERY_CHARGE, CONF_BATTERY_POWER)
 
 # One price entity per colour and period, keyed like planner.DEFAULT_PRICES.
 PRICE_KEYS = (
@@ -57,6 +61,8 @@ ENTITY_KEYS = (
     CONF_SOLAR_TOMORROW,
     CONF_SOLAR_PEAK,
     CONF_BATTERY_SOC,
+    CONF_BATTERY_CHARGE,
+    CONF_BATTERY_POWER,
     CONF_CAR_SOC,
     CONF_CAR_PLUGGED,
     CONF_CAR_CHARGING,

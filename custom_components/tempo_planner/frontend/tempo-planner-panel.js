@@ -114,6 +114,7 @@ const TEXTS = {
     settings_billed: "Billed meters",
     settings_billed_registers: "Or the Linky's Tempo registers",
     settings_error_same_meter: "The charger's meter cannot be the house's.",
+    settings_error_battery_charge_missing: "A power to drive needs the grid charge to drive.",
     settings_error_billed_incomplete:
       "Billed meters: set both the off-peak and the peak meters, or all six registers.",
     settings_error_billed_mixed:
@@ -227,6 +228,8 @@ const TEXTS = {
     dishwasher_last: "Last set on {at}: start at {start}.",
     home_battery: "Battery",
     home_battery_target: "charged to {pct} % tonight",
+    home_battery_slot: "charges to {pct} %, {start}–{end} at {kw} kW",
+    home_battery_driving: "charging from the grid at {kw} kW",
     home_car: "Car",
     home_plugged: "plugged in",
     home_unplugged: "not plugged in",
@@ -382,6 +385,7 @@ const TEXTS = {
     settings_billed: "Compteurs facturés",
     settings_billed_registers: "Ou les registres Tempo du Linky",
     settings_error_same_meter: "Le compteur de la borne ne peut pas être celui de la maison.",
+    settings_error_battery_charge_missing: "Une puissance à piloter demande la charge sur le réseau à piloter.",
     settings_error_billed_incomplete:
       "Compteurs facturés : renseignez les compteurs heures creuses et heures pleines, ou les six registres.",
     settings_error_billed_mixed:
@@ -496,6 +500,8 @@ const TEXTS = {
     dishwasher_last: "Dernier réglage le {at} : départ à {start}.",
     home_battery: "Batterie",
     home_battery_target: "chargée à {pct} % cette nuit",
+    home_battery_slot: "charge à {pct} %, {start}–{end} à {kw} kW",
+    home_battery_driving: "charge sur le réseau à {kw} kW",
     home_car: "Voiture",
     home_plugged: "branchée",
     home_unplugged: "débranchée",
@@ -684,6 +690,8 @@ const SETTINGS_CARDS = [
       "battery_capacity_kwh",
       "battery_reserve_pct",
       "battery_charge_kw",
+      "battery_charge_entity",
+      "battery_power_entity",
       "inverter_kw",
       "battery_min_gain_ct",
     ],
@@ -771,6 +779,8 @@ const SETTING_TEXTS = {
       "battery_capacity_kwh": "Home battery capacity",
       "battery_reserve_pct": "Home battery reserve",
       "battery_charge_kw": "Home battery grid charging power",
+      "battery_charge_entity": "Grid charge to drive",
+      "battery_power_entity": "Grid charging power to drive",
       "inverter_kw": "Inverter rated power",
       "resale_ct": "Resale price",
       "battery_min_gain_ct": "Minimum saving to charge the battery from the grid",
@@ -795,6 +805,8 @@ const SETTING_TEXTS = {
       "solar_tomorrow_entity": "Energy expected tomorrow, in kWh.",
       "solar_peak_entity": "Time of tomorrow's highest solar power.",
       "battery_soc_entity": "State of charge of the home battery, in %.",
+      "battery_charge_entity": "Optional: the planner then drives the battery. Switched on in the night's slot and off at its end or when the battery reaches its target, by anything on and off drive: an EcoFlow charging window (set up in the app over the off-peak hours, self-powered mode), or an input_boolean your own automation follows. The planner owns it: switched on by hand, it is switched off again. Empty: the plan only observes.",
+      "battery_power_entity": "Optional, in W or kW: the charge is then spread over the night at the power that just reaches the target as the off-peak hours end (up to the grid charging power). Without it, the charge runs at that power, as late as possible.",
       "car_soc_entity": "State of charge of the car, in %.",
       "car_plugged_entity": "A binary sensor, or a plug status that reads \"plugged\" when connected.",
       "car_charging_entity": "A binary sensor that is on while the car charges. With the car's level, it shows in the daily review when the car actually charged.",
@@ -864,6 +876,8 @@ const SETTING_TEXTS = {
       "battery_capacity_kwh": "Capacité de la batterie domestique",
       "battery_reserve_pct": "Réserve de la batterie domestique",
       "battery_charge_kw": "Puissance de charge de la batterie sur le réseau",
+      "battery_charge_entity": "Charge sur le réseau à piloter",
+      "battery_power_entity": "Puissance de charge sur le réseau à piloter",
       "inverter_kw": "Puissance de l'onduleur",
       "resale_ct": "Prix de revente",
       "battery_min_gain_ct": "Gain minimal pour charger la batterie sur le réseau",
@@ -888,6 +902,8 @@ const SETTING_TEXTS = {
       "solar_tomorrow_entity": "Énergie attendue demain, en kWh.",
       "solar_peak_entity": "Heure de la plus forte puissance solaire prévue demain.",
       "battery_soc_entity": "Niveau de charge de la batterie de la maison, en %.",
+      "battery_charge_entity": "Facultatif : le planificateur pilote alors la batterie. Activée dans le créneau de la nuit, coupée à sa fin ou dès que la batterie atteint son objectif, par tout ce qui s'allume et s'éteint : une plage de charge EcoFlow (créée dans l'application sur les heures creuses, en mode autonome), ou un input_boolean que suit votre propre automatisation. Le planificateur en a la main : allumée à la main, elle est recoupée. Vide : le plan se contente d'observer.",
+      "battery_power_entity": "Facultatif, en W ou kW : la charge est alors étalée sur la nuit, à la puissance qui atteint juste l'objectif à la fin des heures creuses (au plus la puissance de charge sur le réseau). Sans elle, la charge se fait à cette puissance, le plus tard possible.",
       "car_soc_entity": "Niveau de charge de la voiture, en %.",
       "car_plugged_entity": "Un capteur binaire, ou un état du branchement qui vaut « plugged » quand elle est branchée.",
       "car_charging_entity": "Un capteur binaire actif pendant la charge de la voiture. Avec le niveau de la voiture, il montre dans le bilan quotidien quand elle a réellement chargé.",
@@ -1696,8 +1712,18 @@ class TempoPlannerPanel extends LitElement {
                 <span>${this._t("home_battery")}</span><b>${Math.round(h.battery_soc)} %</b>
               </div>
               ${level(h.battery_soc)}
+              ${h.battery_control?.charging
+                ? html`<div class="muted">${this._t("home_battery_driving", { kw: this._kw(h.battery_control.power_kw) })}</div>`
+                : nothing}
               ${h.battery_charges
-                ? html`<div class="muted">${this._t("home_battery_target", { pct: h.battery_target_pct })}</div>`
+                ? html`<div class="muted">${h.battery_start
+                    ? this._t("home_battery_slot", {
+                        pct: h.battery_target_pct,
+                        start: this._time(h.battery_start),
+                        end: this._time(h.battery_end),
+                        kw: this._kw(h.battery_power_kw),
+                      })
+                    : this._t("home_battery_target", { pct: h.battery_target_pct })}</div>`
                 : nothing}
             </div>
           </div>`

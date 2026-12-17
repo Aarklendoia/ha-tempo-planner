@@ -61,6 +61,7 @@ DAYS_LEFT_SENSORS: dict[str, tuple[str, dict[Color, str]]] = {
 
 if TYPE_CHECKING:
     from .announcer import Announcer
+    from .battery_charge import BatteryCharge
     from .conso import ConsoReader
     from .dishwasher import DishwasherStart
     from .load_shedding import LoadShedder
@@ -114,6 +115,9 @@ def settings_from(config: dict) -> Settings:
         battery_capacity_kwh=num(const.CONF_BATTERY_CAPACITY, default.battery_capacity_kwh),
         battery_reserve_pct=num(const.CONF_BATTERY_RESERVE, default.battery_reserve_pct),
         battery_charge_kw=num(const.CONF_BATTERY_CHARGE_KW, default.battery_charge_kw),
+        battery_power_adjustable=bool(
+            config.get(const.CONF_BATTERY_CHARGE) and config.get(const.CONF_BATTERY_POWER)
+        ),
         battery_min_gain_eur_kwh=num(
             const.CONF_BATTERY_MIN_GAIN, default.battery_min_gain_eur_kwh * 100
         )
@@ -175,6 +179,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self.shedder: LoadShedder
         self.announcer: Announcer
         self.dishwasher: DishwasherStart
+        self.battery_charge: BatteryCharge
         # The Linky's index from Enedis, with a Conso API token.
         self.conso: ConsoReader | None = None
         # Hourly house consumption, reloaded once a day.
@@ -258,6 +263,11 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             "battery_soc": inputs.battery_soc,
             "battery_target_pct": plan.battery_target_pct if plan else None,
             "battery_charges": bool(plan and plan.battery),
+            # The slot, and its power: spread over the night when it is set.
+            "battery_start": plan.battery.start.isoformat() if plan and plan.battery else None,
+            "battery_end": plan.battery.end.isoformat() if plan and plan.battery else None,
+            "battery_power_kw": plan.battery.power_kw if plan and plan.battery else None,
+            "battery_control": self.battery_charge.to_dict(),
             "car_soc": inputs.car_soc,
             "car_plugged": inputs.car_plugged,
             "car_charging": None
