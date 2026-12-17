@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.32.0...v0.33.0) (2026-12-17)
+
+
+### Features
+
+* drive the home battery's grid charge (EcoFlow charging windows and others) ([#153](https://github.com/Aarklendoia/ha-tempo-planner/issues/153)) ([0455231](https://github.com/Aarklendoia/ha-tempo-planner/commit/04552315a89511bd4df59ba8090deba279b6677b)), closes [#152](https://github.com/Aarklendoia/ha-tempo-planner/issues/152)
+
 ## [0.32.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.31.0...v0.32.0) (2026-12-15)
 
 
