@@ -1,5 +1,6 @@
 """The panel: its registration and the live snapshot it reads."""
 
+from datetime import time
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
@@ -8,7 +9,8 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tempo_planner import const
-from custom_components.tempo_planner.coordinator import entry_config
+from custom_components.tempo_planner.config_flow import config_errors
+from custom_components.tempo_planner.coordinator import entry_config, settings_from
 
 from .test_init import ENTITIES, SETTINGS
 
@@ -244,6 +246,17 @@ async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
         error = (await reply(client))["error"]
         assert error["code"] == "invalid_settings"
         assert error["message"] in ("billed_incomplete", "billed_mixed")
+    # The car's own program starting in the peak hours: refused; later in the night: kept.
+    assert const.CONF_CAR_START not in values
+    for clock in ("21:00:00", "06:00:00"):
+        await client.send_json_auto_id(
+            {"type": "tempo_planner/settings/save", "settings": {const.CONF_CAR_START: clock}}
+        )
+        assert (await reply(client))["error"]["message"] == "car_start_peak"
+    assert config_errors({const.CONF_CAR_START: "23:00:00"}) == {}
+    assert config_errors({const.CONF_CAR_START: "01:30:00"}) == {}
+    assert settings_from({const.CONF_CAR_START: "23:00:00"}).car_start == time(23, 0)
+    assert settings_from({}).car_start is None
     # Out of range: refused.
     await client.send_json_auto_id(
         {"type": "tempo_planner/settings/save", "settings": {const.CONF_MAX_POWER: 99}}

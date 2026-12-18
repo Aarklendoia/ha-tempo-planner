@@ -10,7 +10,7 @@ import voluptuous as vol
 
 from . import const
 from .conso import prm_of
-from .coordinator import entry_config
+from .coordinator import entry_config, settings_from
 from .planner import Settings
 
 _SENSOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
@@ -59,6 +59,8 @@ _ENTITY_SELECTORS = {
     **{conf: _NUMBER for conf in const.CONF_PRICES.values()},
     **{conf: _STATISTIC for conf in const.CONF_BILLED.values()},
     const.CONF_CONSO_TOKEN: _TOKEN,
+    # No default: left empty, it follows the start of the off-peak hours.
+    const.CONF_CAR_START: selector.TimeSelector(),
 }
 
 
@@ -84,6 +86,14 @@ def config_errors(values: dict[str, Any]) -> dict[str, str]:
     # The power alone drives nothing: the grid charge is never switched on.
     if values.get(const.CONF_BATTERY_POWER) and not values.get(const.CONF_BATTERY_CHARGE):
         errors[const.CONF_BATTERY_CHARGE] = "battery_charge_missing"
+    # A car's own program starting in the peak hours is no night charge.
+    house = settings_from(values)
+    if (
+        house.car_starts_at_offpeak
+        and house.car_start is not None
+        and house.offpeak_end <= house.car_start < house.offpeak_start
+    ):
+        errors[const.CONF_CAR_START] = "car_start_peak"
     token = values.get(const.CONF_CONSO_TOKEN)
     if token and prm_of(token) is None:
         errors[const.CONF_CONSO_TOKEN] = "conso_token_invalid"

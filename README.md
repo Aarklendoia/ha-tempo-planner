@@ -117,8 +117,9 @@ prévision solaire :
   l'affaire.
 - **Voiture** : charger jusqu'à l'objectif. Par défaut, la voiture démarre dès
   l'ouverture des heures creuses, comme une voiture qui suit son propre
-  programme ; pour une borne que le planificateur pilotera, la charge peut
-  plutôt finir juste avant leur fin. Débranchée, pas de créneau.
+  programme ; si ce programme démarre plus tard dans la nuit (23 h, par
+  exemple), indiquez son heure de départ dans les réglages. Pour une borne que
+  le planificateur pilotera, la charge peut plutôt finir juste avant leur fin. Débranchée, pas de créneau.
 - **Objectif de charge conseillé** : une nuit bleue, l'objectif habituel ; une
   nuit blanche ou rouge, juste de quoi garder une réserve jusqu'à la prochaine
   nuit bleue (demain soir si demain est bleu, sinon dimanche soir, toujours
