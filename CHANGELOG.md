@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.34.0...v0.35.0) (2026-12-18)
+
+
+### Features
+
+* start time of the car's own charge program ([#158](https://github.com/Aarklendoia/ha-tempo-planner/issues/158)) ([c9aaf39](https://github.com/Aarklendoia/ha-tempo-planner/commit/c9aaf39ebff2318f7e6187326e7003efb63713cc))
+
 ## [0.34.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.33.0...v0.34.0) (2026-12-17)
 
 
