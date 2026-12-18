@@ -3835,48 +3835,58 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
     return html`
       <p class="muted intro">${this._t("announcements_help")}</p>
-      <div class="grid announce">
-        <div class="card ${draft.notify_enabled ? "" : "disabled"}">
-          ${head("announce_notify", "notify_enabled", "notify")}
-          <p class="muted">${this._t("announce_notify_help")}</p>
-          ${colors("notify_colors")}
-          ${form([
-            {
-              name: "notify_targets",
-              selector: { select: { multiple: true, custom_value: true, options: notify } },
-            },
-          ])}
+      <div class="announce">
+        <div class="stack">
+          <div class="card ${draft.notify_enabled ? "" : "disabled"}">
+            ${head("announce_notify", "notify_enabled", "notify")}
+            <p class="muted">${this._t("announce_notify_help")}</p>
+            ${colors("notify_colors")}
+            ${form([
+              {
+                name: "notify_targets",
+                selector: { select: { multiple: true, custom_value: true, options: notify } },
+              },
+            ])}
+          </div>
+          <div class="card ${draft.summary_enabled ? "" : "disabled"}">
+            ${head("announce_summary", "summary_enabled", "summary")}
+            <p class="muted">
+              ${this._t("announce_summary_help", { time: this._snapshot.offpeak_start || "22:00" })}
+            </p>
+            ${colors("summary_colors")}
+          </div>
+          <div class="card">
+            ${head("announce_car")}
+            <p class="muted">${this._t("announce_car_help")}</p>
+            ${form([
+              {
+                name: "car_reminder_pct",
+                selector: { number: { min: 0, max: 100, step: 5, mode: "box", unit_of_measurement: "%" } },
+              },
+            ])}
+          </div>
         </div>
         <div class="card ${draft.voice_enabled ? "" : "disabled"}">
           ${head("announce_voice", "voice_enabled", "voice")}
           <p class="muted">${this._t("announce_voice_help")}</p>
           ${colors("voice_colors")}
           ${form([
-            { name: "voice_time", selector: { time: { no_second: true } } },
+            {
+              type: "grid",
+              name: "",
+              flatten: true,
+              column_min_width: "220px",
+              schema: [
+                { name: "voice_time", selector: { time: { no_second: true } } },
+                {
+                  name: "voice_volume",
+                  selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } },
+                },
+              ],
+            },
             { name: "tts_entity", selector: { entity: { domain: "tts" } } },
             { name: "media_players", selector: { entity: { domain: "media_player", multiple: true } } },
-            {
-              name: "voice_volume",
-              selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } },
-            },
             { name: "voice_only_home", selector: { boolean: {} } },
-          ])}
-        </div>
-        <div class="card ${draft.summary_enabled ? "" : "disabled"}">
-          ${head("announce_summary", "summary_enabled", "summary")}
-          <p class="muted">
-            ${this._t("announce_summary_help", { time: this._snapshot.offpeak_start || "22:00" })}
-          </p>
-          ${colors("summary_colors")}
-        </div>
-        <div class="card">
-          ${head("announce_car")}
-          <p class="muted">${this._t("announce_car_help")}</p>
-          ${form([
-            {
-              name: "car_reminder_pct",
-              selector: { number: { min: 0, max: 100, step: 5, mode: "box", unit_of_measurement: "%" } },
-            },
           ])}
         </div>
       </div>
@@ -4857,6 +4867,18 @@ class TempoPlannerPanel extends LitElement {
     }
     .intro {
       margin: 0;
+    }
+    /* The short cards stacked beside the tall one. */
+    .announce {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+      align-items: start;
+      gap: 16px;
+    }
+    .announce .stack {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
     }
     .announce .card {
       display: flex;
