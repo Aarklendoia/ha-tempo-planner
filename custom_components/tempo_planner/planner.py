@@ -139,6 +139,8 @@ class Settings:
     # The car's own program starts charging as soon as the off-peak hours open;
     # a charger driven by the planner can instead finish just before their end.
     car_starts_at_offpeak: bool = True
+    # When that program starts later in the night; None: as the off-peak hours open.
+    car_start: time | None = None
 
     dishwasher_duration: timedelta = timedelta(hours=5, minutes=10)
     dishwasher_power_kw: float = 2.2
@@ -444,6 +446,10 @@ def _plan_car(plan: Plan, inputs: Inputs, settings: Settings) -> None:
         # Finish just before the end of the off-peak hours, so the start does
         # not pile up with everything that begins at 22:00.
         start = max(plan.night_start, plan.night_end - settings.car_margin - duration)
+    elif settings.car_start is not None:
+        evening = settings.car_start >= settings.offpeak_start
+        day = plan.night_start if evening else plan.night_end
+        start = datetime.combine(day.date(), settings.car_start, day.tzinfo)
     end = start + duration
     if end > plan.night_end:
         plan.reasons.append(Reason.CAR_OVERFLOWS_OFFPEAK)

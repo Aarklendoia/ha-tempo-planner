@@ -119,6 +119,7 @@ const TEXTS = {
     settings_billed_registers: "Or the Linky's Tempo registers",
     settings_error_same_meter: "The charger's meter cannot be the house's.",
     settings_error_battery_charge_missing: "A power to drive needs the grid charge to drive.",
+    settings_error_car_start_peak: "The car's start time must be within the off-peak hours.",
     settings_error_billed_incomplete:
       "Billed meters: set both the off-peak and the peak meters, or all six registers.",
     settings_error_billed_mixed:
@@ -394,6 +395,7 @@ const TEXTS = {
     settings_billed_registers: "Ou les registres Tempo du Linky",
     settings_error_same_meter: "Le compteur de la borne ne peut pas être celui de la maison.",
     settings_error_battery_charge_missing: "Une puissance à piloter demande la charge sur le réseau à piloter.",
+    settings_error_car_start_peak: "L'heure de départ de la voiture doit être pendant les heures creuses.",
     settings_error_billed_incomplete:
       "Compteurs facturés : renseignez les compteurs heures creuses et heures pleines, ou les six registres.",
     settings_error_billed_mixed:
@@ -719,6 +721,7 @@ const SETTINGS_CARDS = [
       "car_reserve_pct",
       "car_daily_kwh",
       "car_starts_at_offpeak",
+      "car_start",
       "trip_calendar_entity",
       "trip_keyword",
     ],
@@ -801,7 +804,8 @@ const SETTING_TEXTS = {
       "car_reserve_pct": "Car reserve",
       "car_daily_kwh": "Car energy a day",
       "trip_keyword": "Trip keyword",
-      "car_starts_at_offpeak": "The car starts charging when the off-peak hours open",
+      "car_starts_at_offpeak": "The car follows its own charge program",
+      "car_start": "Start time of the car's charge",
       "weather_entity": "Weather forecast",
       "forecast_offset_c": "Local temperature offset",
       "rte_client_id": "RTE application: client ID",
@@ -837,7 +841,8 @@ const SETTING_TEXTS = {
       "car_reserve_pct": "Level always kept on white and red nights, for the unexpected.",
       "car_daily_kwh": "Used until the daily reviews have learnt it from the car's level.",
       "trip_keyword": "Calendar events whose title contains it are trips.",
-      "car_starts_at_offpeak": "On for a car that follows its own charge program (it starts at the start of the off-peak hours). Off for a charger the planner drives: the charge then ends just before the end of the off-peak hours.",
+      "car_starts_at_offpeak": "On for a car that follows its own charge program (it starts as the off-peak hours open, or at the time below). Off for a charger the planner drives: the charge then ends just before the end of the off-peak hours.",
+      "car_start": "Only for a car that follows its own program: the time set in it, within the off-peak hours. Empty: as the off-peak hours open.",
       "inverter_kw": "Solar and battery reach the house through the hybrid inverter: together, they never deliver more.",
       "resale_ct": "What the grid pays for the energy sold.",
       "weather_entity": "Its daily forecast gives the probable colour of the next days, until RTE gives theirs: the colder, the likelier white, then red. Only an estimate.",
@@ -898,7 +903,8 @@ const SETTING_TEXTS = {
       "car_reserve_pct": "Réserve de la voiture",
       "car_daily_kwh": "Énergie de la voiture par jour",
       "trip_keyword": "Mot-clé de voyage",
-      "car_starts_at_offpeak": "La voiture commence à charger à l'ouverture des heures creuses",
+      "car_starts_at_offpeak": "La voiture suit son propre programme de charge",
+      "car_start": "Heure de départ de la charge de la voiture",
       "weather_entity": "Prévision météo",
       "forecast_offset_c": "Écart de température local",
       "rte_client_id": "Application RTE : ID client",
@@ -934,7 +940,8 @@ const SETTING_TEXTS = {
       "car_reserve_pct": "Niveau toujours gardé les nuits blanches et rouges, pour l'imprévu.",
       "car_daily_kwh": "Utilisée tant que les bilans quotidiens ne l'ont pas apprise à partir du niveau de la voiture.",
       "trip_keyword": "Les événements du calendrier dont le titre le contient sont des voyages.",
-      "car_starts_at_offpeak": "Activé pour une voiture qui suit son propre programme de charge (elle démarre au début des heures creuses). Désactivé pour une borne pilotée par le planificateur : la charge finit alors juste avant la fin des heures creuses.",
+      "car_starts_at_offpeak": "Activé pour une voiture qui suit son propre programme de charge (elle démarre à l'ouverture des heures creuses, ou à l'heure indiquée dessous). Désactivé pour une borne pilotée par le planificateur : la charge finit alors juste avant la fin des heures creuses.",
+      "car_start": "Seulement pour une voiture qui suit son propre programme : l'heure qui y est réglée, pendant les heures creuses. Vide : à l'ouverture des heures creuses.",
       "inverter_kw": "Le solaire et la batterie passent par l'onduleur hybride : ensemble, ils ne fournissent jamais plus.",
       "resale_ct": "Ce que le réseau paie pour l'énergie vendue.",
       "weather_entity": "Sa prévision quotidienne donne la couleur probable des prochains jours, en attendant celle de RTE : plus il fait froid, plus le blanc, puis le rouge, sont probables. Ce n'est qu'une estimation.",
@@ -3828,48 +3835,58 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
     return html`
       <p class="muted intro">${this._t("announcements_help")}</p>
-      <div class="grid announce">
-        <div class="card ${draft.notify_enabled ? "" : "disabled"}">
-          ${head("announce_notify", "notify_enabled", "notify")}
-          <p class="muted">${this._t("announce_notify_help")}</p>
-          ${colors("notify_colors")}
-          ${form([
-            {
-              name: "notify_targets",
-              selector: { select: { multiple: true, custom_value: true, options: notify } },
-            },
-          ])}
+      <div class="announce">
+        <div class="stack">
+          <div class="card ${draft.notify_enabled ? "" : "disabled"}">
+            ${head("announce_notify", "notify_enabled", "notify")}
+            <p class="muted">${this._t("announce_notify_help")}</p>
+            ${colors("notify_colors")}
+            ${form([
+              {
+                name: "notify_targets",
+                selector: { select: { multiple: true, custom_value: true, options: notify } },
+              },
+            ])}
+          </div>
+          <div class="card ${draft.summary_enabled ? "" : "disabled"}">
+            ${head("announce_summary", "summary_enabled", "summary")}
+            <p class="muted">
+              ${this._t("announce_summary_help", { time: this._snapshot.offpeak_start || "22:00" })}
+            </p>
+            ${colors("summary_colors")}
+          </div>
+          <div class="card">
+            ${head("announce_car")}
+            <p class="muted">${this._t("announce_car_help")}</p>
+            ${form([
+              {
+                name: "car_reminder_pct",
+                selector: { number: { min: 0, max: 100, step: 5, mode: "box", unit_of_measurement: "%" } },
+              },
+            ])}
+          </div>
         </div>
         <div class="card ${draft.voice_enabled ? "" : "disabled"}">
           ${head("announce_voice", "voice_enabled", "voice")}
           <p class="muted">${this._t("announce_voice_help")}</p>
           ${colors("voice_colors")}
           ${form([
-            { name: "voice_time", selector: { time: { no_second: true } } },
+            {
+              type: "grid",
+              name: "",
+              flatten: true,
+              column_min_width: "220px",
+              schema: [
+                { name: "voice_time", selector: { time: { no_second: true } } },
+                {
+                  name: "voice_volume",
+                  selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } },
+                },
+              ],
+            },
             { name: "tts_entity", selector: { entity: { domain: "tts" } } },
             { name: "media_players", selector: { entity: { domain: "media_player", multiple: true } } },
-            {
-              name: "voice_volume",
-              selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } },
-            },
             { name: "voice_only_home", selector: { boolean: {} } },
-          ])}
-        </div>
-        <div class="card ${draft.summary_enabled ? "" : "disabled"}">
-          ${head("announce_summary", "summary_enabled", "summary")}
-          <p class="muted">
-            ${this._t("announce_summary_help", { time: this._snapshot.offpeak_start || "22:00" })}
-          </p>
-          ${colors("summary_colors")}
-        </div>
-        <div class="card">
-          ${head("announce_car")}
-          <p class="muted">${this._t("announce_car_help")}</p>
-          ${form([
-            {
-              name: "car_reminder_pct",
-              selector: { number: { min: 0, max: 100, step: 5, mode: "box", unit_of_measurement: "%" } },
-            },
           ])}
         </div>
       </div>
@@ -4850,6 +4867,18 @@ class TempoPlannerPanel extends LitElement {
     }
     .intro {
       margin: 0;
+    }
+    /* The short cards stacked beside the tall one. */
+    .announce {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+      align-items: start;
+      gap: 16px;
+    }
+    .announce .stack {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
     }
     .announce .card {
       display: flex;

@@ -104,7 +104,7 @@ def settings_from(config: dict) -> Settings:
         value = config.get(key)
         return fallback if value is None else float(value)
 
-    def clock(key: str, fallback: time) -> time:
+    def clock[T: time | None](key: str, fallback: T) -> time | T:
         value = config.get(key)
         return fallback if not value else time.fromisoformat(value)
 
@@ -135,6 +135,7 @@ def settings_from(config: dict) -> Settings:
         car_starts_at_offpeak=bool(
             config.get(const.CONF_CAR_STARTS_AT_OFFPEAK, default.car_starts_at_offpeak)
         ),
+        car_start=clock(const.CONF_CAR_START, default.car_start),
         dishwasher_duration=timedelta(
             minutes=num(
                 const.CONF_DISHWASHER_MINUTES,

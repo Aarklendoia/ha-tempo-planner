@@ -1,7 +1,7 @@
 """Tests of the planner alone (no Home Assistant needed)."""
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -406,6 +406,28 @@ def test_car_on_its_own_program_starts_at_the_start_of_off_peak():
     # 5 % of 87 kWh at 90 %: 4.83 kWh, from 22:00.
     assert plan.car.start == at(23, 22)
     assert plan.car.end == at(23, 22) + timedelta(hours=4.83 / 7.4)
+
+
+@pytest.mark.parametrize(
+    ("clock", "start"), [(time(23, 0), at(23, 23)), (time(1, 30), at(24, 1, 30))]
+)
+def test_car_program_starting_later_in_the_night(clock, start):
+    plan = make_plan(
+        Inputs(now=at(23, 16), tomorrow=Color.WHITE, car_soc=75, car_target_pct=80),
+        Settings(car_capacity_kwh=87, car_charge_kw=7.4, car_start=clock),
+    )
+    assert plan.car.start == start
+    assert plan.car.end == start + timedelta(hours=4.83 / 7.4)
+    assert Reason.CAR_OVERFLOWS_OFFPEAK not in plan.reasons
+
+
+def test_car_starting_later_can_overflow_the_off_peak_hours():
+    # 55 % of 87 kWh at 90 %: 7 h 11 at 7.4 kW, done by 06:00 from 22:00 only.
+    inputs = Inputs(now=at(23, 16), tomorrow=Color.RED, car_soc=25, car_target_pct=80)
+    house = Settings(car_capacity_kwh=87, car_charge_kw=7.4)
+    assert Reason.CAR_OVERFLOWS_OFFPEAK not in make_plan(inputs, house).reasons
+    later = make_plan(inputs, replace(house, car_start=time(23, 0)))
+    assert Reason.CAR_OVERFLOWS_OFFPEAK in later.reasons
 
 
 def test_unplugged_car_is_not_planned():
