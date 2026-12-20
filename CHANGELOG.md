@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.37.0...v0.37.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* no longer ask to plug in a car that is plugged in ([#164](https://github.com/Aarklendoia/ha-tempo-planner/issues/164)) ([954981f](https://github.com/Aarklendoia/ha-tempo-planner/commit/954981f19454a667687fb18e56e023592e987f7c))
+
 ## [0.37.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.36.0...v0.37.0) (2026-12-20)
 
 
