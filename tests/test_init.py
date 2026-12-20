@@ -156,6 +156,7 @@ async def test_car_advice_and_trips(hass: HomeAssistant, house) -> None:
     hass.services.async_register(
         "calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY
     )
+    hass.states.async_set("sensor.car_plug", "unplugged")
     entry = MockConfigEntry(
         domain=const.DOMAIN,
         data={**ENTITIES, const.CONF_TRIP_CALENDAR: "calendar.family"},

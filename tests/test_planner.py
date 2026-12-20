@@ -463,6 +463,14 @@ def test_car_advice_on_a_blue_night():
     assert Reason.CAR_ADVICE_BLUE_NIGHT in plan.reasons
 
 
+@pytest.mark.parametrize(("plugged", "expected"), [(True, False), (False, True), (None, True)])
+def test_a_plugged_car_is_not_to_plug_in(plugged, expected):
+    plan = advise(at(23, 16), Color.BLUE, Color.WHITE, 70, car_plugged=plugged)
+    assert plan.car_plug_tonight is expected
+    # The advice is the same.
+    assert plan.car_advised_target_pct == 80
+
+
 def test_car_advice_on_a_white_night_before_a_blue_day():
     # One day to drive: 20 % reserve + 8 kWh of 87 = 30 %; the car has 60 %.
     plan = advise(at(23, 16), Color.WHITE, Color.BLUE, 60)

@@ -240,6 +240,8 @@ const TEXTS = {
     home_unplugged: "not plugged in",
     home_charging: "charging",
     home_plug_tonight: "plug it in tonight",
+    home_car_slot: "charge at {start}, up to {pct} %",
+    home_car_no_charge: "no charge tonight",
     home_dishwasher: "Dishwasher",
     home_dishwasher_solar: "starts at {time}, on solar",
     home_dishwasher_night: "starts at {time}, off-peak",
@@ -518,6 +520,8 @@ const TEXTS = {
     home_unplugged: "débranchée",
     home_charging: "en charge",
     home_plug_tonight: "à brancher ce soir",
+    home_car_slot: "charge à {start}, jusqu'à {pct} %",
+    home_car_no_charge: "pas de charge cette nuit",
     home_dishwasher: "Lave-vaisselle",
     home_dishwasher_solar: "départ à {time}, au solaire",
     home_dishwasher_night: "départ à {time}, en heures creuses",
@@ -1729,6 +1733,17 @@ class TempoPlannerPanel extends LitElement {
     const car = [
       h.car_plugged === true ? this._t("home_plugged") : h.car_plugged === false ? this._t("home_unplugged") : null,
       h.car_charging ? this._t("home_charging") : null,
+      // Plugged in: what the night holds. Nothing once the charge's time has come.
+      h.car_plugged !== true || h.car_charging
+        ? null
+        : !h.car_start
+          ? this._t("home_car_no_charge")
+          : new Date(h.car_start) > new Date()
+            ? this._t("home_car_slot", {
+                start: this._time(h.car_start),
+                pct: Math.round(h.car_target_pct),
+              })
+            : null,
     ].filter(Boolean);
     return html`<div class="card">
       <h2>${this._t("home_title")}</h2>
@@ -1766,7 +1781,7 @@ class TempoPlannerPanel extends LitElement {
               ${level(h.car_soc)}
               <div class="muted">
                 ${car.join(" · ")}
-                ${h.car_plug_tonight
+                ${h.car_plug_tonight && h.car_plugged !== true
                   ? html`${car.length ? " · " : ""}<b class="warn">${this._t("home_plug_tonight")}</b>`
                   : nothing}
               </div>

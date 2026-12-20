@@ -492,7 +492,11 @@ def _advise_car(plan: Plan, inputs: Inputs, settings: Settings) -> None:
     plan.reasons.append(advice)
     plan.car_advised_target_pct = round(target)
     missing_kwh = (target - inputs.car_soc) / 100 * settings.car_capacity_kwh
-    plan.car_plug_tonight = missing_kwh / settings.car_efficiency >= settings.car_min_kwh
+    # Already plugged in: nothing left to do.
+    plan.car_plug_tonight = (
+        inputs.car_plugged is not True
+        and missing_kwh / settings.car_efficiency >= settings.car_min_kwh
+    )
 
 
 def _plan_solar(plan: Plan, inputs: Inputs, settings: Settings) -> None:

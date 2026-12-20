@@ -25,7 +25,7 @@ async def async_setup_entry(
 
 
 class PlugTonightSensor(CoordinatorEntity[TempoPlannerCoordinator], BinarySensorEntity):
-    """On when tonight's recommended charge is worth plugging the car in."""
+    """On when tonight's recommended charge is worth plugging the car in, and it is not."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "plug_car_tonight"
