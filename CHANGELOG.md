@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.35.0...v0.36.0) (2026-12-20)
+
+
+### Features
+
+* today's colour from the Linky's tariff period ([#160](https://github.com/Aarklendoia/ha-tempo-planner/issues/160)) ([57ea9e2](https://github.com/Aarklendoia/ha-tempo-planner/commit/57ea9e22332274d70438aeede13ebcc921d274fc))
+
 ## [0.35.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.34.0...v0.35.0) (2026-12-18)
 
 
