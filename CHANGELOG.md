@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.36.0...v0.37.0) (2026-12-20)
+
+
+### Features
+
+* a grid meter of one's own, and Enedis before the billed meters start ([#162](https://github.com/Aarklendoia/ha-tempo-planner/issues/162)) ([f0f1527](https://github.com/Aarklendoia/ha-tempo-planner/commit/f0f1527aea6e29851254a88df93937b720d3b655))
+
 ## [0.36.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.35.0...v0.36.0) (2026-12-20)
 
 
