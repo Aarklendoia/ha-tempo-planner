@@ -43,6 +43,7 @@ _PLUG = selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_se
 _ENTITY_SELECTORS = {
     const.CONF_TOMORROW_COLOR: _SENSOR,
     const.CONF_TODAY_COLOR: _SENSOR,
+    const.CONF_TARIFF_PERIOD: _SENSOR,
     const.CONF_SOLAR_TOMORROW: _SENSOR,
     const.CONF_SOLAR_PEAK: _SENSOR,
     const.CONF_BATTERY_SOC: _SENSOR,

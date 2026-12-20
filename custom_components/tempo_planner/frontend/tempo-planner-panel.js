@@ -672,6 +672,7 @@ const SETTINGS_CARDS = [
     keys: [
       "tomorrow_color_entity",
       "today_color_entity",
+      "tariff_period_entity",
       "offpeak_start",
       "offpeak_end",
       "weather_entity",
@@ -756,6 +757,7 @@ const SETTING_TEXTS = {
     "label": {
       "tomorrow_color_entity": "Tomorrow's Tempo colour",
       "today_color_entity": "Today's Tempo colour",
+      "tariff_period_entity": "Linky's current tariff period",
       "solar_tomorrow_entity": "Solar forecast for tomorrow",
       "solar_peak_entity": "Solar peak time tomorrow",
       "battery_soc_entity": "Home battery charge",
@@ -814,6 +816,7 @@ const SETTING_TEXTS = {
     "help": {
       "tomorrow_color_entity": "The colour of the next Tempo day (for example the RTE Tempo integration's next colour, or Jour Tempo's colour tomorrow). Leave both colours empty to have them read from RTE by the planner, without any other integration.",
       "today_color_entity": "The colour of the current Tempo day (e.g. the current colour from the RTE Tempo integration, or Jour Tempo's colour today, whose days left are then used too). The night is billed at its off-peak price; unknown counts as white. Read from RTE when tomorrow's colour is left empty.",
+      "tariff_period_entity": "The tariff period in progress, read from the Linky by a TIC module (the Teleinfo integration's current tariff period, or the meter's own HPJB, HCJR…). The colour it bills today then wins over the announced one, which takes over when the meter is not read. Tomorrow's colour still comes from the setting above or RTE.",
       "solar_tomorrow_entity": "Energy expected tomorrow, in kWh.",
       "solar_peak_entity": "Time of tomorrow's highest solar power.",
       "battery_soc_entity": "State of charge of the home battery, in %.",
@@ -855,6 +858,7 @@ const SETTING_TEXTS = {
     "label": {
       "tomorrow_color_entity": "Couleur Tempo de demain",
       "today_color_entity": "Couleur Tempo du jour",
+      "tariff_period_entity": "Période tarifaire en cours du Linky",
       "solar_tomorrow_entity": "Prévision solaire de demain",
       "solar_peak_entity": "Heure du pic solaire de demain",
       "battery_soc_entity": "Charge de la batterie domestique",
@@ -913,6 +917,7 @@ const SETTING_TEXTS = {
     "help": {
       "tomorrow_color_entity": "La couleur du prochain jour Tempo (par exemple la prochaine couleur de l'intégration RTE Tempo, ou la couleur de demain de Jour Tempo). Laissez les deux couleurs vides pour que le planificateur les lise lui-même chez RTE, sans autre intégration.",
       "today_color_entity": "La couleur du jour Tempo en cours (par exemple la couleur actuelle de l'intégration RTE Tempo, ou la couleur d'aujourd'hui de Jour Tempo, dont les jours restants servent alors aussi). La nuit est facturée à son tarif heures creuses ; inconnue, elle compte comme blanc. Lue chez RTE quand la couleur de demain est laissée vide.",
+      "tariff_period_entity": "La période tarifaire en cours, lue sur le Linky par un module TIC (« Période tarifaire en cours » de l'intégration Teleinfo, ou les codes du compteur : HPJB, HCJR…). La couleur qu'il facture aujourd'hui passe alors avant celle annoncée, qui prend le relais quand le compteur n'est pas lu. La couleur de demain vient toujours du réglage ci-dessus ou de RTE.",
       "solar_tomorrow_entity": "Énergie attendue demain, en kWh.",
       "solar_peak_entity": "Heure de la plus forte puissance solaire prévue demain.",
       "battery_soc_entity": "Niveau de charge de la batterie de la maison, en %.",

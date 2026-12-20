@@ -17,7 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import const
-from .colors import read_colors
+from .colors import meter_color, read_colors
 from .energy import QUOTAS, days_left
 from .forecast import daily_means, probable_colors
 from .planner import (
@@ -233,6 +233,12 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         """RTE's PP signals, by ISO day."""
         return self.pp.signals() if self.pp is not None else {}
 
+    def _meter_color(self, now: datetime) -> Color:
+        """The colour the meter bills for the Tempo day in progress."""
+        return meter_color(
+            self.hass, self._config.get(const.CONF_TARIFF_PERIOD), self._settings, now
+        )
+
     def next_red_day(self) -> tuple[date, str] | None:
         """The next red Tempo day known, today included, and what tells it.
 
@@ -245,6 +251,9 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             self._config.get(const.CONF_TOMORROW_COLOR),
             day,
         )
+        billed = self._meter_color(dt_util.now())
+        if billed is not Color.UNKNOWN:
+            tempo[day] = billed
         tempo.setdefault(day, self.color_of(day))
         signals = (self.pp.data or {}) if self.pp is not None else {}
         for when in sorted({d for d in (*tempo, *signals) if d >= day}):
@@ -750,6 +759,10 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         # Jour Tempo gives the next day's colour from midnight: the day in
         # progress keeps the colour it had.
         today = colors.get(day, (self._colors or {}).get(day, self.pp_color(day)))
+        # What the meter bills wins over what is announced.
+        billed = self._meter_color(now)
+        if billed is not Color.UNKNOWN:
+            today = billed
         # Until the Tempo colour comes, a PP day is red.
         tomorrow = day + timedelta(days=1)
         return Inputs(

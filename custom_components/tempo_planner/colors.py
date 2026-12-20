@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import contextlib
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .planner import Color, parse_color
+from .planner import Color, Settings, parse_color
+
+# The meter's tariff periods, (colour, off-peak), as the Teleinfo integration
+# names them and as the meter itself writes them (PTEC).
+_PERIODS = {
+    name: (color, offpeak)
+    for color, letter in ((Color.BLUE, "b"), (Color.WHITE, "w"), (Color.RED, "r"))
+    for offpeak, period, code in ((True, "off_peak", "hc"), (False, "peak", "hp"))
+    for name in (f"{period}_{color}_day", f"{code}j{letter}")
+}
 
 
 def dated_color(value: str | None, day: Any, default: date) -> tuple[date, Color]:
@@ -38,3 +47,23 @@ def read_colors(
         if color is not Color.UNKNOWN:
             found.setdefault(when, color)
     return found
+
+
+def meter_color(
+    hass: HomeAssistant, period_entity: str | None, settings: Settings, now: datetime
+) -> Color:
+    """The colour the meter bills, for the Tempo day in progress.
+
+    Its clock is not Home Assistant's: around the end of the off-peak hours, a
+    period that does not match the time is another Tempo day's, and is ignored.
+    """
+    state = hass.states.get(period_entity) if period_entity else None
+    color, offpeak = _PERIODS.get(state.state.strip().lower() if state else "", (None, False))
+    if color is None:
+        return Color.UNKNOWN
+    clock = now.time()
+    if offpeak and settings.offpeak_end <= clock < settings.offpeak_start:
+        return Color.UNKNOWN
+    if not offpeak and clock < settings.offpeak_end:
+        return Color.UNKNOWN
+    return color

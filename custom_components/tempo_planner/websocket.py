@@ -151,7 +151,8 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
         "offpeak": not (settings.offpeak_end <= clock < settings.offpeak_start),
         "offpeak_start": settings.offpeak_start.strftime("%H:%M"),
         "offpeak_end": settings.offpeak_end.strftime("%H:%M"),
-        "today_color_entity": coordinator.config.get(const.CONF_TODAY_COLOR),
+        "today_color_entity": coordinator.config.get(const.CONF_TODAY_COLOR)
+        or coordinator.config.get(const.CONF_TARIFF_PERIOD),
         "appliances": coordinator.shedder.as_list(),
         "power": {
             **coordinator.shedder.power.to_dict(),
