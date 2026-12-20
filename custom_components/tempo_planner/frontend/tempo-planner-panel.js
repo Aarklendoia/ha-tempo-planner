@@ -182,6 +182,28 @@ const TEXTS = {
     announce_summary_help:
       "When the peak hours end ({time}): what they cost, what was saved and the devices that used the most. Sent to the notification targets, once per day of the colours chosen.",
     field_summary_enabled: "End-of-day summary",
+    usage_title: "Breakdown of uses",
+    usage_back: "All families",
+    usage_all: "Whole house",
+    usage_help: "Click a family to see its devices; the eye leaves one out. Sort the devices into families in the Settings tab.",
+    usage_empty: "Every family is hidden.",
+    usage_share: "{pct} %",
+    usage_share_family: "{pct} % of {family}, {all} % of the house",
+    usage_includes: "Includes: {names}",
+    usage_open: "Click to see its devices",
+    usage_hide: "Leave out {name}",
+    usage_show: "Count {name}",
+    usage_without: "without {names}",
+    usage_others: "Other devices",
+    family_kitchen: "Kitchen",
+    family_heating: "Heating and hot water",
+    family_laundry: "Laundry",
+    family_leisure: "Leisure",
+    family_office: "Office and network",
+    family_vehicle: "Vehicle",
+    family_other: "Other",
+    settings_usages: "Families of uses",
+    settings_usages_help: "How the Energy tab groups the Energy dashboard's devices. Guessed from their names; a device included in another one follows it.",
     energy_devices_title: "What used it",
     energy_devices_share: "Shares of the {kwh} the house used, battery and solar included.",
     energy_devices_help: "The Energy dashboard's devices, valued at the day's price, wherever their energy came from.",
@@ -462,6 +484,28 @@ const TEXTS = {
     announce_summary_help:
       "À la fin des heures pleines ({time}) : ce qu'elles ont coûté, ce qui a été économisé et les appareils qui ont le plus consommé. Envoyé aux destinataires des notifications, une fois par jour des couleurs choisies.",
     field_summary_enabled: "Bilan de fin de journée",
+    usage_title: "Répartition des usages",
+    usage_back: "Toutes les familles",
+    usage_all: "Toute la maison",
+    usage_help: "Cliquez sur une famille pour voir ses appareils ; l'œil en écarte une. Les appareils se rangent par famille dans l'onglet Réglages.",
+    usage_empty: "Toutes les familles sont masquées.",
+    usage_share: "{pct} %",
+    usage_share_family: "{pct} % de {family}, {all} % de la maison",
+    usage_includes: "Comprend : {names}",
+    usage_open: "Cliquez pour voir ses appareils",
+    usage_hide: "Écarter {name}",
+    usage_show: "Compter {name}",
+    usage_without: "sans {names}",
+    usage_others: "Autres appareils",
+    family_kitchen: "Cuisine",
+    family_heating: "Chauffage et eau chaude",
+    family_laundry: "Linge",
+    family_leisure: "Loisirs",
+    family_office: "Bureau et réseau",
+    family_vehicle: "Véhicule",
+    family_other: "Autres",
+    settings_usages: "Familles d'usages",
+    settings_usages_help: "Comment l'onglet Énergie regroupe les appareils du tableau de bord Énergie. Proposé d'après leur nom ; un appareil inclus dans un autre le suit.",
     energy_devices_title: "Ce qui a consommé",
     energy_devices_share: "Parts des {kwh} consommés par la maison, batterie et solaire compris.",
     energy_devices_help: "Les appareils du tableau Énergie, valorisés au tarif du jour, d'où que vienne leur énergie.",
@@ -605,6 +649,43 @@ const UNIDENTIFIED = "unidentified";
 
 // A device of the Energy dashboard is shown at first when it drew this much (kW).
 const DEVICE_NOTABLE_KW = 0.3;
+// The families of uses, in the order of the ring: neighbours stay apart for
+// colour-blind readers in this order, so it is not sorted by size.
+const FAMILIES = ["kitchen", "heating", "laundry", "leisure", "office", "vehicle", "other"];
+const USAGE_COLORS = {
+  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"],
+  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef"],
+};
+// What has no name: the unidentified part, and a family's smallest devices.
+const USAGE_REST = "#8c8c8c";
+const USAGE_OTHERS = "others";
+// Where the browser keeps the families left out of the ring.
+const USAGE_KEY = "tempo_planner.usage_hidden";
+
+function storedHidden() {
+  try {
+    const found = JSON.parse(localStorage.getItem(USAGE_KEY));
+    return Array.isArray(found) ? found : [];
+  } catch {
+    return [];
+  }
+}
+
+// A slice of a ring of radius 100, from and to in turns, clockwise from the top.
+function ringSlice(from, to, inner = 62, outer = 98) {
+  // A whole turn has no end apart from its start: just short of it.
+  const end = Math.min(to, from + 0.9999);
+  const at = (turn, r) => {
+    const angle = (turn - 0.25) * 2 * Math.PI;
+    return `${(r * Math.cos(angle)).toFixed(3)} ${(r * Math.sin(angle)).toFixed(3)}`;
+  };
+  const large = end - from > 0.5 ? 1 : 0;
+  return (
+    `M${at(from, outer)}A${outer} ${outer} 0 ${large} 1 ${at(end, outer)}` +
+    `L${at(end, inner)}A${inner} ${inner} 0 ${large} 0 ${at(from, inner)}Z`
+  );
+}
+
 // The devices shown or hidden by hand, kept in the browser.
 const DEVICES_KEY = "tempo_planner.chart_devices";
 
@@ -1198,6 +1279,11 @@ class TempoPlannerPanel extends LitElement {
     _setSaving: { state: true },
     _energyWidth: { state: true },
     _energyHover: { state: true },
+    // The ring of uses: the family opened, the slice pointed at, the families left out.
+    _usageOpen: { state: true },
+    _usageActive: { state: true },
+    _usageHidden: { state: true },
+    _usages: { state: true },
     _todayEnergy: { state: true },
     // The day the energy card shows; null: the day in progress.
     _todayDay: { state: true },
@@ -1227,6 +1313,9 @@ class TempoPlannerPanel extends LitElement {
     this._energyUnit = "kwh";
     this._energyWidth = 0;
     this._energyHover = null;
+    this._usageOpen = null;
+    this._usageActive = null;
+    this._usageHidden = storedHidden();
   }
 
   connectedCallback() {
@@ -1373,6 +1462,7 @@ class TempoPlannerPanel extends LitElement {
     this._energyScale = scale;
     this._energyAnchor = anchor;
     this._energyHover = null;
+    this._usageActive = null;
     const [first, last] = this._energyPeriod();
     this._energy = energyCache.get(`${first}|${last}`) ?? this._energy;
     this._loadEnergy();
@@ -1388,7 +1478,8 @@ class TempoPlannerPanel extends LitElement {
         first,
         last,
         hourly: this._energyScale === "day",
-        devices: this._energyScale === "day",
+        // Not over a year: a lot to read for a ring.
+        devices: this._energyScale !== "year",
       });
       data.key = key;
       energyCache.set(key, data);
@@ -2017,6 +2108,250 @@ class TempoPlannerPanel extends LitElement {
       </p>`;
   }
 
+  // --- Uses ---------------------------------------------------------------
+
+  // What each family used over the period, its devices within, in a fixed order.
+  _usageFamilies(e) {
+    const uses = new Map();
+    const parts = new Map();
+    for (const day of e.days) {
+      for (const u of day.devices || []) {
+        const into = u.parent ? parts : uses;
+        const found = into.get(u.id) || { id: u.id, name: u.name, parent: u.parent, kwh: 0, eur: 0 };
+        found.kwh += u.offpeak_kwh + u.peak_kwh;
+        found.eur += u.offpeak_eur + u.peak_eur;
+        into.set(u.id, found);
+      }
+    }
+    const colors = this.hass?.themes?.darkMode ? USAGE_COLORS.dark : USAGE_COLORS.light;
+    const families = FAMILIES.map((id, i) => ({
+      id,
+      name: this._t(`family_${id}`),
+      color: colors[i],
+      items: (e.families || [])
+        .filter((d) => d.family === id && uses.has(d.id))
+        .map((d) => ({
+          ...uses.get(d.id),
+          parts: [...parts.values()].filter((p) => p.parent === d.id).map((p) => p.name),
+        })),
+    }));
+    const rest = uses.get(UNIDENTIFIED);
+    if (rest) {
+      families.push({
+        id: UNIDENTIFIED,
+        name: this._t("energy_unidentified"),
+        color: USAGE_REST,
+        items: [{ ...rest, parts: [] }],
+      });
+    }
+    return families
+      .filter((f) => f.items.length)
+      .map((f) => ({
+        ...f,
+        kwh: f.items.reduce((sum, d) => sum + d.kwh, 0),
+        eur: f.items.reduce((sum, d) => sum + d.eur, 0),
+        opens: f.items.length > 1,
+      }));
+  }
+
+  // A family's devices as slices: the largest have a colour, the others share one.
+  _usageDevices(family) {
+    const colors = this.hass?.themes?.darkMode ? USAGE_COLORS.dark : USAGE_COLORS.light;
+    const bySize = [...family.items].sort((a, b) => b.kwh - a.kwh);
+    const large = new Set(
+      (bySize.length > colors.length ? bySize.slice(0, colors.length - 1) : bySize).map((d) => d.id),
+    );
+    const slices = family.items
+      .filter((d) => large.has(d.id))
+      .map((d, i) => ({ ...d, color: colors[i], opens: false }));
+    const others = bySize.filter((d) => !large.has(d.id));
+    if (others.length) {
+      slices.push({
+        id: USAGE_OTHERS,
+        name: this._t("usage_others"),
+        color: USAGE_REST,
+        kwh: others.reduce((sum, d) => sum + d.kwh, 0),
+        eur: others.reduce((sum, d) => sum + d.eur, 0),
+        parts: others.map((d) => d.name),
+        opens: false,
+      });
+    }
+    return slices;
+  }
+
+  _hideUsage(id) {
+    const hidden = this._usageHidden.includes(id)
+      ? this._usageHidden.filter((other) => other !== id)
+      : [...this._usageHidden, id];
+    this._usageHidden = hidden;
+    this._usageActive = null;
+    try {
+      localStorage.setItem(USAGE_KEY, JSON.stringify(hidden));
+    } catch {
+      // Not kept: the choice still holds until the panel closes.
+    }
+  }
+
+  // Open a family, or go back to them all (null). From the keyboard, the focus follows.
+  async _openUsage(id, ev) {
+    const from = this._usageOpen;
+    this._usageOpen = id;
+    this._usageActive = null;
+    if (ev?.detail !== 0) return;
+    await this.updateComplete;
+    this.shadowRoot
+      .querySelector(id ? ".usage-back" : `.usage-row[data-id="${from}"] .usage-name`)
+      ?.focus();
+  }
+
+  // A finger does not hover: its first tap shows the detail, the second opens.
+  _tapUsage(ev, slice) {
+    ev.stopPropagation();
+    if (this._usageTouch && this._usageActive !== slice.id) {
+      this._usageActive = slice.id;
+    } else if (slice.opens) {
+      this._openUsage(slice.id);
+    }
+  }
+
+  _renderUsages(e) {
+    const families = this._usageFamilies(e);
+    const whole = families.reduce((sum, f) => sum + f.kwh, 0);
+    if (!whole || families.every((f) => f.id === UNIDENTIFIED)) return nothing;
+    const open = families.find((f) => f.id === this._usageOpen && f.opens);
+    const rows = open ? this._usageDevices(open) : families;
+    const hidden = (s) => !open && this._usageHidden.includes(s.id);
+    const shown = rows.filter((s) => !hidden(s));
+    const total = plus(...shown);
+    const pct = (value, of) => {
+      const share = of > 0 ? (value / of) * 100 : 0;
+      return share > 0 && share < 1 ? "< 1" : String(Math.round(share));
+    };
+    let turn = 0;
+    const slices = shown
+      .filter((s) => s.kwh > 0)
+      .map((s) => {
+        const from = turn;
+        turn += s.kwh / total.kwh;
+        return { ...s, from, to: turn };
+      });
+    const active = slices.find((s) => s.id === this._usageActive);
+    const point = (id) => (ev) => {
+      if (ev.pointerType !== "touch") this._usageActive = id;
+    };
+    const left = rows.filter(hidden).map((s) => s.name);
+    const middle = html`<b>${this._kwh(total.kwh)}</b><span>${this._eur(total.eur)}</span>
+      <span class="muted">${open
+        ? html`<ha-icon icon="mdi:chevron-left"></ha-icon>${this._t("usage_back")}`
+        : left.length
+          ? nothing
+          : this._t("usage_all")}</span>`;
+    return html`<div class="card usages">
+      <h2>${open ? open.name : this._t("usage_title")}</h2>
+      ${open
+        ? html`<button class="link usage-back" @click=${(ev) => this._openUsage(null, ev)}>
+            ‹ ${this._t("usage_back")}
+          </button>`
+        : left.length
+          ? html`<p class="muted">${this._t("usage_without", { names: left.join(", ") })}</p>`
+          : nothing}
+      <div class="usage-body">
+        <div
+          class="ring"
+          @pointerdown=${(ev) => (this._usageTouch = ev.pointerType === "touch")}
+          @click=${() => (this._usageActive = null)}
+        >
+          <svg viewBox="-100 -100 200 200" aria-hidden="true">
+            ${slices.map(
+              (s) => svg`<path
+                d=${ringSlice(s.from, s.to)}
+                fill=${s.color}
+                class="${s.opens ? "opens" : ""} ${active && active.id !== s.id ? "dim" : ""}"
+                @pointerenter=${point(s.id)}
+                @pointerleave=${point(null)}
+                @click=${(ev) => this._tapUsage(ev, s)}
+              ></path>`,
+            )}
+          </svg>
+          ${open
+            ? html`<button class="ring-middle" tabindex="-1" @click=${() => this._openUsage(null)}>
+                ${middle}
+              </button>`
+            : html`<div class="ring-middle">
+                ${shown.length ? middle : html`<span class="muted">${this._t("usage_empty")}</span>`}
+              </div>`}
+          ${active ? this._renderUsageTip(active, open, pct, total.kwh, whole) : nothing}
+        </div>
+        <div class="usage-rows">
+          ${rows.map((s) => {
+            const off = hidden(s);
+            const text = html`<i class="key" style="background: ${s.color}"></i
+              ><span class="usage-label">${s.name}</span>
+              <span class="usage-value"><b>${this._kwh(s.kwh)}</b> · ${this._eur(s.eur)}</span>
+              <span class="usage-pct">${off ? "–" : `${pct(s.kwh, total.kwh)} %`}</span>`;
+            return html`<div
+              class="usage-row ${off ? "off" : ""} ${active?.id === s.id ? "active" : ""}"
+              data-id=${s.id}
+              @pointerenter=${point(s.id)}
+              @pointerleave=${point(null)}
+            >
+              ${s.opens && !off
+                ? html`<button
+                    class="usage-name"
+                    title=${this._t("usage_open")}
+                    @focus=${() => (this._usageActive = s.id)}
+                    @blur=${() => (this._usageActive = null)}
+                    @click=${(ev) => this._openUsage(s.id, ev)}
+                  >
+                    ${text}
+                  </button>`
+                : html`<div class="usage-name">${text}</div>`}
+              ${open
+                ? nothing
+                : html`<button
+                    class="usage-eye"
+                    aria-pressed=${off}
+                    title=${this._t(off ? "usage_show" : "usage_hide", { name: s.name })}
+                    aria-label=${this._t(off ? "usage_show" : "usage_hide", { name: s.name })}
+                    @click=${() => this._hideUsage(s.id)}
+                  >
+                    <ha-icon icon=${off ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon>
+                  </button>`}
+            </div>`;
+          })}
+        </div>
+      </div>
+      ${open ? nothing : html`<p class="muted note">${this._t("usage_help")}</p>`}
+    </div>`;
+  }
+
+  // The detail of the slice pointed at: beside it, or on a phone in the other half of the ring.
+  _renderUsageTip(s, open, pct, total, whole) {
+    const angle = ((s.from + s.to) / 2 - 0.25) * 2 * Math.PI;
+    const [x, y] = [50 + 40 * Math.cos(angle), 50 + 40 * Math.sin(angle)];
+    const place = this.narrow
+      ? `left: 50%; transform: translateX(-50%); ${y < 50 ? "top: 55%" : "top: auto; bottom: 55%"}`
+      : `left: calc(${x}% + 28px); ${y < 50 ? `top: ${y}%` : `top: auto; bottom: ${100 - y}%`}`;
+    const top = open || s.id === UNIDENTIFIED ? [] : [...s.items].sort((a, b) => b.kwh - a.kwh).slice(0, 3);
+    return html`<div class="tooltip usage-tip" style=${place}>
+      <div class="tip-time"><i class="key" style="background: ${s.color}"></i>${s.name}</div>
+      <div><b>${this._kwh(s.kwh)}</b> · ${this._eur(s.eur)}</div>
+      <div>
+        ${open
+          ? this._t("usage_share_family", {
+              pct: pct(s.kwh, total),
+              family: open.name,
+              all: pct(s.kwh, whole),
+            })
+          : this._t("usage_share", { pct: pct(s.kwh, total) })}
+      </div>
+      ${top.map((d) => html`<div class="muted">${d.name} <b>${this._kwh(d.kwh)}</b></div>`)}
+      ${open && s.parts.length
+        ? html`<div class="muted">${this._t("usage_includes", { names: s.parts.join(", ") })}</div>`
+        : nothing}
+    </div>`;
+  }
+
   // What each device of the Energy dashboard used on a day, the parts under their device.
   _renderDeviceUses(day) {
     const uses = day?.devices;
@@ -2608,6 +2943,7 @@ class TempoPlannerPanel extends LitElement {
             </div>
             ${e.billed?.length ? html`<div class="card">${this._renderBilled(e, e.days, true)}</div>` : nothing}
             ${this._renderEnergyHistory(e, first, last)}
+            ${this._renderUsages(e)}
             ${this._energyScale === "day" && e.days.length === 1 && e.days[0].devices?.length
               ? html`<div class="card">${this._renderDeviceUses(e.days[0])}</div>`
               : nothing}
@@ -3620,7 +3956,10 @@ class TempoPlannerPanel extends LitElement {
 
   async _loadSettings() {
     try {
-      this._settings = await this.hass.callWS({ type: "tempo_planner/settings/get" });
+      [this._settings, this._usages] = await Promise.all([
+        this.hass.callWS({ type: "tempo_planner/settings/get" }),
+        this.hass.callWS({ type: "tempo_planner/families/get" }),
+      ]);
     } catch (err) {
       this._error = err.message || String(err);
     }
@@ -3651,7 +3990,9 @@ class TempoPlannerPanel extends LitElement {
     if (!this._formsReady || !this._settings) return html`<div class="loading">…</div>`;
     return html`
       <p class="muted note">${this._t("settings_reload")}</p>
-      <div class="masonry">${SETTINGS_CARDS.map((card) => this._renderSettingsCard(card))}</div>
+      <div class="masonry">${SETTINGS_CARDS.map((card) =>
+        this._renderSettingsCard(card),
+      )}${this._renderUsageSettings()}</div>
     `;
   }
 
@@ -3717,6 +4058,80 @@ class TempoPlannerPanel extends LitElement {
         </button>
       </div>
     </div>`;
+  }
+
+  // The family of each device: saved apart, without a reload.
+  _renderUsageSettings() {
+    const { families, devices } = this._usages || {};
+    if (!devices?.length) return nothing;
+    const id = "usages";
+    const drafts = this._setDrafts || {};
+    const draft = drafts[id];
+    const error = this._setErrors?.[id];
+    const note = this._setNotes?.[id];
+    const saving = this._setSaving === id;
+    const options = families.map((value) => ({ value, label: this._t(`family_${value}`) }));
+    const names = Object.fromEntries(devices.map((d) => [d.id, d.name]));
+    return html`<div class="card settings-card">
+      <h2><ha-icon icon="mdi:chart-donut"></ha-icon> ${this._t("settings_usages")}</h2>
+      <p class="muted">${this._t("settings_usages_help")}</p>
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ ...Object.fromEntries(devices.map((d) => [d.id, d.family])), ...draft }}
+        .schema=${devices.map((d) => ({
+          name: d.id,
+          required: true,
+          selector: { select: { options, mode: "dropdown" } },
+        }))}
+        .computeLabel=${(field) => names[field.name]}
+        @value-changed=${(ev) => {
+          this._setDrafts = { ...drafts, [id]: ev.detail.value };
+          this._setNotes = { ...this._setNotes, [id]: null };
+        }}
+      ></ha-form>
+      ${error ? html`<div class="banner error">${this._t("error", { message: error })}</div>` : nothing}
+      <div class="actions">
+        ${note ? html`<span class="muted">${this._t(note)}</span>` : nothing}
+        <button
+          ?disabled=${!draft || saving}
+          @click=${() => {
+            const { [id]: _, ...rest } = drafts;
+            this._setDrafts = rest;
+            this._setErrors = { ...this._setErrors, [id]: null };
+          }}
+        >
+          ${this._t("cancel")}
+        </button>
+        <button class="primary" ?disabled=${!draft || saving} @click=${() => this._saveUsages(draft)}>
+          ${saving ? "…" : this._t("save")}
+        </button>
+      </div>
+    </div>`;
+  }
+
+  async _saveUsages(draft) {
+    const id = "usages";
+    this._setSaving = id;
+    this._setErrors = { ...this._setErrors, [id]: null };
+    try {
+      const known = new Set(this._usages.devices.map((d) => d.id));
+      const families = Object.fromEntries(
+        Object.entries(draft).filter(([device, family]) => known.has(device) && family),
+      );
+      const result = await this.hass.callWS({ type: "tempo_planner/families/save", families });
+      this._usages = { ...this._usages, devices: result.devices };
+      // The Energy tab reads them again.
+      energyCache.clear();
+      this._energy = null;
+      this._energyAt = 0;
+      const { [id]: _, ...rest } = this._setDrafts || {};
+      this._setDrafts = rest;
+      this._setNotes = { ...this._setNotes, [id]: "saved" };
+    } catch (err) {
+      this._setErrors = { ...this._setErrors, [id]: err.message || String(err) };
+    } finally {
+      this._setSaving = null;
+    }
   }
 
   _renderPowerSettings(draft, change) {
@@ -4475,6 +4890,143 @@ class TempoPlannerPanel extends LitElement {
       gap: 12px;
       padding: 4px 0;
       font-variant-numeric: tabular-nums;
+    }
+    .usage-body {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px 32px;
+      margin: 8px 0;
+    }
+    .ring {
+      position: relative;
+      flex: none;
+      width: 240px;
+      height: 240px;
+      margin: 0 auto;
+    }
+    .ring svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .ring path {
+      stroke: var(--card-background-color, #fff);
+      stroke-width: 1.7;
+      transition: opacity 0.15s;
+    }
+    .ring path.opens {
+      cursor: pointer;
+    }
+    .ring path.dim {
+      opacity: 0.35;
+    }
+    .ring-middle {
+      position: absolute;
+      inset: 22%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: center;
+      line-height: 1.4;
+    }
+    button.ring-middle {
+      cursor: pointer;
+    }
+    .ring-middle b {
+      font-size: 20px;
+      font-weight: 500;
+    }
+    .ring-middle .muted {
+      font-size: 12px;
+    }
+    .ring-middle ha-icon {
+      --mdc-icon-size: 14px;
+    }
+    .usage-tip {
+      width: max-content;
+      max-width: 220px;
+      white-space: normal;
+      z-index: 2;
+    }
+    .usage-tip b {
+      white-space: nowrap;
+    }
+    .usage-rows {
+      flex: 1 1 300px;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .usage-row {
+      display: flex;
+      align-items: center;
+      border-radius: 8px;
+    }
+    .usage-row.active {
+      background: var(--secondary-background-color);
+    }
+    .usage-name {
+      flex: 1;
+      min-width: 0;
+      min-height: 36px;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 4px 8px;
+      border: none;
+      border-radius: 8px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+    }
+    button.usage-name {
+      cursor: pointer;
+    }
+    .usage-name .key {
+      flex: none;
+      margin: 0;
+    }
+    .usage-label {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    button.usage-name .usage-label {
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
+    }
+    .usage-value {
+      white-space: nowrap;
+    }
+    .usage-pct {
+      flex: none;
+      width: 3.4em;
+      text-align: right;
+    }
+    .usage-row.off .usage-name {
+      opacity: 0.5;
+    }
+    .usage-eye {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--secondary-text-color);
+      cursor: pointer;
+    }
+    .usage-eye ha-icon {
+      --mdc-icon-size: 18px;
     }
     .devices-used {
       margin-top: 12px;

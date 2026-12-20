@@ -35,6 +35,7 @@ from .energy import (
 )
 from .planner import DEFAULT_PRICES, Color, Settings, price_key, tempo_day
 from .shedding import Behaviour
+from .usages import described
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ async def async_energy_history(
     )
     for day in days:
         day.billed = billed.get(day.day)
+    families = await async_device_families(hass, coordinator) if devices and kind else []
     return {
         "source": kind,
         "entities": meters.get("grid", []),
@@ -133,6 +135,8 @@ async def async_energy_history(
             for day in days
         ],
         **({"hours": [hour.to_dict() for hour in hours]} if hourly else {}),
+        # Each device's family of uses, in the dashboard's order.
+        **({"families": families} if devices else {}),
     }
 
 
@@ -155,7 +159,7 @@ async def _async_device_uses(
     calendar: bool = False,
 ) -> dict[date, list[DeviceUse]]:
     """What each device of the Energy dashboard used on each day."""
-    if not days or not (devices := await _async_devices(hass)):
+    if not days or not (devices := await async_devices(hass)):
         return {}
     start, end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
     rows = await _async_changes(hass, sorted({d.id for d in devices}), start, end)
@@ -249,7 +253,15 @@ def _bounds(
     )
 
 
-async def _async_devices(hass: HomeAssistant) -> list[Device]:
+async def async_device_families(
+    hass: HomeAssistant, coordinator: TempoPlannerCoordinator
+) -> list[dict[str, Any]]:
+    """The Energy dashboard's devices, each with its family of uses."""
+    chosen = entry_config(coordinator.config_entry).get(const.CONF_FAMILIES) or {}
+    return described(await async_devices(hass), chosen)
+
+
+async def async_devices(hass: HomeAssistant) -> list[Device]:
     """The Energy dashboard's devices, with their energy meter."""
     if "energy" not in hass.config.components:
         return []

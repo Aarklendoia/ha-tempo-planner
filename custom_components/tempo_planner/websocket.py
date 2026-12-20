@@ -16,11 +16,12 @@ from .announcements import AnnouncementSettings, Channel
 from .config_flow import config_errors, config_schema, config_values, keep_secret
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .dishwasher import DishwasherSettings
-from .energy_history import async_energy_history
+from .energy_history import async_device_families, async_devices, async_energy_history
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color
 from .power_history import async_power_history
 from .shedding import Appliance, Behaviour, Hours, problems
+from .usages import Family, to_keep
 
 _APPLIANCE = vol.Schema(
     {
@@ -117,6 +118,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_dishwasher_save)
     websocket_api.async_register_command(hass, ws_settings_get)
     websocket_api.async_register_command(hass, ws_settings_save)
+    websocket_api.async_register_command(hass, ws_families_get)
+    websocket_api.async_register_command(hass, ws_families_save)
 
 
 def _coordinator(hass: HomeAssistant) -> TempoPlannerCoordinator | None:
@@ -319,6 +322,9 @@ async def ws_settings_save(
     if errors := config_errors(values):
         connection.send_error(msg["id"], "invalid_settings", ", ".join(errors.values()))
         return
+    # Saved apart, with the devices.
+    if families := entry_config(entry).get(const.CONF_FAMILIES):
+        values[const.CONF_FAMILIES] = families
     # All in the options: an entity cleared there must not come back from the data.
     hass.config_entries.async_update_entry(entry, data={}, options=values)
     await hass.config_entries.async_reload(entry.entry_id)
@@ -479,3 +485,46 @@ async def ws_dishwasher_save(
         return
     settings = await coordinator.dishwasher.async_save(data)
     connection.send_result(msg["id"], {"dishwasher": settings.to_dict()})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "tempo_planner/families/get"})
+@websocket_api.async_response
+async def ws_families_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The families of uses, and the one of each of the Energy dashboard's devices."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "families": [str(f) for f in Family],
+            "devices": await async_device_families(hass, coordinator),
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "tempo_planner/families/save",
+        vol.Required("families"): {cv.string: vol.In([str(f) for f in Family])},
+    }
+)
+@websocket_api.async_response
+async def ws_families_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The families of some devices chosen; nothing to reload, they are read on demand."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    entry = coordinator.config_entry
+    devices = await async_devices(hass)
+    kept = to_keep(devices, msg["families"], entry_config(entry).get(const.CONF_FAMILIES) or {})
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, const.CONF_FAMILIES: kept}
+    )
+    connection.send_result(msg["id"], {"devices": await async_device_families(hass, coordinator)})
