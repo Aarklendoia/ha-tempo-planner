@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
@@ -17,6 +18,7 @@ from .chart import on_intervals
 from .conso import statistic_id
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .energy import (
+    Billed,
     DayEnergy,
     Device,
     DeviceUse,
@@ -94,35 +96,18 @@ async def async_energy_history(
         if devices and kind
         else {}
     )
-    billed_meters = _billed_meters(coordinator)
-    if days and billed_meters:
-        billed_start, billed_end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
-        billed_rows = await _async_changes(
-            hass, sorted(set(billed_meters.values())), billed_start, billed_end
-        )
-        billed = billed_by_day(
-            {key: billed_rows.get(meter, []) for key, meter in billed_meters.items()},
-            color_of,
-            settings,
-            prices,
-            calendar,
-        )
-        if not calendar and billed_meters.get("blue_peak") == statistic_id("blue_peak"):
-            # Enedis' registers come by calendar day: a Tempo day is whole once
-            # the next calendar day, with the end of its night, is read.
-            read_through = max(
-                (start.date() for rows in billed_rows.values() for start, _ in rows), default=None
-            )
-            billed = {
-                day: value for day, value in billed.items() if read_through and day < read_through
-            }
-        for day in days:
-            day.billed = billed.get(day.day)
+    billed_ids, billed = (
+        await _async_billed(hass, coordinator, days, color_of, prices, calendar, now)
+        if days
+        else (_billed_ids(coordinator), {})
+    )
+    for day in days:
+        day.billed = billed.get(day.day)
     return {
         "source": kind,
         "entities": meters.get("grid", []),
         # The billed meters the days are compared with.
-        "billed": sorted(set(billed_meters.values())),
+        "billed": billed_ids,
         # What the house has besides the grid: their series are left out otherwise.
         "solar": bool(meters.get("solar")),
         "battery": bool(meters.get("charge") or meters.get("discharge")),
@@ -178,18 +163,79 @@ async def _async_device_uses(
 
 
 def _billed_meters(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
-    """The billed meters set, by register, period or total; none unless all of a form are.
-
-    Without them, the registers read from Enedis with a Conso API token.
-    """
+    """The billed meters set, by register, period or total; none unless all of a form are."""
     config = entry_config(coordinator.config_entry)
     for keys in const.BILLED_FORMS:
         found = {key: meter for key in keys if (meter := config.get(const.CONF_BILLED[key]))}
         if len(found) == len(keys):
             return found
-    if config.get(const.CONF_CONSO_TOKEN):
+    return {}
+
+
+def _enedis_registers(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
+    """The registers read from Enedis with a Conso API token, if there is one."""
+    if entry_config(coordinator.config_entry).get(const.CONF_CONSO_TOKEN):
         return {key: statistic_id(key) for key in const.PRICE_KEYS}
     return {}
+
+
+def _billed_ids(coordinator: TempoPlannerCoordinator) -> list[str]:
+    """Every meter the days may be compared with."""
+    return sorted({*_billed_meters(coordinator).values(), *_enedis_registers(coordinator).values()})
+
+
+async def _async_billed(
+    hass: HomeAssistant,
+    coordinator: TempoPlannerCoordinator,
+    days: list[DayEnergy],
+    color_of: Callable[[date], Color],
+    prices: dict[str, float],
+    calendar: bool,
+    now: datetime,
+) -> tuple[list[str], dict[date, Billed]]:
+    """The billed meters, and what they counted on each day.
+
+    The meters set, from their first whole day on; before it, the registers
+    read from Enedis. The day the meters start in is not whole: it waits for
+    Enedis rather than show a difference that is not one.
+    """
+    settings = coordinator.settings
+    chosen = _billed_meters(coordinator)
+    enedis = _enedis_registers(coordinator)
+    start, end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
+    # Read from before the days asked for: a gap of a few hours at their start
+    # is not taken for the meters' first reading.
+    chosen_rows = await _async_changes(
+        hass, sorted(set(chosen.values())), start - BATTERY_LEAD, end
+    )
+    enedis_rows = await _async_changes(hass, sorted(enedis.values()), start, end)
+
+    def by_day(
+        meters: dict[str, str], rows: dict[str, list[tuple[datetime, float]]]
+    ) -> dict[date, Billed]:
+        return billed_by_day(
+            {key: rows.get(meter, []) for key, meter in meters.items()},
+            color_of,
+            settings,
+            prices,
+            calendar,
+        )
+
+    billed = by_day(enedis, enedis_rows)
+    if not calendar:
+        # Enedis' registers come by calendar day: a Tempo day is whole once
+        # the next calendar day, with the end of its night, is read.
+        read_through = max(
+            (at.date() for rows in enedis_rows.values() for at, _ in rows), default=None
+        )
+        billed = {day: b for day, b in billed.items() if read_through and day < read_through}
+    if since := min((rows[0][0] for rows in chosen_rows.values() if rows), default=None):
+        billed |= {
+            day: value
+            for day, value in by_day(chosen, chosen_rows).items()
+            if _bounds(day, day, settings, calendar, now)[0] >= since
+        }
+    return _billed_ids(coordinator), billed
 
 
 def _bounds(
@@ -359,8 +405,12 @@ async def _async_sources(
 ) -> tuple[str | None, dict[str, list[str]]]:
     """The meters of the Energy dashboard, by field of Flows.
 
-    Without a grid there, the house meter of the setup, alone.
+    The grid meter of the setup, if any, replaces the dashboard's. Without a
+    grid, the house meter of the setup, alone.
     """
+    config = entry_config(coordinator.config_entry)
+    own_grid = config.get(const.CONF_GRID_ENERGY)
+    source = "own_grid" if own_grid else "grid"
     if "energy" in hass.config.components:
         try:
             from homeassistant.components.energy.data import async_get_manager
@@ -373,23 +423,27 @@ async def _async_sources(
                 "solar": (("solar", "stat_energy_from"),),
                 "battery": (("discharge", "stat_energy_from"), ("charge", "stat_energy_to")),
             }
-            for source in (manager.data or {}).get("energy_sources", []):
-                for name, key in pairs.get(source.get("type"), ()):
-                    if stat := source.get(key):
+            for item in (manager.data or {}).get("energy_sources", []):
+                for name, key in pairs.get(item.get("type"), ()):
+                    if stat := item.get(key):
                         found[name].add(stat)
                 # Older Home Assistant: lists of import and export meters.
                 for name, flows in (("grid", "flow_from"), ("export", "flow_to")):
-                    for flow in source.get(flows, []):
+                    for flow in item.get(flows, []):
                         if stat := flow.get(f"stat_energy_{flows.removeprefix('flow_')}"):
                             found[name].add(stat)
+            if own_grid:
+                found["grid"] = {own_grid}
             if found["grid"]:
                 # The car's charging, from the setup: the dashboard's devices are not told apart.
-                if car := entry_config(coordinator.config_entry).get(const.CONF_CAR_ENERGY):
+                if car := config.get(const.CONF_CAR_ENERGY):
                     found["car"] = {car}
-                return "grid", {name: sorted(ids) for name, ids in found.items() if ids}
+                return source, {name: sorted(ids) for name, ids in found.items() if ids}
         except Exception:  # noqa: BLE001 - the house meter will do
             _LOGGER.debug("Cannot read the Energy dashboard's meters", exc_info=True)
-    if house := entry_config(coordinator.config_entry).get(const.CONF_HOUSE_ENERGY):
+    if own_grid:
+        return source, {"grid": [own_grid]}
+    if house := config.get(const.CONF_HOUSE_ENERGY):
         return "house", {"grid": [house]}
     return None, {}
 

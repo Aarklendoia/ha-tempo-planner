@@ -436,3 +436,53 @@ async def test_registers_compared_with_the_energy(
     # and its own blue evening.
     result = await async_energy_history(hass, entry.runtime_data, date(2026, 11, 22), calendar=True)
     assert by_day(result)["2026-11-22"]["billed_offpeak_kwh"] == 6 + 2
+
+
+async def test_enedis_before_the_meters_first_whole_day(
+    recorder_mock, hass: HomeAssistant, house
+) -> None:
+    """A TIC module's registers start during the 21st: Enedis gives it, they give the 22nd."""
+    tic = {const.CONF_BILLED[key]: f"sensor.tic_{key}" for key in CLASSES.values()}
+    entry = await setup_planner(hass, conso_api_token=token(), **tic)
+    import_hours(hass, {20: 1.0, 21: 1.0, 22: 1.0})
+    for key in CLASSES.values():
+        kwh = 2.0 if key == "white_peak" else 0.0
+        import_hours(hass, {21: kwh}, statistic_id=f"sensor.tic_{key}", hours=range(9, 48))
+    await async_wait_recording_done(hass)
+    runtime = entry.runtime_data
+    first = date(2026, 11, 20)
+
+    # Enedis has not given the 21st yet: no comparison, rather than a part of it.
+    days = by_day(await async_energy_history(hass, runtime, first))
+    assert "billed_peak_kwh" not in days["2026-11-20"]
+    assert "billed_peak_kwh" not in days["2026-11-21"]
+    # 18 hours recorded from 06:00, all in the white peak register.
+    assert days["2026-11-22"]["billed_peak_kwh"] == 36
+
+    found = parse_index(
+        answer(
+            index(
+                d2026_11_20={},
+                d2026_11_21={"BCHP": 5000, "BCHC": 1000},
+                d2026_11_22={"BCHP": 22000, "BCHC": 9000},
+                d2026_11_23={"BCHP": 99000, "BCHC": 17000},
+            )
+        )
+    )
+    await async_import(hass, found, lambda _: Color.WHITE, runtime.settings)
+    await async_wait_recording_done(hass)
+    result = await async_energy_history(hass, runtime, first)
+    assert set(result["billed"]) == {*tic.values(), *map(statistic_id, CLASSES.values())}
+    days = by_day(result)
+    assert days["2026-11-20"]["billed_peak_kwh"] == 4
+    assert days["2026-11-21"]["billed_peak_kwh"] == 17
+    assert days["2026-11-22"]["billed_peak_kwh"] == 36
+    # Asked for alone, the same.
+    for day in ("2026-11-21", "2026-11-22"):
+        alone = await async_energy_history(
+            hass, runtime, date.fromisoformat(day), date.fromisoformat(day)
+        )
+        assert by_day(alone)[day]["billed_peak_kwh"] == days[day]["billed_peak_kwh"]
+    # By calendar day too, the 21st is Enedis'.
+    result = await async_energy_history(hass, runtime, first, calendar=True)
+    assert by_day(result)["2026-11-21"]["billed_peak_kwh"] == 17
