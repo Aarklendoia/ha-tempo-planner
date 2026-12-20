@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.37.1...v0.38.0) (2026-12-20)
+
+
+### Features
+
+* breakdown of uses by family, in a ring ([#166](https://github.com/Aarklendoia/ha-tempo-planner/issues/166)) ([b1f5fdd](https://github.com/Aarklendoia/ha-tempo-planner/commit/b1f5fddddb82df38f8b8afdd08d1a702be835577))
+
 ## [0.37.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.37.0...v0.37.1) (2026-12-20)
 
 
