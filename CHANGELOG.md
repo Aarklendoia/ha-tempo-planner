@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.38.0...v0.39.0) (2026-12-20)
+
+
+### Features
+
+* a Uses tab, its ring split by off-peak and peak hours ([#168](https://github.com/Aarklendoia/ha-tempo-planner/issues/168)) ([fedef4e](https://github.com/Aarklendoia/ha-tempo-planner/commit/fedef4e00bef54e5c89d8c31440183b6479e8adc))
+
 ## [0.38.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.37.1...v0.38.0) (2026-12-20)
 
 
