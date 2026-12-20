@@ -284,6 +284,9 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             if charging is None
             else self._charging([(dt_util.now(), charging)])[0][1],
             "car_plug_tonight": plan.car_plug_tonight if plan else None,
+            # The charge planned tonight, and what the car charges to.
+            "car_start": plan.car.start.isoformat() if plan and plan.car else None,
+            "car_target_pct": inputs.car_target_pct or self._settings.car_target_pct,
             "dishwasher_start": plan.dishwasher.start.isoformat()
             if plan and plan.dishwasher
             else None,

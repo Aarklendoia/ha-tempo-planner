@@ -172,7 +172,7 @@ dépasse la puissance que vous autorisez.
 | Début / Fin de charge de la voiture | le créneau de la voiture |
 | Départ / Fin du lave-vaisselle | le créneau du lave-vaisselle (`mode` : `night` ou `solar`) |
 | Objectif de charge conseillé | jusqu'où charger la voiture ce soir, % ; attributs : `advice`, son explication (`explanation`), le prochain voyage (`trip`) et l'énergie quotidienne de la voiture (`daily_energy`) |
-| Brancher la voiture ce soir (binaire) | actif quand le conseil de ce soir vaut une charge (au moins la charge minimale de la voiture) |
+| Brancher la voiture ce soir (binaire) | actif quand le conseil de ce soir vaut une charge (au moins la charge minimale de la voiture) et que la voiture n'est pas déjà branchée |
 | Recharge solaire de la voiture demain | énergie que la voiture peut prendre au surplus de demain, kWh ; attributs : fenêtre `start` et `end`, énergie revendue sans la voiture (`sold_energy`), part minimale de la puissance de la voiture que le surplus doit couvrir (`min_share`), % |
 | Consommation en heures pleines de la veille | mesurée sur le dernier jour Tempo écoulé, kWh ; attributs : `day`, `color`, la prévision (`forecast`) figée au début de sa nuit, l'écart (`error` : prévision − mesure), l'écart moyen absolu (`mean_abs_error`) sur les 14 derniers jours examinés |
 | Batterie la nuit dernière | le plan face à la batterie pendant la nuit d'avant ce jour : `agreed_charge`, `agreed_idle`, `planner_only` ou `battery_only` (une hausse de 5 points ou plus compte comme une charge) ; attributs : les niveaux au début, au plus haut et à la fin, et le taux d'accord (`agreement`) sur les 14 dernières nuits |

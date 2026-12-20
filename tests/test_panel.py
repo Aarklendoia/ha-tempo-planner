@@ -100,6 +100,10 @@ async def test_subscribe(hass: HomeAssistant, house, hass_ws_client) -> None:
     # Tempo sensors: the days left counted (today blue, tomorrow white).
     home = snapshot["house"]
     assert (home["battery_soc"], home["car_soc"], home["car_plugged"]) == (20, 50, True)
+    # Its charge is planned, so it is not to plug in.
+    assert home["car_plug_tonight"] is False
+    assert home["car_start"] == "2026-11-23T22:00:00+01:00"
+    assert home["car_target_pct"] == 80
     assert home["dishwasher_start"] is not None
     assert (home["red_left"], home["white_left"], home["days_left_source"]) == (22, 42, "count")
 
