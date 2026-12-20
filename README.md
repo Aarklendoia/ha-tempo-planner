@@ -307,15 +307,19 @@ consommé en plus de ses appareils mesurés. Les flèches de la carte *Énergie 
 jour* remontent aux jours précédents ; *Détail* ouvre l'onglet *Énergie* sur le
 jour affiché.
 
-**Répartition des usages** : l'onglet *Énergie*, sur un jour, une semaine ou un
+**Répartition des usages** : l'onglet *Usages*, sur un jour, une semaine ou un
 mois, montre en anneau ce que chaque famille d'usages a consommé (cuisine,
 chauffage et eau chaude, linge, loisirs, bureau et réseau, véhicule, autres), plus
-*Non identifié*. Survoler une part donne son détail ; cliquer dessus la remplace
-par la répartition entre ses appareils (au doigt : un appui pour le détail, un
-second pour l'ouvrir). L'œil de la légende écarte une famille, le chauffage en
-hiver par exemple, et les parts sont recalculées sans elle. Les familles sont
-proposées d'après le nom des appareils et se corrigent dans l'onglet *Réglages*,
-carte *Familles d'usages*. Un appareil inclus dans un autre est compté avec lui.
+*Non identifié*. Du centre vers le bord : la famille, ses heures creuses en
+clair, ses heures pleines en foncé, chacune aux couleurs des jours Tempo. Plus un
+sous-anneau est épais, plus sa part est grande. Le tout se lit en kWh ou en
+euros, aux tarifs du jour. Survoler une part donne son détail ; cliquer dessus la
+remplace par la répartition entre ses appareils (au doigt : un appui pour le
+détail, un second pour l'ouvrir). L'œil de la légende écarte une famille, le
+chauffage en hiver par exemple, et les parts sont recalculées sans elle. Les
+familles sont proposées d'après le nom des appareils et se corrigent dans
+l'onglet *Réglages*, carte *Familles d'usages*. Un appareil inclus dans un autre
+est compté avec lui.
 
 **Comparer avec la facture** : avec des *compteurs facturés* (onglet
 *Réglages*), la carte *Énergie du jour* et l'onglet *Énergie* mettent côte à côte,
@@ -682,9 +686,11 @@ starts a new appliance from it. The energy of the day, today or a past one, coun
 calendar day (midnight to midnight, as Enedis counts it), is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
-Over a day, a week or a month, a ring shows what each family of uses took
-(kitchen, heating, leisure…): hover a slice for its detail, click it for its
-devices, leave a family out with the eye. The families are guessed from the
+In the *Uses* tab, over a day, a week or a month, a ring shows what each family
+of uses took (kitchen, heating, leisure…), in kWh or euros: from the centre, the
+family, its off-peak hours (light) and its peak hours (dark), in the colours of
+the Tempo days; the thicker, the more used. Hover a slice for its detail, click
+it for its devices, leave a family out with the eye. The families are guessed from the
 devices' names and corrected in the *Settings* tab.
 With *billed meters* (the Linky's six Tempo registers read from Enedis once a
 day with a [Conso API](https://conso.boris.sh) token, the consumption an Enedis

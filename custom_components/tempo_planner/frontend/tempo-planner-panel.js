@@ -182,10 +182,20 @@ const TEXTS = {
     announce_summary_help:
       "When the peak hours end ({time}): what they cost, what was saved and the devices that used the most. Sent to the notification targets, once per day of the colours chosen.",
     field_summary_enabled: "End-of-day summary",
+    usages: "Uses",
     usage_title: "Breakdown of uses",
+    usage_days: "Days",
+    usage_offpeak: "off-peak",
+    usage_peak: "peak",
+    usage_day_blue: "Blue",
+    usage_day_white: "White",
+    usage_day_red: "Red",
+    usage_day_unknown: "Unknown",
+    usage_red_peak: "Red peak hours: {kwh} % of the energy, {eur} % of the cost.",
+    usage_none: "No device of the Energy dashboard used anything over this period. Add your devices there to see their uses here.",
     usage_back: "All families",
     usage_all: "Whole house",
-    usage_help: "Click a family to see its devices; the eye leaves one out. Sort the devices into families in the Settings tab.",
+    usage_help: "From the centre: the families, their off-peak hours (light), their peak hours (dark); the thicker, the more used. Click a family to see its devices; the eye leaves one out. Sort the devices into families in the Settings tab.",
     usage_empty: "Every family is hidden.",
     usage_share: "{pct} %",
     usage_share_family: "{pct} % of {family}, {all} % of the house",
@@ -203,7 +213,7 @@ const TEXTS = {
     family_vehicle: "Vehicle",
     family_other: "Other",
     settings_usages: "Families of uses",
-    settings_usages_help: "How the Energy tab groups the Energy dashboard's devices. Guessed from their names; a device included in another one follows it.",
+    settings_usages_help: "How the Uses tab groups the Energy dashboard's devices. Guessed from their names; a device included in another one follows it.",
     energy_devices_title: "What used it",
     energy_devices_share: "Shares of the {kwh} the house used, battery and solar included.",
     energy_devices_help: "The Energy dashboard's devices, valued at the day's price, wherever their energy came from.",
@@ -484,10 +494,20 @@ const TEXTS = {
     announce_summary_help:
       "À la fin des heures pleines ({time}) : ce qu'elles ont coûté, ce qui a été économisé et les appareils qui ont le plus consommé. Envoyé aux destinataires des notifications, une fois par jour des couleurs choisies.",
     field_summary_enabled: "Bilan de fin de journée",
+    usages: "Usages",
     usage_title: "Répartition des usages",
+    usage_days: "Jours",
+    usage_offpeak: "heures creuses",
+    usage_peak: "heures pleines",
+    usage_day_blue: "Bleus",
+    usage_day_white: "Blancs",
+    usage_day_red: "Rouges",
+    usage_day_unknown: "Inconnus",
+    usage_red_peak: "Heures pleines rouges : {kwh} % de l'énergie, {eur} % du coût.",
+    usage_none: "Aucun appareil du tableau de bord Énergie n'a consommé sur cette période. Ajoutez-y vos appareils pour voir leurs usages ici.",
     usage_back: "Toutes les familles",
     usage_all: "Toute la maison",
-    usage_help: "Cliquez sur une famille pour voir ses appareils ; l'œil en écarte une. Les appareils se rangent par famille dans l'onglet Réglages.",
+    usage_help: "Du centre vers le bord : les familles, leurs heures creuses (clair), leurs heures pleines (foncé) ; plus c'est épais, plus la part est grande. Cliquez sur une famille pour voir ses appareils ; l'œil en écarte une. Les appareils se rangent par famille dans l'onglet Réglages.",
     usage_empty: "Toutes les familles sont masquées.",
     usage_share: "{pct} %",
     usage_share_family: "{pct} % de {family}, {all} % de la maison",
@@ -505,7 +525,7 @@ const TEXTS = {
     family_vehicle: "Véhicule",
     family_other: "Autres",
     settings_usages: "Familles d'usages",
-    settings_usages_help: "Comment l'onglet Énergie regroupe les appareils du tableau de bord Énergie. Proposé d'après leur nom ; un appareil inclus dans un autre le suit.",
+    settings_usages_help: "Comment l'onglet Usages regroupe les appareils du tableau de bord Énergie. Proposé d'après leur nom ; un appareil inclus dans un autre le suit.",
     energy_devices_title: "Ce qui a consommé",
     energy_devices_share: "Parts des {kwh} consommés par la maison, batterie et solaire compris.",
     energy_devices_help: "Les appareils du tableau Énergie, valorisés au tarif du jour, d'où que vienne leur énergie.",
@@ -652,10 +672,17 @@ const DEVICE_NOTABLE_KW = 0.3;
 // The families of uses, in the order of the ring: neighbours stay apart for
 // colour-blind readers in this order, so it is not sorted by size.
 const FAMILIES = ["kitchen", "heating", "laundry", "leisure", "office", "vehicle", "other"];
+// Neither blue nor red: around them, these say the Tempo colour of the day.
 const USAGE_COLORS = {
-  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"],
-  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef"],
+  light: ["#6a4ce2", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#b0409a"],
+  dark: ["#9887ef", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#b0409a"],
 };
+// The scales of the Uses tab: not a year, a lot to read for a ring.
+const USAGE_SCALES = ["day", "week", "month"];
+const DAY_KINDS = ["blue", "white", "red", "unknown"];
+// The rings of a slice, of 100: its family, then its off-peak and peak hours.
+const RING_FAMILY = [43, 53];
+const RING_HOURS = [55, 98];
 // What has no name: the unidentified part, and a family's smallest devices.
 const USAGE_REST = "#8c8c8c";
 const USAGE_OTHERS = "others";
@@ -672,7 +699,7 @@ function storedHidden() {
 }
 
 // A slice of a ring of radius 100, from and to in turns, clockwise from the top.
-function ringSlice(from, to, inner = 62, outer = 98) {
+function ringSlice(from, to, inner, outer) {
   // A whole turn has no end apart from its start: just short of it.
   const end = Math.min(to, from + 0.9999);
   const at = (turn, r) => {
@@ -684,6 +711,28 @@ function ringSlice(from, to, inner = 62, outer = 98) {
     `M${at(from, outer)}A${outer} ${outer} 0 ${large} 1 ${at(end, outer)}` +
     `L${at(end, inner)}A${inner} ${inner} 0 ${large} 0 ${at(from, inner)}Z`
   );
+}
+
+// The radius between the off-peak and the peak ring: the areas follow their
+// shares. A sliver stays visible when one is next to nothing.
+function ringCut(offpeak) {
+  const [lo, hi] = RING_HOURS;
+  if (offpeak <= 0) return lo;
+  if (offpeak >= 1) return hi;
+  return Math.min(hi - 2, Math.max(lo + 2, Math.sqrt(lo * lo + offpeak * (hi * hi - lo * lo))));
+}
+
+// What uses took, by tranche ("blue_offpeak"…).
+function addTranches(...all) {
+  const sum = {};
+  for (const tranches of all) {
+    for (const [key, { kwh, eur }] of Object.entries(tranches)) {
+      sum[key] ??= { kwh: 0, eur: 0 };
+      sum[key].kwh += kwh;
+      sum[key].eur += eur;
+    }
+  }
+  return sum;
 }
 
 // The devices shown or hidden by hand, kept in the browser.
@@ -1345,8 +1394,9 @@ class TempoPlannerPanel extends LitElement {
     } else if (!wanted) {
       this._stopChart();
     }
-    // The energy refreshes every five minutes while its tab shows it.
-    if (this._tab === "energy" && !this._energyTimer) {
+    // The energy refreshes every five minutes while a tab shows it.
+    const energy = this._tab === "energy" || this._tab === "usages";
+    if (energy && !this._energyTimer) {
       if (!this._energy) {
         const [first, last] = this._energyPeriod();
         this._energy = energyCache.get(`${first}|${last}`) ?? null;
@@ -1358,7 +1408,7 @@ class TempoPlannerPanel extends LitElement {
         const today = this._tempoToday();
         if (first <= today && today <= last) this._loadEnergy();
       }, 300000);
-    } else if (this._tab !== "energy") {
+    } else if (!energy) {
       this._stopEnergy();
     }
     // Today's energy on the Now tab, every five minutes.
@@ -1468,6 +1518,11 @@ class TempoPlannerPanel extends LitElement {
     this._loadEnergy();
   }
 
+  // Read for what shows them only: the Uses tab, and a day of the Energy tab.
+  _wantsDevices() {
+    return this._tab === "usages" || this._energyScale === "day";
+  }
+
   async _loadEnergy() {
     const [first, last] = this._energyPeriod();
     const key = `${first}|${last}`;
@@ -1478,14 +1533,14 @@ class TempoPlannerPanel extends LitElement {
         first,
         last,
         hourly: this._energyScale === "day",
-        // Not over a year: a lot to read for a ring.
-        devices: this._energyScale !== "year",
+        devices: this._wantsDevices(),
       });
       data.key = key;
       energyCache.set(key, data);
-      // The period may have changed meanwhile.
+      // The period may have changed meanwhile, or the tab, that wants the devices.
       const [nowFirst, nowLast] = this._energyPeriod();
-      if (key === `${nowFirst}|${nowLast}`) this._energy = data;
+      const enough = data.families || !this._wantsDevices();
+      if (key === `${nowFirst}|${nowLast}` && enough) this._energy = data;
       this._energyAt = Date.now();
       this._energyError = null;
     } catch (err) {
@@ -1574,7 +1629,7 @@ class TempoPlannerPanel extends LitElement {
         <div class="title">Tempo Planner</div>
       </div>
       <div class="tabs" role="tablist">
-        ${["now", "energy", "appliances", "announcements", "settings"].map(
+        ${["now", "energy", "usages", "appliances", "announcements", "settings"].map(
           (tab) => html`
             <button
               role="tab"
@@ -1597,6 +1652,8 @@ class TempoPlannerPanel extends LitElement {
             ? this._renderNow()
             : this._tab === "energy"
               ? this._renderEnergy()
+              : this._tab === "usages"
+              ? this._renderUsagesTab()
               : this._tab === "appliances"
               ? this._renderAppliances()
               : this._tab === "settings"
@@ -2117,9 +2174,12 @@ class TempoPlannerPanel extends LitElement {
     for (const day of e.days) {
       for (const u of day.devices || []) {
         const into = u.parent ? parts : uses;
-        const found = into.get(u.id) || { id: u.id, name: u.name, parent: u.parent, kwh: 0, eur: 0 };
-        found.kwh += u.offpeak_kwh + u.peak_kwh;
-        found.eur += u.offpeak_eur + u.peak_eur;
+        const found = into.get(u.id) || { id: u.id, name: u.name, parent: u.parent, tranches: {} };
+        const color = DAY_KINDS.includes(day.color) ? day.color : "unknown";
+        found.tranches = addTranches(found.tranches, {
+          [`${color}_offpeak`]: { kwh: u.offpeak_kwh, eur: u.offpeak_eur },
+          [`${color}_peak`]: { kwh: u.peak_kwh, eur: u.peak_eur },
+        });
         into.set(u.id, found);
       }
     }
@@ -2148,8 +2208,7 @@ class TempoPlannerPanel extends LitElement {
       .filter((f) => f.items.length)
       .map((f) => ({
         ...f,
-        kwh: f.items.reduce((sum, d) => sum + d.kwh, 0),
-        eur: f.items.reduce((sum, d) => sum + d.eur, 0),
+        tranches: addTranches(...f.items.map((d) => d.tranches)),
         opens: f.items.length > 1,
       }));
   }
@@ -2157,7 +2216,8 @@ class TempoPlannerPanel extends LitElement {
   // A family's devices as slices: the largest have a colour, the others share one.
   _usageDevices(family) {
     const colors = this.hass?.themes?.darkMode ? USAGE_COLORS.dark : USAGE_COLORS.light;
-    const bySize = [...family.items].sort((a, b) => b.kwh - a.kwh);
+    const kwh = new Map(family.items.map((d) => [d.id, this._usageSums(d.tranches).kwh]));
+    const bySize = [...family.items].sort((a, b) => kwh.get(b.id) - kwh.get(a.id));
     const large = new Set(
       (bySize.length > colors.length ? bySize.slice(0, colors.length - 1) : bySize).map((d) => d.id),
     );
@@ -2170,13 +2230,27 @@ class TempoPlannerPanel extends LitElement {
         id: USAGE_OTHERS,
         name: this._t("usage_others"),
         color: USAGE_REST,
-        kwh: others.reduce((sum, d) => sum + d.kwh, 0),
-        eur: others.reduce((sum, d) => sum + d.eur, 0),
+        tranches: addTranches(...others.map((d) => d.tranches)),
         parts: others.map((d) => d.name),
         opens: false,
       });
     }
     return slices;
+  }
+
+  // The totals of what was used: in all, and off-peak in the unit shown.
+  _usageSums(tranches) {
+    const sums = { kwh: 0, eur: 0, offpeak: 0 };
+    for (const [key, t] of Object.entries(tranches)) {
+      sums.kwh += t.kwh;
+      sums.eur += t.eur;
+      if (key.endsWith("_offpeak")) sums.offpeak += t[this._energyUnit];
+    }
+    return { ...sums, value: sums[this._energyUnit] };
+  }
+
+  _usageValue({ kwh, eur }) {
+    return this._energyUnit === "eur" ? this._eur(eur) : this._kwh(kwh);
   }
 
   _hideUsage(id) {
@@ -2214,38 +2288,65 @@ class TempoPlannerPanel extends LitElement {
     }
   }
 
+  _renderUsagesTab() {
+    const e = this._energy;
+    const [first, last] = this._energyPeriod();
+    const stale = e && e.key !== `${first}|${last}`;
+    return html`
+      ${this._energyError
+        ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
+        : nothing}
+      ${this._renderEnergyNav(first, last, USAGE_SCALES, this._renderUnit())}
+      ${!e?.families
+        ? html`<div class="loading">…</div>`
+        : html`<div class="energy-body ${stale ? "stale" : ""}">
+            ${!e.source
+              ? html`<div class="banner warning">${this._t("energy_no_source")}</div>`
+              : this._renderUsages(e)}
+          </div>`}
+    `;
+  }
+
   _renderUsages(e) {
     const families = this._usageFamilies(e);
-    const whole = families.reduce((sum, f) => sum + f.kwh, 0);
-    if (!whole || families.every((f) => f.id === UNIDENTIFIED)) return nothing;
+    if (families.every((f) => f.id === UNIDENTIFIED)) {
+      return html`<div class="card"><p class="muted">${this._t("usage_none")}</p></div>`;
+    }
     const open = families.find((f) => f.id === this._usageOpen && f.opens);
-    const rows = open ? this._usageDevices(open) : families;
+    const rows = (open ? this._usageDevices(open) : families).map((s) => ({
+      ...s,
+      ...this._usageSums(s.tranches),
+    }));
     const hidden = (s) => !open && this._usageHidden.includes(s.id);
     const shown = rows.filter((s) => !hidden(s));
-    const total = plus(...shown);
+    const all = addTranches(...shown.map((s) => s.tranches));
+    const total = this._usageSums(all);
     const pct = (value, of) => {
       const share = of > 0 ? (value / of) * 100 : 0;
       return share > 0 && share < 1 ? "< 1" : String(Math.round(share));
     };
     let turn = 0;
     const slices = shown
-      .filter((s) => s.kwh > 0)
+      .filter((s) => s.value > 0)
       .map((s) => {
         const from = turn;
-        turn += s.kwh / total.kwh;
+        turn += s.value / total.value;
         return { ...s, from, to: turn };
       });
-    const active = slices.find((s) => s.id === this._usageActive);
+    // A gap between the slices, wider than the line between two colours.
+    const gap = slices.length > 1 ? 0.004 : 0;
+    const active = rows.find((s) => s.id === this._usageActive && !hidden(s));
     const point = (id) => (ev) => {
       if (ev.pointerType !== "touch") this._usageActive = id;
     };
     const left = rows.filter(hidden).map((s) => s.name);
-    const middle = html`<b>${this._kwh(total.kwh)}</b><span>${this._eur(total.eur)}</span>
-      <span class="muted">${open
-        ? html`<ha-icon icon="mdi:chevron-left"></ha-icon>${this._t("usage_back")}`
-        : left.length
-          ? nothing
-          : this._t("usage_all")}</span>`;
+    const name = active?.name ?? open?.name ?? this._t("usage_all");
+    const now = active ?? total;
+    const middle = html`<span class="muted">${name}</span><b>${this._usageValue(now)}</b>
+      <span class="muted">${this._energyUnit === "eur" ? this._kwh(now.kwh) : this._eur(now.eur)}</span>
+      ${open
+        ? html`<span class="back"><ha-icon icon="mdi:chevron-left"></ha-icon>${this._t("usage_back")}</span>`
+        : nothing}`;
     return html`<div class="card usages">
       <h2>${open ? open.name : this._t("usage_title")}</h2>
       ${open
@@ -2263,14 +2364,12 @@ class TempoPlannerPanel extends LitElement {
         >
           <svg viewBox="-100 -100 200 200" aria-hidden="true">
             ${slices.map(
-              (s) => svg`<path
-                d=${ringSlice(s.from, s.to)}
-                fill=${s.color}
+              (s) => svg`<g
                 class="${s.opens ? "opens" : ""} ${active && active.id !== s.id ? "dim" : ""}"
                 @pointerenter=${point(s.id)}
                 @pointerleave=${point(null)}
                 @click=${(ev) => this._tapUsage(ev, s)}
-              ></path>`,
+              >${this._usageArcs(s, gap)}</g>`,
             )}
           </svg>
           ${open
@@ -2280,76 +2379,170 @@ class TempoPlannerPanel extends LitElement {
             : html`<div class="ring-middle">
                 ${shown.length ? middle : html`<span class="muted">${this._t("usage_empty")}</span>`}
               </div>`}
-          ${active ? this._renderUsageTip(active, open, pct, total.kwh, whole) : nothing}
         </div>
-        <div class="usage-rows">
-          ${rows.map((s) => {
-            const off = hidden(s);
-            const text = html`<i class="key" style="background: ${s.color}"></i
-              ><span class="usage-label">${s.name}</span>
-              <span class="usage-value"><b>${this._kwh(s.kwh)}</b> · ${this._eur(s.eur)}</span>
-              <span class="usage-pct">${off ? "–" : `${pct(s.kwh, total.kwh)} %`}</span>`;
-            return html`<div
-              class="usage-row ${off ? "off" : ""} ${active?.id === s.id ? "active" : ""}"
-              data-id=${s.id}
-              @pointerenter=${point(s.id)}
-              @pointerleave=${point(null)}
-            >
-              ${s.opens && !off
-                ? html`<button
-                    class="usage-name"
-                    title=${this._t("usage_open")}
-                    @focus=${() => (this._usageActive = s.id)}
-                    @blur=${() => (this._usageActive = null)}
-                    @click=${(ev) => this._openUsage(s.id, ev)}
-                  >
-                    ${text}
-                  </button>`
-                : html`<div class="usage-name">${text}</div>`}
-              ${open
-                ? nothing
-                : html`<button
-                    class="usage-eye"
-                    aria-pressed=${off}
-                    title=${this._t(off ? "usage_show" : "usage_hide", { name: s.name })}
-                    aria-label=${this._t(off ? "usage_show" : "usage_hide", { name: s.name })}
-                    @click=${() => this._hideUsage(s.id)}
-                  >
-                    <ha-icon icon=${off ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon>
-                  </button>`}
-            </div>`;
-          })}
-        </div>
+        ${total.value > 0
+          ? this._renderUsageDetail(name, active, active?.tranches ?? all, now, total, open, pct)
+          : nothing}
       </div>
-      ${open ? nothing : html`<p class="muted note">${this._t("usage_help")}</p>`}
+      <div class="usage-rows">
+        ${rows.map((s) => {
+          const off = hidden(s);
+          const text = html`<i class="key" style="background: ${s.color}"></i
+            ><span class="usage-label">${s.name}</span>
+            ${this.narrow && !off ? this._renderUsageBar(s.tranches, s.value) : nothing}
+            <b class="usage-value">${off ? "–" : this._usageValue(s)}</b>`;
+          return html`<div
+            class="usage-row ${off ? "off" : ""} ${active?.id === s.id ? "active" : ""}"
+            data-id=${s.id}
+            @pointerenter=${point(s.id)}
+            @pointerleave=${point(null)}
+          >
+            ${s.opens && !off
+              ? html`<button
+                  class="usage-name"
+                  title=${this._t("usage_open")}
+                  @focus=${() => (this._usageActive = s.id)}
+                  @blur=${() => (this._usageActive = null)}
+                  @click=${(ev) => this._openUsage(s.id, ev)}
+                >
+                  ${text}
+                </button>`
+              : html`<div class="usage-name">${text}</div>`}
+            ${open
+              ? nothing
+              : html`<button
+                  class="usage-eye"
+                  aria-pressed=${off}
+                  title=${this._t(off ? "usage_show" : "usage_hide", { name: s.name })}
+                  aria-label=${this._t(off ? "usage_show" : "usage_hide", { name: s.name })}
+                  @click=${() => this._hideUsage(s.id)}
+                >
+                  <ha-icon icon=${off ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon>
+                </button>`}
+          </div>`;
+        })}
+      </div>
+      <p class="muted note">${this._t("usage_help")}</p>
     </div>`;
   }
 
-  // The detail of the slice pointed at: beside it, or on a phone in the other half of the ring.
-  _renderUsageTip(s, open, pct, total, whole) {
-    const angle = ((s.from + s.to) / 2 - 0.25) * 2 * Math.PI;
-    const [x, y] = [50 + 40 * Math.cos(angle), 50 + 40 * Math.sin(angle)];
-    const place = this.narrow
-      ? `left: 50%; transform: translateX(-50%); ${y < 50 ? "top: 55%" : "top: auto; bottom: 55%"}`
-      : `left: calc(${x}% + 28px); ${y < 50 ? `top: ${y}%` : `top: auto; bottom: ${100 - y}%`}`;
-    const top = open || s.id === UNIDENTIFIED ? [] : [...s.items].sort((a, b) => b.kwh - a.kwh).slice(0, 3);
-    return html`<div class="tooltip usage-tip" style=${place}>
-      <div class="tip-time"><i class="key" style="background: ${s.color}"></i>${s.name}</div>
-      <div><b>${this._kwh(s.kwh)}</b> · ${this._eur(s.eur)}</div>
-      <div>
-        ${open
-          ? this._t("usage_share_family", {
-              pct: pct(s.kwh, total),
-              family: open.name,
-              all: pct(s.kwh, whole),
-            })
-          : this._t("usage_share", { pct: pct(s.kwh, total) })}
+  // A slice: its family's colour, then its off-peak hours and, around them,
+  // its peak hours, each split by the colour of the days.
+  _usageArcs(s, gap) {
+    const from = s.from + Math.min(gap, (s.to - s.from) / 4) / 2;
+    const span = s.to - s.from - (from - s.from) * 2;
+    const cut = ringCut(s.offpeak / s.value);
+    const arcs = [svg`<path d=${ringSlice(from, from + span, ...RING_FAMILY)} fill=${s.color}></path>`];
+    for (const [hours, inner, outer, all] of [
+      ["offpeak", RING_HOURS[0], cut, s.offpeak],
+      ["peak", cut, RING_HOURS[1], s.value - s.offpeak],
+    ]) {
+      if (outer <= inner) continue;
+      let at = from;
+      for (const color of DAY_KINDS) {
+        const value = s.tranches[`${color}_${hours}`]?.[this._energyUnit] || 0;
+        if (value <= 0) continue;
+        const to = at + (value / all) * span;
+        arcs.push(
+          svg`<path d=${ringSlice(at, to, inner, outer)} fill=${TRANCHE_COLORS[`${color}_${hours}`]}></path>`,
+        );
+        at = to;
+      }
+    }
+    return arcs;
+  }
+
+  // The tranches side by side: the off-peak hours, a gap, the peak hours.
+  _renderUsageBar(tranches, value) {
+    const part = (hours) =>
+      DAY_KINDS.map((color) => `${color}_${hours}`)
+        .filter((key) => tranches[key]?.[this._energyUnit] > 0)
+        .map(
+          (key) => html`<span
+            style="flex-grow: ${tranches[key][this._energyUnit] / value}; background: ${TRANCHE_COLORS[key]}"
+          ></span>`,
+        );
+    const [offpeak, peak] = [part("offpeak"), part("peak")];
+    return html`<span class="usage-bar" aria-hidden="true"
+      >${offpeak}${offpeak.length && peak.length ? html`<i></i>` : nothing}${peak}</span
+    >`;
+  }
+
+  // What is pointed at, or everything: its off-peak and peak shares, by colour of day.
+  _renderUsageDetail(name, active, tranches, now, total, open, pct) {
+    const kinds = DAY_KINDS.filter(
+      (color) => color !== "unknown" || tranches.unknown_offpeak || tranches.unknown_peak,
+    );
+    const cell = (key) => {
+      const t = tranches[key] || { kwh: 0, eur: 0 };
+      return html`<td>
+        <i class="key" style="background: ${TRANCHE_COLORS[key]}"></i>${this._usageValue(t)}
+        <span class="muted">${pct(t[this._energyUnit], now.value)} %</span>
+      </td>`;
+    };
+    const red = tranches.red_peak;
+    const top =
+      active?.items?.length > 1
+        ? active.items
+            .map((d) => ({ name: d.name, ...this._usageSums(d.tranches) }))
+            .sort((a, b) => b.value - a.value)
+            .slice(0, 3)
+        : [];
+    return html`<div class="usage-detail">
+      <h3>
+        ${name}${active
+          ? html`<span class="muted"> · ${open
+              ? this._t("usage_share_family", {
+                  pct: pct(now.value, total.value),
+                  family: open.name,
+                  all: pct(now.value, this._usageWhole()),
+                })
+              : this._t("usage_share", { pct: pct(now.value, total.value) })}</span>`
+          : nothing}
+      </h3>
+      <div class="usage-hours">
+        <span><b>${pct(now.offpeak, now.value)} %</b> ${this._t("usage_offpeak")}</span>
+        <span><b>${pct(now.value - now.offpeak, now.value)} %</b> ${this._t("usage_peak")}</span>
       </div>
-      ${top.map((d) => html`<div class="muted">${d.name} <b>${this._kwh(d.kwh)}</b></div>`)}
-      ${open && s.parts.length
-        ? html`<div class="muted">${this._t("usage_includes", { names: s.parts.join(", ") })}</div>`
+      ${this._renderUsageBar(tranches, now.value)}
+      <table>
+        <thead>
+          <tr>
+            <th>${this._t("usage_days")}</th>
+            <th>${this._t("offpeak")}</th>
+            <th>${this._t("peak")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${kinds.map(
+            (color) => html`<tr>
+              <th>${this._t(`usage_day_${color}`)}</th>
+              ${cell(`${color}_offpeak`)}${cell(`${color}_peak`)}
+            </tr>`,
+          )}
+        </tbody>
+      </table>
+      ${red?.kwh > 0
+        ? html`<p class="muted">${this._t("usage_red_peak", {
+            kwh: pct(red.kwh, now.kwh),
+            eur: pct(red.eur, now.eur),
+          })}</p>`
+        : nothing}
+      ${top.length
+        ? html`<p class="muted">${top.map((d) => `${d.name} ${this._usageValue(d)}`).join(" · ")}</p>`
+        : nothing}
+      ${active?.parts?.length
+        ? html`<p class="muted">${this._t("usage_includes", { names: active.parts.join(", ") })}</p>`
         : nothing}
     </div>`;
+  }
+
+  // The whole house, in the unit shown.
+  _usageWhole() {
+    return this._usageFamilies(this._energy).reduce(
+      (sum, f) => sum + this._usageSums(f.tranches).value,
+      0,
+    );
   }
 
   // What each device of the Energy dashboard used on a day, the parts under their device.
@@ -2943,7 +3136,6 @@ class TempoPlannerPanel extends LitElement {
             </div>
             ${e.billed?.length ? html`<div class="card">${this._renderBilled(e, e.days, true)}</div>` : nothing}
             ${this._renderEnergyHistory(e, first, last)}
-            ${this._renderUsages(e)}
             ${this._energyScale === "day" && e.days.length === 1 && e.days[0].devices?.length
               ? html`<div class="card">${this._renderDeviceUses(e.days[0])}</div>`
               : nothing}
@@ -2975,7 +3167,7 @@ class TempoPlannerPanel extends LitElement {
     return this._t("energy_tempo_year", { from: first.slice(0, 4), to: last.slice(0, 4) });
   }
 
-  _renderEnergyNav(first, last) {
+  _renderEnergyNav(first, last, scales = ["day", "week", "month", "year"], more = nothing) {
     const today = this._tempoToday();
     const anchor = this._energyAnchor || today;
     const scale = this._energyScale;
@@ -2983,7 +3175,7 @@ class TempoPlannerPanel extends LitElement {
     const current = first <= today && today <= last;
     return html`<div class="card energy-nav">
       <div class="range" role="group">
-        ${["day", "week", "month", "year"].map(
+        ${scales.map(
           (s) => html`<button
             class=${scale === s ? "active" : ""}
             aria-pressed=${scale === s}
@@ -3016,6 +3208,7 @@ class TempoPlannerPanel extends LitElement {
           ${this._t("energy_now")}
         </button>
       </div>
+      ${more}
     </div>`;
   }
 
@@ -3211,7 +3404,7 @@ class TempoPlannerPanel extends LitElement {
     return groups;
   }
 
-  _renderEnergyHistory(e, first, last) {
+  _renderUnit() {
     const toggle = (value, label) => html`<button
       class=${this._energyUnit === value ? "active" : ""}
       aria-pressed=${this._energyUnit === value}
@@ -3219,10 +3412,14 @@ class TempoPlannerPanel extends LitElement {
     >
       ${label}
     </button>`;
+    return html`<div class="range" role="group">${toggle("kwh", "kWh")} ${toggle("eur", "€")}</div>`;
+  }
+
+  _renderEnergyHistory(e, first, last) {
     return html`<div class="card chart-card">
       <div class="chart-head">
         <h2>${this._t("energy_history")}</h2>
-        <div class="range" role="group">${toggle("kwh", "kWh")} ${toggle("eur", "€")}</div>
+        ${this._renderUnit()}
       </div>
       <div class="energy-box chart-box">${this._renderEnergyChart(e, this._energyGroups(e, first, last))}</div>
       ${this._energyScale !== "day" ? html`<p class="muted note">${this._t("energy_drill")}</p>` : nothing}
@@ -3823,6 +4020,13 @@ class TempoPlannerPanel extends LitElement {
       }
     }
     if (tab === "settings") this._loadSettings();
+    if (tab === "usages") {
+      if (!USAGE_SCALES.includes(this._energyScale)) {
+        this._showEnergy("month", this._energyAnchor);
+      } else if (!this._energy?.families) {
+        this._loadEnergy();
+      }
+    }
   }
 
   _powerSettings() {
@@ -4896,13 +5100,14 @@ class TempoPlannerPanel extends LitElement {
       flex-wrap: wrap;
       align-items: center;
       gap: 16px 32px;
-      margin: 8px 0;
+      margin: 8px 0 16px;
     }
     .ring {
       position: relative;
-      flex: none;
-      width: 240px;
-      height: 240px;
+      flex: 1 1 280px;
+      min-width: 0;
+      max-width: 380px;
+      aspect-ratio: 1;
       margin: 0 auto;
     }
     .ring svg {
@@ -4912,18 +5117,20 @@ class TempoPlannerPanel extends LitElement {
     }
     .ring path {
       stroke: var(--card-background-color, #fff);
-      stroke-width: 1.7;
+      stroke-width: 0.6;
+    }
+    .ring g {
       transition: opacity 0.15s;
     }
-    .ring path.opens {
+    .ring g.opens {
       cursor: pointer;
     }
-    .ring path.dim {
-      opacity: 0.35;
+    .ring g.dim {
+      opacity: 0.3;
     }
     .ring-middle {
       position: absolute;
-      inset: 22%;
+      inset: 30%;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -4935,38 +5142,104 @@ class TempoPlannerPanel extends LitElement {
       color: inherit;
       font: inherit;
       text-align: center;
-      line-height: 1.4;
+      line-height: 1.3;
     }
     button.ring-middle {
       cursor: pointer;
     }
     .ring-middle b {
-      font-size: 20px;
+      font-size: 22px;
       font-weight: 500;
+      white-space: nowrap;
     }
-    .ring-middle .muted {
-      font-size: 12px;
+    .ring-middle .muted,
+    .ring-middle .back {
+      font-size: 13px;
     }
     .ring-middle ha-icon {
       --mdc-icon-size: 14px;
     }
-    .usage-tip {
-      width: max-content;
-      max-width: 220px;
-      white-space: normal;
-      z-index: 2;
+    .usage-detail {
+      flex: 1 1 320px;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
     }
-    .usage-tip b {
+    .usage-detail h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .usage-detail h3 .muted {
+      font-weight: 400;
+    }
+    .usage-detail p {
+      margin: 8px 0 0;
+    }
+    .usage-hours {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .usage-hours span + span {
+      text-align: right;
+    }
+    .usage-hours b {
+      font-size: 22px;
+      font-weight: 500;
+    }
+    .usage-bar {
+      display: flex;
+      gap: 1px;
+      height: 20px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .usage-bar span {
+      flex: 0 1 0;
+    }
+    .usage-bar i {
+      flex: none;
+      width: 3px;
+    }
+    .usage-detail table {
+      width: 100%;
+      margin-top: 12px;
+      border-collapse: collapse;
+    }
+    .usage-detail th,
+    .usage-detail td {
+      padding: 7px 0 7px 8px;
+      border-top: 1px solid var(--divider-color);
+      font-weight: 400;
+      text-align: right;
+      vertical-align: baseline;
       white-space: nowrap;
     }
+    .usage-detail thead th {
+      border-top: none;
+      color: var(--secondary-text-color);
+    }
+    .usage-detail th:first-child {
+      padding-left: 0;
+      text-align: left;
+    }
+    .usage-detail td .muted {
+      display: inline-block;
+      width: 3.2em;
+    }
     .usage-rows {
-      flex: 1 1 300px;
-      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+      gap: 0 16px;
+      border-top: 1px solid var(--divider-color);
+      padding-top: 8px;
       font-variant-numeric: tabular-nums;
     }
     .usage-row {
       display: flex;
       align-items: center;
+      min-width: 0;
       border-radius: 8px;
     }
     .usage-row.active {
@@ -4975,7 +5248,7 @@ class TempoPlannerPanel extends LitElement {
     .usage-name {
       flex: 1;
       min-width: 0;
-      min-height: 36px;
+      min-height: 40px;
       box-sizing: border-box;
       display: flex;
       align-items: center;
@@ -5004,21 +5277,22 @@ class TempoPlannerPanel extends LitElement {
       text-decoration: underline dotted;
       text-underline-offset: 3px;
     }
-    .usage-value {
-      white-space: nowrap;
-    }
-    .usage-pct {
+    .usage-name .usage-bar {
       flex: none;
-      width: 3.4em;
-      text-align: right;
+      width: 64px;
+      height: 12px;
+    }
+    .usage-value {
+      font-weight: 500;
+      white-space: nowrap;
     }
     .usage-row.off .usage-name {
       opacity: 0.5;
     }
     .usage-eye {
       flex: none;
-      width: 36px;
-      height: 36px;
+      width: 40px;
+      height: 40px;
       padding: 0;
       border: none;
       background: none;
