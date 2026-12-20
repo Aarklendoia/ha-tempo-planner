@@ -7,6 +7,8 @@ DOMAIN = "tempo_planner"
 # Entities read by the planner.
 CONF_TOMORROW_COLOR = "tomorrow_color_entity"
 CONF_TODAY_COLOR = "today_color_entity"
+# The tariff period in progress as the Linky gives it (TIC): the colour it bills.
+CONF_TARIFF_PERIOD = "tariff_period_entity"
 CONF_SOLAR_TOMORROW = "solar_tomorrow_entity"
 CONF_SOLAR_PEAK = "solar_peak_entity"
 CONF_BATTERY_SOC = "battery_soc_entity"
@@ -58,6 +60,7 @@ CONF_CONSO_TOKEN = "conso_api_token"
 ENTITY_KEYS = (
     CONF_TOMORROW_COLOR,
     CONF_TODAY_COLOR,
+    CONF_TARIFF_PERIOD,
     CONF_SOLAR_TOMORROW,
     CONF_SOLAR_PEAK,
     CONF_BATTERY_SOC,

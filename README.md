@@ -63,7 +63,7 @@ les appareils à délester ; voir [Délestage](#délestage).
 [Annonces](#annonces).
 
 **Réglages** : tout ce dont le planificateur a besoin, une carte par sujet :
-- *Tempo* : les couleurs, les heures creuses, les tarifs ;
+- *Tempo* : les couleurs, la période tarifaire du Linky, les heures creuses, les tarifs ;
 - *Maison et puissance* : les compteurs, la puissance pour les charges de la
   nuit, les seuils de délestage ;
 - *Batterie domestique*, *Voiture*, *Solaire* ;
@@ -416,6 +416,16 @@ de matinée. Jour Tempo relaie le site jourtempo.fr, qui relève RTE quelques fo
 par jour : la couleur de demain n'y arrive qu'en fin de matinée (avant 13 h,
 selon le site). Pour décider tôt, préférez RTE Tempo.
 
+### Période tarifaire du Linky
+
+Avec un module TIC sur le Linky, choisissez sa **période tarifaire en cours**
+(carte *Tempo* de l'onglet *Réglages*) : celle de l'intégration Teleinfo
+(`peak_blue_day`, `off_peak_red_day`…) ou le code du compteur (`HPJB`, `HCJR`…).
+La couleur du jour est alors celle que le compteur facture ; celle de RTE ou de
+l'entité choisie prend le relais quand le compteur n'est pas lu, ou tant qu'il
+n'a pas basculé à 6 h. Le compteur ne remplace ni la couleur de demain, ni les
+heures creuses réglées dans Tempo Planner.
+
 ### Signaux PP
 
 Depuis le 1er novembre 2026, les jours rouges Tempo sont les jours de pointe
@@ -625,6 +635,9 @@ today's colour comes from one of them, its red and white days left are used
 too). Left empty, the colours are read from RTE by the planner itself, without
 any other integration or account: it then has its own colour and days left
 sensors. These are the endpoints RTE's website reads, not documented ones.
+With a TIC module on the Linky, its current tariff period (the Teleinfo
+integration's, or the meter's own `HPJB`, `HCJR`…) can give today's colour as
+billed, the announced one taking over when the meter is not read.
 RTE Tempo gets tomorrow's colour early in the morning; Jour Tempo
 only by late morning. Jour Tempo moves to the next day at midnight rather than
 at 6:00: its `date` attribute tells, and the planner uses it.

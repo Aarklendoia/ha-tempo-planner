@@ -24,7 +24,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import const, issues
-from .colors import dated_color, read_colors
+from .colors import dated_color, meter_color, read_colors
 from .planner import Color, Settings, tempo_day
 from .shedding import (
     Appliance,
@@ -162,6 +162,7 @@ class LoadShedder:
         self._settings = settings
         self._color_entity: str | None = config.get(const.CONF_TODAY_COLOR)
         self._tomorrow_entity: str | None = config.get(const.CONF_TOMORROW_COLOR)
+        self._period_entity: str | None = config.get(const.CONF_TARIFF_PERIOD)
         # The colour RTE's PP signals tell of a day: red on a PP day, until its
         # Tempo colour comes.
         self._pp = pp
@@ -241,6 +242,10 @@ class LoadShedder:
         if self._color_entity:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, self._color_entity, self._on_color)
+            )
+        if self._period_entity:
+            self._unsubs.append(
+                async_track_state_change_event(self.hass, self._period_entity, self._on_period)
             )
         if self._tomorrow_entity:
             self._unsubs.append(
@@ -358,6 +363,10 @@ class LoadShedder:
         self.hass.async_create_task(self.async_evaluate())
 
     @callback
+    def _on_period(self, _: Event[EventStateChangedData]) -> None:
+        self.hass.async_create_task(self.async_evaluate())
+
+    @callback
     def _on_tomorrow(self, _: Event[EventStateChangedData]) -> None:
         self._remember_colors()
 
@@ -385,8 +394,11 @@ class LoadShedder:
         return read_colors(self.hass, self._color_entity, self._tomorrow_entity, day)
 
     def color(self) -> Color:
-        """Colour of the Tempo day in progress."""
+        """Colour of the Tempo day in progress: the one the meter bills, else as announced."""
         now = dt_util.now()
+        billed = meter_color(self.hass, self._period_entity, self._settings, now)
+        if billed is not Color.UNKNOWN:
+            return billed
         day = tempo_day(now, self._settings)
         day_start = datetime.combine(day, self._settings.offpeak_end, now.tzinfo)
         state = self.hass.states.get(self._color_entity) if self._color_entity else None

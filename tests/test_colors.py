@@ -5,15 +5,15 @@ from datetime import date, datetime
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.tempo_planner import const
-from custom_components.tempo_planner.colors import dated_color
-from custom_components.tempo_planner.planner import Color
+from custom_components.tempo_planner.colors import dated_color, meter_color
+from custom_components.tempo_planner.planner import Color, Settings
 
 from .conftest import PARIS
 from .test_init import ENTITIES, SETTINGS
-from .test_load_shedding import move_to
+from .test_load_shedding import SHED, move_to, save
 
 TODAY = ENTITIES[const.CONF_TODAY_COLOR]
 TOMORROW = ENTITIES[const.CONF_TOMORROW_COLOR]
@@ -76,3 +76,83 @@ async def test_jour_tempo_at_midnight(
     assert (inputs.today, inputs.tomorrow) == (Color.RED, Color.UNKNOWN)
     assert coordinator._colors[date(2026, 11, 23)] is Color.BLUE
     assert coordinator._colors[date(2026, 11, 24)] is Color.RED
+
+
+PERIOD = "sensor.linky_period"
+
+
+@pytest.mark.parametrize(
+    ("value", "hour", "expected"),
+    [
+        ("peak_blue_day", 12, Color.BLUE),
+        ("off_peak_red_day", 23, Color.RED),
+        ("off_peak_white_day", 3, Color.WHITE),
+        ("HPJR", 12, Color.RED),
+        ("HCJW", 23, Color.WHITE),
+        # The meter is late at 22:00: still the same Tempo day.
+        ("peak_red_day", 22, Color.RED),
+        # Late at 06:00, or early before: another Tempo day's.
+        ("off_peak_red_day", 6, Color.UNKNOWN),
+        ("peak_red_day", 5, Color.UNKNOWN),
+        # Not on Tempo, or not read.
+        ("peak", 12, Color.UNKNOWN),
+        ("unavailable", 12, Color.UNKNOWN),
+    ],
+)
+async def test_meter_color(hass: HomeAssistant, value, hour, expected) -> None:
+    hass.states.async_set(PERIOD, value)
+    now = datetime(2026, 11, 24, hour, 0, 5, tzinfo=PARIS)
+    assert meter_color(hass, PERIOD, Settings(), now) is expected
+
+
+async def test_no_meter(hass: HomeAssistant) -> None:
+    now = datetime(2026, 11, 24, 12, tzinfo=PARIS)
+    assert meter_color(hass, None, Settings(), now) is Color.UNKNOWN
+    assert meter_color(hass, PERIOD, Settings(), now) is Color.UNKNOWN
+
+
+async def test_the_meter_wins_over_the_announced_colour(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory, hass_ws_client
+) -> None:
+    """RTE says blue, the meter bills red: shed, then RTE's again without the meter."""
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "light", "turn_on")
+    hass.states.async_set("light.tree", "on")
+    hass.states.async_set(PERIOD, "peak_blue_day")
+    entry = MockConfigEntry(
+        domain=const.DOMAIN,
+        data={**ENTITIES, const.CONF_TARIFF_PERIOD: PERIOD},
+        options=SETTINGS,
+        unique_id=const.DOMAIN,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    assert (await save(client, name="Tree", entity_id="light.tree"))["success"]
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert hass.states.get(SHED).state == "off"
+
+    hass.states.async_set(PERIOD, "peak_red_day")
+    await hass.async_block_till_done()
+    assert hass.states.get(SHED).state == "on"
+    assert coordinator.shedder.color() is Color.RED
+    assert coordinator.read_inputs().today is Color.RED
+    assert coordinator.next_red_day() == (date(2026, 11, 23), "tempo")
+
+    # Tomorrow is still the announced colour.
+    assert coordinator.read_inputs().tomorrow is Color.WHITE
+
+    # 06:00, the meter still in yesterday's red night: the announced white.
+    await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
+    hass.states.async_set(PERIOD, "off_peak_red_day")
+    await move_to(hass, freezer, datetime(2026, 11, 24, 6, 0, tzinfo=PARIS))
+    assert coordinator.shedder.color() is Color.WHITE
+    assert hass.states.get(SHED).state == "off"
+
+    hass.states.async_set(PERIOD, "unavailable")
+    hass.states.async_set(TODAY, "Blanc")
+    await hass.async_block_till_done()
+    assert coordinator.shedder.color() is Color.WHITE
+    assert coordinator.read_inputs().today is Color.WHITE
