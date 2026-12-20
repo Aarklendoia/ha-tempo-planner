@@ -57,6 +57,7 @@ _ENTITY_SELECTORS = {
     const.CONF_WEATHER: _WEATHER,
     const.CONF_HOUSE_ENERGY: _ENERGY,
     const.CONF_CAR_ENERGY: _ENERGY,
+    const.CONF_GRID_ENERGY: _ENERGY,
     **{conf: _NUMBER for conf in const.CONF_PRICES.values()},
     **{conf: _STATISTIC for conf in const.CONF_BILLED.values()},
     const.CONF_CONSO_TOKEN: _TOKEN,

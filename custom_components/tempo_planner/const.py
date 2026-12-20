@@ -31,7 +31,10 @@ CONF_RTE_CLIENT_SECRET = "rte_client_secret"
 CONF_HOUSE_ENERGY = "house_energy_entity"
 # Subtracted from the house history when the house meter includes the charger.
 CONF_CAR_ENERGY = "car_energy_entity"
-HISTORY_KEYS = (CONF_HOUSE_ENERGY, CONF_CAR_ENERGY)
+# What the energy tab counts as drawn from the grid, instead of the Energy
+# dashboard's: a meter of one's own, to compare with the billed ones.
+CONF_GRID_ENERGY = "grid_energy_entity"
+HISTORY_KEYS = (CONF_HOUSE_ENERGY, CONF_CAR_ENERGY, CONF_GRID_ENERGY)
 # Entities read on each refresh but whose changes trigger none.
 UNWATCHED_KEYS = (CONF_WEATHER, CONF_BATTERY_CHARGE, CONF_BATTERY_POWER)
 
@@ -74,6 +77,7 @@ ENTITY_KEYS = (
     CONF_WEATHER,
     CONF_HOUSE_ENERGY,
     CONF_CAR_ENERGY,
+    CONF_GRID_ENERGY,
     *CONF_PRICES.values(),
 )
 

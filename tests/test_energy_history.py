@@ -325,3 +325,33 @@ async def test_energy_compared_with_one_billed_meter(
     # Its night not over in the statistics: 22:00 to 24:00 only.
     assert (day["billed_peak_kwh"], day["billed_offpeak_kwh"]) == (16, 2)
     assert (day["peak_kwh"], day["offpeak_kwh"]) == (16, 2)
+
+
+async def test_a_grid_meter_of_ones_own(recorder_mock, hass: HomeAssistant, house) -> None:
+    """It replaces the Energy dashboard's import, not its solar; without the dashboard too."""
+    entry = await setup_planner(hass, grid_energy_entity="sensor.clamp")
+    import_hours(hass, {21: 1.0}, statistic_id="sensor.clamp")
+    import_hours(hass, {21: 3.0}, statistic_id="sensor.linky")
+    import_hours(hass, {21: 0.5}, statistic_id="sensor.solar")
+    await async_wait_recording_done(hass)
+    day = date(2026, 11, 21)
+    result = await async_energy_history(hass, entry.runtime_data, day, day)
+    assert (result["source"], result["entities"]) == ("own_grid", ["sensor.clamp"])
+    assert by_day(result)["2026-11-21"]["peak_kwh"] == 16
+
+    assert await async_setup_component(hass, "energy", {})
+    from homeassistant.components.energy.data import async_get_manager
+
+    manager = await async_get_manager(hass)
+    manager.data = {
+        "energy_sources": [
+            {"type": "grid", "stat_energy_from": "sensor.linky"},
+            {"type": "solar", "stat_energy_from": "sensor.solar"},
+        ],
+        "device_consumption": [],
+    }
+    result = await async_energy_history(hass, entry.runtime_data, day, day)
+    assert (result["source"], result["entities"]) == ("own_grid", ["sensor.clamp"])
+    assert result["solar"] is True
+    found = by_day(result)["2026-11-21"]
+    assert (found["peak_kwh"], found["peak_solar_kwh"]) == (16, 8)

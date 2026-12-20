@@ -340,8 +340,17 @@ Trois sources au choix :
   six registres Tempo, chacun dans sa couleur et sa période : ce qu'EDF facture,
   en direct.
 
-Les compteurs choisis passent avant le jeton Conso API. Un jour que les compteurs
-facturés ne couvrent pas encore n'a pas de comparaison.
+Les compteurs choisis passent avant le jeton Conso API, à partir de leur premier
+jour complet ; les jours d'avant, et celui où ils commencent, sont comparés avec
+Conso API s'il y a un jeton.
+
+Si le tableau de bord Énergie lit lui-même le Linky, l'énergie calculée et
+l'énergie facturée viennent du même compteur et l'écart est toujours nul.
+Indiquez alors un autre compteur du soutirage, une pince par exemple, dans
+**Votre propre compteur réseau** (carte *Maison et puissance*) : l'onglet
+*Énergie* le compte à la place de l'achat du tableau de bord.
+
+Un jour que les compteurs facturés ne couvrent pas encore n'a pas de comparaison.
 
 ## Annonces
 
@@ -667,7 +676,10 @@ With *billed meters* (the Linky's six Tempo registers read from Enedis once a
 day with a [Conso API](https://conso.boris.sh) token, the consumption an Enedis
 import gives, split by the off-peak hours, or the six registers read by a TIC
 module), the energy card and tab
-show the computed and the billed energy side by side, and the difference.
+show the computed and the billed energy side by side, and the difference. The
+meters set count from their first whole day, the Conso API token gives the days
+before. When the Energy dashboard itself reads the Linky, set a grid meter of
+your own, or the Linky is compared with itself.
 Everything else is set in the **Tempo Planner** panel in the sidebar (admins
 only), *Settings* tab. The panel, the entities and their explanations are in
 English as well as French.
