@@ -60,6 +60,10 @@ CONF_BILLED = {key: f"billed_{key}_entity" for form in BILLED_FORMS for key in f
 # A Conso API token: the Linky's index read from Enedis, without hardware.
 CONF_CONSO_TOKEN = "conso_api_token"
 
+# The families chosen in the panel for the Energy dashboard's devices, by meter:
+# kept in the options, beside the settings.
+CONF_FAMILIES = "device_families"
+
 ENTITY_KEYS = (
     CONF_TOMORROW_COLOR,
     CONF_TODAY_COLOR,
