@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 from . import const
 from .colors import meter_color, read_colors
 from .energy import QUOTAS, days_left
-from .forecast import daily_means, probable_colors
+from .forecast import Probable, daily_means, probable_days
 from .planner import (
     Color,
     Inputs,
@@ -36,9 +36,11 @@ from .planner import (
 from .review import (
     DayReview,
     Forecast,
+    ProbableEntry,
     car_daily_use,
     car_night,
     night_before,
+    note_probable,
     review_day,
     soc_during,
     summarize,
@@ -202,7 +204,13 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         # Whether the last reading failed: a failure is logged once, until it works again.
         self._weather_failed = False
         # The probable colour of the days to come whose colour is not known.
-        self._probable: dict[date, Color] = {}
+        self._probable: dict[date, Probable] = {}
+        # The days ahead from the Tempo day of the last refresh: the probable
+        # colours, and tomorrow's once RTE gave it.
+        self._ahead: dict[date, Probable] = {}
+        self._ahead_from: date | None = None
+        # Each Tempo day's probable colours, one entry per change, kept in the store.
+        self._probable_history: dict[date, list[ProbableEntry]] = {}
 
     def color_of(self, day: date) -> Color:
         """The remembered colour of a past Tempo day; unknown when not remembered."""
@@ -214,12 +222,25 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
 
     def probable(self) -> dict[str, str]:
         """The probable colour of the days to come, by ISO day."""
-        return {d.isoformat(): str(c) for d, c in sorted(self._probable.items())}
+        return {d.isoformat(): str(p.color) for d, p in sorted(self._probable.items())}
 
     def probable_sources(self) -> dict[str, str]:
-        """What each probable colour comes from: "rte", its net consumption; else "weather"."""
-        net = self._net()
-        return {d.isoformat(): "rte" if d in net else "weather" for d in sorted(self._probable)}
+        """What each probable colour comes from: "rte", "weather" or "pp" (forecast.Probable)."""
+        return {d.isoformat(): p.source for d, p in sorted(self._probable.items())}
+
+    def ahead(self, days: int) -> tuple[date, Probable | None] | None:
+        """The day `days` after the Tempo day of the last refresh, and its probable colour."""
+        if self._ahead_from is None:
+            return None
+        day = self._ahead_from + timedelta(days=days)
+        return day, self._ahead.get(day)
+
+    def probable_history(self) -> dict[str, list[dict[str, Any]]]:
+        """The probable colours forecast for each Tempo day, by ISO day, oldest first."""
+        return {
+            d.isoformat(): [e.to_dict() for e in entries]
+            for d, entries in sorted(self._probable_history.items())
+        }
 
     def _net(self) -> dict[date, float]:
         """RTE's forecast of the net consumption, in GW, by day."""
@@ -444,6 +465,11 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             for key, data in stored.get("reviews", {}).items()
             if (day := date.fromisoformat(key))
         }
+        self._probable_history = {
+            day: [ProbableEntry.from_dict(e) for e in entries]
+            for key, entries in stored.get("probable", {}).items()
+            if (day := date.fromisoformat(key))
+        }
         colors = {
             date.fromisoformat(day): color
             for day, value in stored.get("colors", {}).items()
@@ -520,6 +546,26 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self._forecasts = {d: f for d, f in self._forecasts.items() if d >= oldest}
         self._save()
 
+    def _remember_ahead(self, inputs: Inputs) -> None:
+        """The days ahead, tomorrow's colour once given; each change kept for the reviews."""
+        today = tempo_day(inputs.now, self._settings)
+        tomorrow = today + timedelta(days=1)
+        ahead = dict(self._probable)
+        official = read_colors(
+            self.hass, None, self._config.get(const.CONF_TOMORROW_COLOR), today
+        ).get(tomorrow, Color.UNKNOWN)
+        if official is not Color.UNKNOWN:
+            ahead[tomorrow] = Probable(official, "rte_published")
+        elif inputs.tomorrow is not Color.UNKNOWN:
+            # Red from RTE's PP signal alone.
+            ahead[tomorrow] = Probable(inputs.tomorrow, "pp")
+        self._ahead, self._ahead_from = ahead, today
+        found = {
+            day: ProbableEntry(inputs.now, p.color, p.source, p.value) for day, p in ahead.items()
+        }
+        if note_probable(self._probable_history, found, today - FORECASTS_KEPT):
+            self._save()
+
     def _save(self) -> None:
         self._store.async_delay_save(self._store_data, 10)
 
@@ -531,6 +577,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             "colors": by_day(self._colors or {}, str),
             "forecasts": by_day(self._forecasts, lambda f: f.to_dict()),
             "reviews": by_day(self._reviews, lambda r: r.to_dict()),
+            "probable": by_day(self._probable_history, lambda es: [e.to_dict() for e in es]),
         }
 
     async def _async_review(self) -> None:
@@ -721,7 +768,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self._temperatures = daily_means(entries)
         return self._temperatures
 
-    async def _async_probable(self, inputs: Inputs) -> dict[date, Color]:
+    async def _async_probable(self, inputs: Inputs) -> dict[date, Probable]:
         """The probable colours of the days ahead whose colour is not known."""
         temperatures = await self._async_temperatures()
         net = self._net()
@@ -739,7 +786,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             )
             if official.get(tomorrow, Color.UNKNOWN) is not Color.RED:
                 reds_left = max(0, reds_left - 1)
-        return probable_colors(
+        return probable_days(
             temperatures,
             {today: inputs.today, tomorrow: inputs.tomorrow},
             (self.pp.data or {}) if self.pp is not None else {},
@@ -801,6 +848,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         )
         self._remember_today(inputs)
         self._probable = await self._async_probable(inputs)
+        self._remember_ahead(inputs)
         peak_load: PeakLoad | None = None
         if self._hours:
             peak_load = peak_load_from_history(self._hours, self._settings, colors, inputs.tomorrow)

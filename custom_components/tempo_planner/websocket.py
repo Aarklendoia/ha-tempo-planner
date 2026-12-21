@@ -149,6 +149,8 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
         # The probable colour of the days to come, from the weather forecast.
         "probable": coordinator.probable(),
         "probable_sources": coordinator.probable_sources(),
+        # What was forecast for each day, one entry per change, for the calendar.
+        "probable_history": coordinator.probable_history(),
         # The past days' colours, for the calendar.
         "colors": coordinator.colors(),
         "offpeak": not (settings.offpeak_end <= clock < settings.offpeak_start),

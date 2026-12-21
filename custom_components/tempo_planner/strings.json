@@ -312,6 +312,38 @@
             "name": "PP signals"
           }
         }
+      },
+      "probable_color": {
+        "name": "Probable colour D+{days}",
+        "state": {
+          "blue": "Blue",
+          "white": "White",
+          "red": "Red",
+          "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "day": {
+            "name": "Day"
+          },
+          "source": {
+            "name": "Source",
+            "state": {
+              "rte": "RTE's consumption forecast",
+              "weather": "Weather forecast",
+              "pp": "RTE's PP signal",
+              "rte_published": "Colour published by RTE"
+            }
+          },
+          "value": {
+            "name": "Value"
+          },
+          "white_threshold": {
+            "name": "White threshold"
+          },
+          "red_threshold": {
+            "name": "Red threshold"
+          }
+        }
       }
     },
     "switch": {

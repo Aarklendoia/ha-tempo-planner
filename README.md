@@ -181,6 +181,7 @@ dépasse la puissance que vous autorisez.
 | Couleur Tempo du jour / de demain | quand les couleurs sont lues chez RTE : `blue`/`white`/`red`, inconnue tant que RTE ne l'a pas donnée ; attribut `date`, le jour Tempo de la couleur |
 | Jours rouges / blancs restants | quand les couleurs sont lues chez RTE : ce qu'il reste dans l'année Tempo, demain compris dès que sa couleur est connue |
 | Prochain jour rouge | date du prochain jour rouge connu, aujourd'hui compris : par sa couleur Tempo, ou deux jours à l'avance par les signaux PP de RTE ; attributs : `source` (`tempo` ou `pp`) et les signaux PP reçus (`pp_signals`) |
+| Couleur probable J+1 à J+6 | la couleur probable du jour Tempo, un capteur par écart (voir *Couleurs probables*) : `blue`/`white`/`red`, `unknown` au-delà de la prévision ; J+1 passe à la couleur publiée dès que RTE la donne. Attributs : `day`, `source` (`rte`, `weather`, `pp` ou `rte_published`), la valeur lue (`value` : consommation nette en GW, ou température moyenne en °C moins l'écart local) et les seuils blanc et rouge du jour (`white_threshold`, `red_threshold`, vides quand la couleur n'est pas possible ce jour-là). Enregistrés par l'historique, ils disent après coup ce qui était attendu tant de jours à l'avance |
 
 ## Délestage
 
@@ -509,6 +510,12 @@ enregistré est gardé. Le planificateur interroge RTE une fois par heure ; si R
 refuse les identifiants ou ne répond pas, il le dit une fois dans le journal et
 garde la météo. L'infobulle d'une couleur probable dit d'où elle vient.
 
+Le planificateur **retient** les couleurs probables de chaque jour, une entrée
+par changement de couleur ou de source, pendant 30 jours : dans le calendrier,
+l'infobulle d'un jour les donne après sa couleur, par exemple *lundi 21
+décembre : Rouge — prévu blanc dès le 16/12, rouge dès le 20/12*. De quoi juger
+après coup la fiabilité de la prévision.
+
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
 batterie et de la voiture, le branchement et la charge de la voiture, son
@@ -676,6 +683,10 @@ use it. With the client ID and secret of a free data.rte-france.com application
 subscribed to the Consumption API, it uses RTE's consumption forecast instead,
 less the wind production expected from the mean wind forecast of ten large
 cities (Open-Meteo, no key): about 83 % right against 78 %.
+The *Probable colour D+1* to *D+6* sensors record these colours, with their
+source, the value read and the day's thresholds; the planner keeps each day's
+forecasts for 30 days, one entry per change, and the calendar's tooltip of a day
+lists them after its colour, to check the forecast afterwards.
 When an entity or a notify service of its settings disappears, or an appliance,
 an announcement, the dishwasher's delayed start or the battery's grid charge fails, or tomorrow's colour is
 still unknown in the off-peak hours, it says so in *Settings → Repairs*; the

@@ -20,7 +20,7 @@ Only an estimate: the colour of a day is RTE's, known the day before.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from .energy import QUOTAS, season_start
@@ -187,6 +187,94 @@ def estimate_net(
     return Color.BLUE
 
 
+@dataclass(frozen=True)
+class Probable:
+    """The probable colour of a day, and what it was read from."""
+
+    color: Color
+    # "rte": RTE's net consumption; "weather": the temperature; "pp": RTE's PP
+    # signal; "rte_published": the colour RTE gave.
+    source: str
+    # The net consumption in GW, or the mean temperature in °C less the offset,
+    # with the day's white and red thresholds; None where they do not apply.
+    value: float | None = None
+    white: float | None = None
+    red: float | None = None
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, 1)
+
+
+def probable_days(
+    temperatures: Mapping[date, float],
+    known: Mapping[date, Color],
+    pp: Mapping[date, bool],
+    today: date,
+    reds_left: int,
+    whites_left: int,
+    offset: float = 0.0,
+    thresholds: Thresholds = Thresholds(),
+    net: Mapping[date, float] | None = None,
+) -> dict[date, Probable]:
+    """The probable colour of each day ahead whose colour is not known yet.
+
+    `known` holds the colours RTE gave (today's, tomorrow's), already counted in
+    the days left; `pp` RTE's PP signals: a PP day is red, any other one not.
+    `offset` is how much warmer than France's mean the temperatures are. `net`,
+    RTE's forecast of the net consumption in GW, wins over the temperature on
+    the days it covers. Each day estimated uses up its colour for the next ones.
+    """
+    found: dict[date, Probable] = {}
+    for ahead in range(1, HORIZON + 1):
+        day = today + timedelta(days=ahead)
+        if day == season_start(day):
+            # A new Tempo year: its whole quota to place.
+            reds_left, whites_left = QUOTAS[Color.RED], QUOTAS[Color.WHITE]
+        if known.get(day, Color.UNKNOWN) is not Color.UNKNOWN:
+            continue
+        signal = pp.get(day)
+        red_open = red_allowed(day) and reds_left > 0
+        white_open = white_allowed(day) and whites_left > 0
+        if signal and reds_left > 0:
+            probable = Probable(Color.RED, "pp")
+        else:
+            if net is not None and day in net:
+                net_thresholds = NetThresholds()
+                color = estimate_net(net[day], day, reds_left, whites_left)
+                probable = Probable(
+                    color,
+                    "rte",
+                    _rounded(net[day]),
+                    _rounded(net_thresholds.white(day, reds_left, whites_left))
+                    if white_open
+                    else None,
+                    _rounded(net_thresholds.red(day, reds_left)) if red_open else None,
+                )
+            elif (temperature := temperatures.get(day)) is not None:
+                color = estimate(temperature - offset, day, reds_left, whites_left, thresholds)
+                probable = Probable(
+                    color,
+                    "weather",
+                    _rounded(temperature - offset),
+                    _rounded(thresholds.white(day, reds_left, whites_left)) if white_open else None,
+                    _rounded(thresholds.red(day, reds_left)) if red_open else None,
+                )
+            else:
+                # No forecast that far: nothing further either.
+                break
+            if color is Color.RED and signal is False:
+                # RTE says it is not a peak day: white at most.
+                color = Color.WHITE if whites_left > 0 else Color.BLUE
+                probable = replace(probable, color=color)
+        if probable.color is Color.RED:
+            reds_left -= 1
+        elif probable.color is Color.WHITE:
+            whites_left -= 1
+        found[day] = probable
+    return found
+
+
 def probable_colors(
     temperatures: Mapping[date, float],
     known: Mapping[date, Color],
@@ -198,42 +286,11 @@ def probable_colors(
     thresholds: Thresholds = Thresholds(),
     net: Mapping[date, float] | None = None,
 ) -> dict[date, Color]:
-    """The probable colour of each day ahead whose colour is not known yet.
-
-    `known` holds the colours RTE gave (today's, tomorrow's), already counted in
-    the days left; `pp` RTE's PP signals: a PP day is red, any other one not.
-    `offset` is how much warmer than France's mean the temperatures are. `net`,
-    RTE's forecast of the net consumption in GW, wins over the temperature on
-    the days it covers. Each day estimated uses up its colour for the next ones.
-    """
-    found: dict[date, Color] = {}
-    for ahead in range(1, HORIZON + 1):
-        day = today + timedelta(days=ahead)
-        if day == season_start(day):
-            # A new Tempo year: its whole quota to place.
-            reds_left, whites_left = QUOTAS[Color.RED], QUOTAS[Color.WHITE]
-        if known.get(day, Color.UNKNOWN) is not Color.UNKNOWN:
-            continue
-        signal = pp.get(day)
-        if signal and reds_left > 0:
-            color = Color.RED
-        else:
-            if net is not None and day in net:
-                color = estimate_net(net[day], day, reds_left, whites_left)
-            elif (temperature := temperatures.get(day)) is not None:
-                color = estimate(temperature - offset, day, reds_left, whites_left, thresholds)
-            else:
-                # No forecast that far: nothing further either.
-                break
-            if color is Color.RED and signal is False:
-                # RTE says it is not a peak day: white at most.
-                color = Color.WHITE if whites_left > 0 else Color.BLUE
-        if color is Color.RED:
-            reds_left -= 1
-        elif color is Color.WHITE:
-            whites_left -= 1
-        found[day] = color
-    return found
+    """The probable colours alone, see probable_days."""
+    found = probable_days(
+        temperatures, known, pp, today, reds_left, whites_left, offset, thresholds, net
+    )
+    return {day: probable.color for day, probable in found.items()}
 
 
 def daily_means(forecast: list[dict]) -> dict[date, float]:

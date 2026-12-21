@@ -312,6 +312,38 @@
             "name": "Signaux PP"
           }
         }
+      },
+      "probable_color": {
+        "name": "Couleur probable J+{days}",
+        "state": {
+          "blue": "Bleu",
+          "white": "Blanc",
+          "red": "Rouge",
+          "unknown": "Inconnue"
+        },
+        "state_attributes": {
+          "day": {
+            "name": "Jour"
+          },
+          "source": {
+            "name": "Source",
+            "state": {
+              "rte": "Prévision de consommation de RTE",
+              "weather": "Prévision météo",
+              "pp": "Signal PP de RTE",
+              "rte_published": "Couleur publiée par RTE"
+            }
+          },
+          "value": {
+            "name": "Valeur"
+          },
+          "white_threshold": {
+            "name": "Seuil blanc"
+          },
+          "red_threshold": {
+            "name": "Seuil rouge"
+          }
+        }
       }
     },
     "switch": {

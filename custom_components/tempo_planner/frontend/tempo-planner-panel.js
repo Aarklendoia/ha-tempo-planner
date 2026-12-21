@@ -42,6 +42,8 @@ const TEXTS = {
     cal_day: "{date}: {color}",
     cal_probable: "{date}: {color} likely, from the weather forecast",
     cal_probable_rte: "{date}: {color} likely, from RTE's consumption forecast",
+    cal_forecast: "{label} — forecast {steps}",
+    cal_forecast_step: "{color} from {date}",
     shed_now: "Shed now",
     nothing_shed: "No appliance is shed.",
     no_today_color:
@@ -352,6 +354,8 @@ const TEXTS = {
     cal_day: "{date} : {color}",
     cal_probable: "{date} : {color} probable, d'après la prévision météo",
     cal_probable_rte: "{date} : {color} probable, d'après la prévision de consommation de RTE",
+    cal_forecast: "{label} — prévu {steps}",
+    cal_forecast_step: "{color} dès le {date}",
     shed_now: "Délestés en ce moment",
     nothing_shed: "Aucun appareil délesté.",
     no_today_color:
@@ -1692,6 +1696,29 @@ class TempoPlannerPanel extends LitElement {
       : this._chip(color);
   }
 
+  // The probable colours forecast for a day, after its label: "white from
+  // 16/12, red from 20/12"; the colour RTE published is the label's own.
+  _forecastSteps(iso, label) {
+    const steps = [];
+    for (const entry of (this._snapshot.probable_history || {})[iso] || []) {
+      if (entry.source === "rte_published" || entry.color === "unknown") continue;
+      if (steps.length && steps[steps.length - 1].color === entry.color) continue;
+      steps.push(entry);
+    }
+    if (!steps.length) return label;
+    return this._t("cal_forecast", {
+      label,
+      steps: steps
+        .map((entry) =>
+          this._t("cal_forecast_step", {
+            color: this._t(entry.color).toLowerCase(),
+            date: this._date(entry.at.slice(0, 10), { day: "2-digit", month: "2-digit" }),
+          }),
+        )
+        .join(", "),
+    });
+  }
+
   // A month of Tempo days in their colours; a day opens in the Energy tab.
   _renderCalendar() {
     const s = this._snapshot;
@@ -1733,10 +1760,13 @@ class TempoPlannerPanel extends LitElement {
       if (color in count) count[color] += 1;
       const likely = !color && probable[iso];
       const rte = (s.probable_sources || {})[iso] === "rte";
-      const label = this._t(likely ? (rte ? "cal_probable_rte" : "cal_probable") : "cal_day", {
-        date: this._date(iso, { weekday: "long", day: "numeric", month: "long" }),
-        color: this._t(color || likely || "unknown"),
-      });
+      const label = this._forecastSteps(
+        iso,
+        this._t(likely ? (rte ? "cal_probable_rte" : "cal_probable") : "cal_day", {
+          date: this._date(iso, { weekday: "long", day: "numeric", month: "long" }),
+          color: this._t(color || likely || "unknown"),
+        }),
+      );
       const classes = likely
         ? `cal-day probable ${likely}`
         : `cal-day ${color || "none"}${iso === today ? " today" : ""}`;
