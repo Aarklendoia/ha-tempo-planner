@@ -176,16 +176,31 @@ def _billed_meters(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
     return {}
 
 
+def _reads_enedis(coordinator: TempoPlannerCoordinator) -> bool:
+    """Whether a Conso API token is set."""
+    return bool(entry_config(coordinator.config_entry).get(const.CONF_CONSO_TOKEN))
+
+
 def _enedis_registers(coordinator: TempoPlannerCoordinator) -> dict[str, str]:
-    """The registers read from Enedis with a Conso API token, if there is one."""
-    if entry_config(coordinator.config_entry).get(const.CONF_CONSO_TOKEN):
+    """The registers read from Enedis, with a Conso API token.
+
+    Or once read with one, when billed meters took over: what was imported
+    still gives the days before them, without the token.
+    """
+    if _reads_enedis(coordinator) or _billed_meters(coordinator):
         return {key: statistic_id(key) for key in const.PRICE_KEYS}
     return {}
 
 
-def _billed_ids(coordinator: TempoPlannerCoordinator) -> list[str]:
-    """Every meter the days may be compared with."""
-    return sorted({*_billed_meters(coordinator).values(), *_enedis_registers(coordinator).values()})
+def _billed_ids(coordinator: TempoPlannerCoordinator, imported: bool = False) -> list[str]:
+    """Every meter the days may be compared with.
+
+    Enedis' registers without a token only when `imported` ones cover the days.
+    """
+    ids = set(_billed_meters(coordinator).values())
+    if imported or _reads_enedis(coordinator):
+        ids |= set(_enedis_registers(coordinator).values())
+    return sorted(ids)
 
 
 async def _async_billed(
@@ -239,7 +254,7 @@ async def _async_billed(
             for day, value in by_day(chosen, chosen_rows).items()
             if _bounds(day, day, settings, calendar, now)[0] >= since
         }
-    return _billed_ids(coordinator), billed
+    return _billed_ids(coordinator, imported=any(enedis_rows.values())), billed
 
 
 def _bounds(
