@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.40.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.39.1...v0.40.0) (2026-12-21)
+
+
+### Features
+
+* a calendar-day mode for the Energy and Uses tabs ([#177](https://github.com/Aarklendoia/ha-tempo-planner/issues/177)) ([31a5c92](https://github.com/Aarklendoia/ha-tempo-planner/commit/31a5c9267b5e78ec8380245fc1fc9cbcce8bb44a)), closes [#176](https://github.com/Aarklendoia/ha-tempo-planner/issues/176)
+* a steady Uses header, and charts that glide to their new values ([#179](https://github.com/Aarklendoia/ha-tempo-planner/issues/179)) ([7e305fe](https://github.com/Aarklendoia/ha-tempo-planner/commit/7e305feb4f9ab454916b148879b0b9e696b0e753)), closes [#178](https://github.com/Aarklendoia/ha-tempo-planner/issues/178)
+* record the probable colour of the coming days ([#174](https://github.com/Aarklendoia/ha-tempo-planner/issues/174)) ([c031ac7](https://github.com/Aarklendoia/ha-tempo-planner/commit/c031ac72c65ffc65c2f486ac08a31eadac776bb9)), closes [#172](https://github.com/Aarklendoia/ha-tempo-planner/issues/172)
+
 ## [0.39.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.39.0...v0.39.1) (2026-12-21)
 
 
