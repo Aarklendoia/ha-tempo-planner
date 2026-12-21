@@ -5336,6 +5336,7 @@ class TempoPlannerPanel extends LitElement {
     }
     /* Room kept for what a pointed slice adds, so that the detail stays put. */
     .usage-more {
+      display: flow-root;
       min-height: calc(2 * 1.5em + 8px);
     }
     .usage-hours {
