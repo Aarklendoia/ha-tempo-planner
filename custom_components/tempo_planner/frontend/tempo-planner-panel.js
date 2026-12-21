@@ -742,7 +742,7 @@ function addTranches(...all) {
 // The devices shown or hidden by hand, kept in the browser.
 const DEVICES_KEY = "tempo_planner.chart_devices";
 
-// The energy card's day: "tempo" or "calendar", kept in the browser.
+// How a day is counted: "tempo" or "calendar", kept in the browser.
 const DAY_MODE_KEY = "tempo_planner.day_mode";
 
 function storedDayMode() {
@@ -1340,8 +1340,9 @@ class TempoPlannerPanel extends LitElement {
     _todayEnergy: { state: true },
     // The day the energy card shows; null: the day in progress.
     _todayDay: { state: true },
-    // How the energy card counts a day: "tempo" or "calendar".
-    _todayMode: { state: true },
+    // How a day is counted, on the Now card and in the Energy and Uses tabs:
+    // "tempo" or "calendar".
+    _dayMode: { state: true },
   };
 
   constructor() {
@@ -1358,7 +1359,7 @@ class TempoPlannerPanel extends LitElement {
     this._chartWidth = 0;
     this._hover = null;
     this._devicesShown = storedDevices();
-    this._todayMode = storedDayMode();
+    this._dayMode = storedDayMode();
     this._energy = null;
     this._energyScale = "day";
     // A day of the period shown; null: today.
@@ -1403,13 +1404,13 @@ class TempoPlannerPanel extends LitElement {
     if (energy && !this._energyTimer) {
       if (!this._energy) {
         const [first, last] = this._energyPeriod();
-        this._energy = energyCache.get(`${first}|${last}`) ?? null;
+        this._energy = energyCache.get(this._energyKey(first, last)) ?? null;
       }
       if (!this._energyLoading && Date.now() - (this._energyAt || 0) > 60000) this._loadEnergy();
       // Only a period that includes today changes.
       this._energyTimer = setInterval(() => {
         const [first, last] = this._energyPeriod();
-        const today = this._tempoToday();
+        const today = this._dayToday(this._dayMode);
         if (first <= today && today <= last) this._loadEnergy();
       }, 300000);
     } else if (!energy) {
@@ -1444,7 +1445,7 @@ class TempoPlannerPanel extends LitElement {
   }
 
   async _loadToday() {
-    const mode = this._todayMode;
+    const mode = this._dayMode;
     const day = this._todayDay || this._dayToday(mode);
     try {
       const data = await this.hass.callWS({
@@ -1455,7 +1456,7 @@ class TempoPlannerPanel extends LitElement {
         calendar: mode === "calendar",
       });
       // Another day or mode asked for meanwhile: this one is no longer shown.
-      if (mode === this._todayMode && day === (this._todayDay || this._dayToday(mode))) {
+      if (mode === this._dayMode && day === (this._todayDay || this._dayToday(mode))) {
         this._todayEnergy = { ...data, day, mode };
       }
     } catch (err) {
@@ -1465,23 +1466,51 @@ class TempoPlannerPanel extends LitElement {
 
   // Show the day before or after, never past today.
   _shiftToday(step) {
-    const today = this._dayToday(this._todayMode);
+    const today = this._dayToday(this._dayMode);
     const day = addDays(this._todayDay || today, step);
     this._todayDay = day >= today ? null : day;
     this._loadToday();
   }
 
-  // Count the card's days as Tempo does, or from midnight; the same date stays shown.
-  _setTodayMode(mode) {
-    if (mode === this._todayMode) return;
-    this._todayMode = mode;
+  // Count the days as Tempo does, or from midnight, everywhere; the same dates stay shown.
+  _setDayMode(mode) {
+    if (mode === this._dayMode) return;
+    this._dayMode = mode;
     try {
       localStorage.setItem(DAY_MODE_KEY, mode);
     } catch {
       // Not kept: the choice still holds until the panel closes.
     }
-    if (this._todayDay && this._todayDay >= this._dayToday(mode)) this._todayDay = null;
-    this._loadToday();
+    const today = this._dayToday(mode);
+    if (this._todayDay && this._todayDay >= today) this._todayDay = null;
+    if (this._snapshot) this._loadToday();
+    if (this._tab === "energy" || this._tab === "usages") {
+      const anchor = this._energyAnchor && this._energyAnchor >= today ? null : this._energyAnchor;
+      this._showEnergy(this._energyScale, anchor);
+    } else {
+      this._energy = null;
+    }
+  }
+
+  // The Tempo day / Calendar day switch.
+  _renderDayMode() {
+    const from = this._snapshot?.offpeak_end || "06:00";
+    const modes = [
+      ["tempo", this._t("energy_mode_tempo_help", { from })],
+      ["calendar", this._t("energy_mode_calendar_help")],
+    ];
+    return html`<div class="range day-mode" role="group">
+      ${modes.map(
+        ([m, help]) => html`<button
+          class=${this._dayMode === m ? "active" : ""}
+          aria-pressed=${this._dayMode === m}
+          title=${help}
+          @click=${() => this._setDayMode(m)}
+        >
+          ${this._t(`energy_mode_${m}`)}
+        </button>`,
+      )}
+    </div>`;
   }
 
   // The day in progress: the Tempo day, or the calendar day.
@@ -1508,7 +1537,12 @@ class TempoPlannerPanel extends LitElement {
   }
 
   _energyPeriod() {
-    return periodOf(this._energyScale, this._energyAnchor || this._tempoToday());
+    return periodOf(this._energyScale, this._energyAnchor || this._dayToday(this._dayMode));
+  }
+
+  // The cache's key of a period: Tempo days and calendar days apart.
+  _energyKey(first, last) {
+    return `${this._dayMode}|${first}|${last}`;
   }
 
   // Show another period: from the cache at once, then fresh.
@@ -1518,7 +1552,7 @@ class TempoPlannerPanel extends LitElement {
     this._energyHover = null;
     this._usageActive = null;
     const [first, last] = this._energyPeriod();
-    this._energy = energyCache.get(`${first}|${last}`) ?? this._energy;
+    this._energy = energyCache.get(this._energyKey(first, last)) ?? this._energy;
     this._loadEnergy();
   }
 
@@ -1529,7 +1563,7 @@ class TempoPlannerPanel extends LitElement {
 
   async _loadEnergy() {
     const [first, last] = this._energyPeriod();
-    const key = `${first}|${last}`;
+    const key = this._energyKey(first, last);
     this._energyLoading = true;
     try {
       const data = await this.hass.callWS({
@@ -1538,13 +1572,14 @@ class TempoPlannerPanel extends LitElement {
         last,
         hourly: this._energyScale === "day",
         devices: this._wantsDevices(),
+        calendar: this._dayMode === "calendar",
       });
       data.key = key;
       energyCache.set(key, data);
       // The period may have changed meanwhile, or the tab, that wants the devices.
       const [nowFirst, nowLast] = this._energyPeriod();
       const enough = data.families || !this._wantsDevices();
-      if (key === `${nowFirst}|${nowLast}` && enough) this._energy = data;
+      if (key === this._energyKey(nowFirst, nowLast) && enough) this._energy = data;
       this._energyAt = Date.now();
       this._energyError = null;
     } catch (err) {
@@ -1997,7 +2032,7 @@ class TempoPlannerPanel extends LitElement {
   _renderTodayEnergy() {
     const e = this._todayEnergy;
     if (!e?.source) return nothing;
-    const mode = this._todayMode;
+    const mode = this._dayMode;
     const today = this._dayToday(mode);
     const day = this._todayDay || today;
     // Shown until the day asked for comes: dimmed.
@@ -2041,10 +2076,6 @@ class TempoPlannerPanel extends LitElement {
       <span><i class="key" style="background: ${TRANCHE_COLORS[p.key] || "transparent"}"></i>${p.label}</span>
       <span><b>${this._kwh(p.kwh)}</b> · ${this._eur(p.eur)}</span>
     </div>`;
-    const modes = [
-      ["tempo", this._t("energy_mode_tempo_help", { from: e.offpeak_end })],
-      ["calendar", this._t("energy_mode_calendar_help")],
-    ];
     return html`<div class="card today-energy ${stale ? "loading" : ""}">
       <div class="chart-head">
         <h2>${this._t("energy_now_title")}</h2>
@@ -2057,18 +2088,7 @@ class TempoPlannerPanel extends LitElement {
           ${this._t("energy_detail")}
         </button>
       </div>
-      <div class="range day-mode" role="group">
-        ${modes.map(
-          ([m, help]) => html`<button
-            class=${mode === m ? "active" : ""}
-            aria-pressed=${mode === m}
-            title=${help}
-            @click=${() => this._setTodayMode(m)}
-          >
-            ${this._t(`energy_mode_${m}`)}
-          </button>`,
-        )}
-      </div>
+      ${this._renderDayMode()}
       <div class="stepper today-stepper">
         <button
           class="icon-button"
@@ -2205,11 +2225,18 @@ class TempoPlannerPanel extends LitElement {
       for (const u of day.devices || []) {
         const into = u.parent ? parts : uses;
         const found = into.get(u.id) || { id: u.id, name: u.name, parent: u.parent, tranches: {} };
-        const color = DAY_KINDS.includes(day.color) ? day.color : "unknown";
-        found.tranches = addTranches(found.tranches, {
-          [`${color}_offpeak`]: { kwh: u.offpeak_kwh, eur: u.offpeak_eur },
-          [`${color}_peak`]: { kwh: u.peak_kwh, eur: u.peak_eur },
-        });
+        const kind = (c) => (DAY_KINDS.includes(c) ? c : "unknown");
+        const color = kind(day.color);
+        // A calendar day's early hours: the night before's end, in its colour.
+        const early = { kwh: u.early_kwh ?? 0, eur: u.early_eur ?? 0 };
+        found.tranches = addTranches(
+          found.tranches,
+          {
+            [`${color}_offpeak`]: { kwh: u.offpeak_kwh - early.kwh, eur: u.offpeak_eur - early.eur },
+            [`${color}_peak`]: { kwh: u.peak_kwh, eur: u.peak_eur },
+          },
+          early.kwh ? { [`${kind(day.early_color || day.color)}_offpeak`]: early } : {},
+        );
         into.set(u.id, found);
       }
     }
@@ -2321,7 +2348,7 @@ class TempoPlannerPanel extends LitElement {
   _renderUsagesTab() {
     const e = this._energy;
     const [first, last] = this._energyPeriod();
-    const stale = e && e.key !== `${first}|${last}`;
+    const stale = e && e.key !== this._energyKey(first, last);
     return html`
       ${this._energyError
         ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
@@ -3142,7 +3169,7 @@ class TempoPlannerPanel extends LitElement {
     const e = this._energy;
     const [first, last] = this._energyPeriod();
     // Shown until the period asked for comes: dimmed.
-    const stale = e && e.key !== `${first}|${last}`;
+    const stale = e && e.key !== this._energyKey(first, last);
     return html`
       ${this._energyError
         ? html`<div class="banner error">${this._t("error", { message: this._energyError })}</div>`
@@ -3198,7 +3225,7 @@ class TempoPlannerPanel extends LitElement {
   }
 
   _renderEnergyNav(first, last, scales = ["day", "week", "month", "year"], more = nothing) {
-    const today = this._tempoToday();
+    const today = this._dayToday(this._dayMode);
     const anchor = this._energyAnchor || today;
     const scale = this._energyScale;
     const later = first > today || shiftPeriod(scale, anchor, 1) > today;
@@ -3238,7 +3265,7 @@ class TempoPlannerPanel extends LitElement {
           ${this._t("energy_now")}
         </button>
       </div>
-      ${more}
+      <div class="nav-extra">${this._renderDayMode()} ${more}</div>
     </div>`;
   }
 
@@ -3381,10 +3408,11 @@ class TempoPlannerPanel extends LitElement {
   _energyGroups(e, first, last) {
     const scale = this._energyScale;
     if (scale === "day") {
-      // The whole Tempo day, its hours to come empty: from the end of the
-      // off-peak hours to the same time the next day.
+      // The whole day, its hours to come empty: a Tempo day from the end of
+      // the off-peak hours to the same time the next day, a calendar day from
+      // midnight to midnight.
       const byHour = new Map((e.hours || []).map((h) => [new Date(h.start).getTime(), h]));
-      const [hh, mm] = (e.offpeak_end || "06:00").split(":").map(Number);
+      const [hh, mm] = e.calendar ? [0, 0] : (e.offpeak_end || "06:00").split(":").map(Number);
       const day = localDay(first);
       const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, hh, mm);
       const groups = [];
@@ -5361,8 +5389,13 @@ class TempoPlannerPanel extends LitElement {
     .today-stepper {
       margin: 4px 0 8px;
     }
-    .day-mode {
+    .today-energy .day-mode {
       margin-top: 8px;
+    }
+    .nav-extra {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
     .today-stepper .period-name {
       min-width: 10em;

@@ -425,6 +425,9 @@ class DeviceUse:
     peak_eur: float = 0.0
     # kWh by part of the day: "offpeak", "peak", and "early" for a calendar day.
     parts: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
+    # A calendar day's early hours, counted in its off-peak ones too: the night
+    # before's end, at the Tempo day before's price.
+    early_eur: float = field(default=0.0, repr=False, compare=False)
 
     @property
     def kwh(self) -> float:
@@ -437,6 +440,8 @@ class DeviceUse:
     def add(self, offpeak: bool, kwh: float, eur: float, part: str | None = None) -> None:
         part = part or ("offpeak" if offpeak else "peak")
         self.parts[part] = self.parts.get(part, 0.0) + kwh
+        if part == "early":
+            self.early_eur += eur
         if offpeak:
             self.offpeak_kwh += kwh
             self.offpeak_eur += eur
@@ -453,6 +458,11 @@ class DeviceUse:
             "offpeak_eur": round(self.offpeak_eur, 4),
             "peak_kwh": round(self.peak_kwh, 3),
             "peak_eur": round(self.peak_eur, 4),
+            **(
+                {"early_kwh": round(early, 3), "early_eur": round(self.early_eur, 4)}
+                if (early := self.parts.get("early"))
+                else {}
+            ),
         }
 
 
@@ -510,7 +520,7 @@ def devices_by_day(
             metered = sum(u.parts.get(part, 0.0) for u in uses if u.parent is None)
             if (kwh := house_kwh(period) - metered) > 0:
                 key = price_key(color, offpeak)
-                rest.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]))
+                rest.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]), part)
         uses.sort(key=lambda u: (-round(u.eur, 4), -u.kwh, u.name))
         if rest.kwh >= LEAST_KWH:
             uses.append(rest)

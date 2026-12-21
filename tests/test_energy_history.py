@@ -258,10 +258,31 @@ async def test_what_each_device_used(recorder_mock, hass: HomeAssistant, house) 
     # From 06:00 on the 21st: 16 hours of peak, the night up to midnight.
     pump = devices["sensor.pump_energy"]
     assert (pump["peak_kwh"], pump["offpeak_kwh"]) == (8.0, 1.0)
+    # A Tempo day has no early hours.
+    assert "early_kwh" not in pump
     assert devices["sensor.backup_energy"]["parent"] == "sensor.pump_energy"
     assert devices["sensor.backup_energy"]["peak_kwh"] == 0.2
     rest = devices["unidentified"]
     assert (rest["peak_kwh"], rest["offpeak_kwh"]) == (8.0, 1.0)
+
+    # The calendar day, hour by hour, as the Uses tab asks for it: from midnight,
+    # the night before's end in its off-peak hours.
+    result = await async_energy_history(
+        hass,
+        entry.runtime_data,
+        date(2026, 11, 21),
+        date(2026, 11, 21),
+        hourly=True,
+        devices=True,
+        calendar=True,
+    )
+    assert result["hours"][0]["start"] == "2026-11-21T00:00:00+01:00"
+    assert len(result["hours"]) == 24
+    pump = {d["id"]: d for d in result["days"][0]["devices"]}["sensor.pump_energy"]
+    assert (pump["peak_kwh"], pump["offpeak_kwh"]) == (8.0, 3.0 + 1.0)
+    # Of which the night before's end, told apart for its colour; unknown, priced as white.
+    assert pump["early_kwh"] == 3.0
+    assert pump["early_eur"] == pytest.approx(3.0 * DEFAULT_PRICES["white_offpeak"])
 
     summary = await async_day_summary(hass, entry.runtime_data, date(2026, 11, 21))
     assert summary is not None

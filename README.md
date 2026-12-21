@@ -278,6 +278,14 @@ est facturé ; à défaut, le compteur d'énergie de la maison des réglages. Ch
 heure compte dans la couleur de son jour Tempo et dans sa période, aux prix
 actuels. L'année Tempo commence le 1er septembre.
 
+Les onglets *Énergie* et *Usages* comptent, comme la carte de l'énergie du
+jour, en **jour Tempo** ou en **jour civil**, au choix dans leur barre de
+navigation ; le choix vaut pour les trois et le navigateur le garde. En jour
+civil, de minuit à minuit, les chiffres se comparent directement à ceux
+d'Enedis ou de l'application EDF : la fin de la nuit, de minuit à la fin des
+heures creuses, compte dans les heures creuses de la couleur de la veille, et le
+graphique d'un jour va de 00:00 à 24:00.
+
 Avec le solaire et une batterie dans le tableau de bord Énergie, les barres et
 les totaux ajoutent ce qu'ils ont fourni et ce qu'ils ont fait économiser :
 
@@ -694,7 +702,8 @@ issue goes once it is fixed.
 The power chart also draws, dashed, the Energy dashboard's other devices that
 have a power sensor, to spot what draws power without being shed; one click
 starts a new appliance from it. The energy of the day, today or a past one, counted as a Tempo day or as a
-calendar day (midnight to midnight, as Enedis counts it), is broken down by device, and
+calendar day (midnight to midnight, as Enedis counts it; the same choice holds in the
+Energy and Uses tabs, to compare with Enedis' figures), is broken down by device, and
 an optional end-of-day notification sums up what the peak hours cost and what
 used the most.
 In the *Uses* tab, over a day, a week or a month, a ring shows what each family
