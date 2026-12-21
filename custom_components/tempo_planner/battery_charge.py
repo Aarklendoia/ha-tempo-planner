@@ -7,6 +7,10 @@ switched on in the plan's slot, at its power, and off at its end or as soon as
 the battery reaches its target; not again that night, so that a level read
 around the target does not switch it on and off.
 
+The battery's level unknown for a while (EcoFlow's cloud drops out for half a
+minute now and then) is not the target reached: the last plan that knew it is
+followed, this night, until the level is back.
+
 A device may not follow (EcoFlow's AI mode refuses the charging windows, its
 cloud drops a command now and then): the command is sent again each minute,
 and after a few tries a Repairs issue says so.
@@ -35,7 +39,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from . import issues
-from .planner import Plan, Settings, next_night
+from .planner import Plan, Reason, Settings, next_night
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +98,8 @@ class BatteryCharge:
         self.charge_entity = charge_entity
         self.power_entity = power_entity if charge_entity else None
         self._plan = plan
+        # The last plan that knew the battery's level.
+        self._known: Plan | None = None
         # The start of the night the battery reached its target.
         self._reached: datetime | None = None
         # Whether the planner switched the charge on, this night.
@@ -125,8 +131,9 @@ class BatteryCharge:
 
     def to_dict(self) -> dict[str, Any]:
         """For the panel: what is driven, and whether it charges now."""
-        plan = self._plan()
-        on = self.enabled and wanted(dt_util.now(), plan, self._reached)
+        now = dt_util.now()
+        plan = self._followed(now, self._plan())
+        on = self.enabled and wanted(now, plan, self._reached)
         return {
             "entity": self.charge_entity,
             "power_entity": self.power_entity,
@@ -151,7 +158,7 @@ class BatteryCharge:
 
     async def _async_check(self) -> None:
         now = dt_util.now()
-        plan = self._plan()
+        plan = self._followed(now, self._plan())
         self._note_target(now, plan)
         on = wanted(now, plan, self._reached)
         state = self.hass.states.get(self.charge_entity)
@@ -204,13 +211,29 @@ class BatteryCharge:
                     error=issues.error_text(err),
                 )
 
+    def _followed(self, now: datetime, plan: Plan | None) -> Plan | None:
+        """The plan to follow: while the level is unknown, the last one that knew it, tonight."""
+        if plan is not None and Reason.BATTERY_UNKNOWN_SOC not in plan.reasons:
+            self._known = plan
+            return plan
+        known = self._known
+        if known is not None and known.night_start <= now < known.night_end:
+            return known
+        return plan
+
     def _note_target(self, now: datetime, plan: Plan | None) -> None:
         """Switched on this night and no charge left: the target is reached."""
         night_start, night_end = next_night(now, self._settings)
         if not night_start <= now < night_end:
             self._on = False
             return
-        if self._on and (plan is None or plan.battery is None):
+        # Only a plan that knows the level says so: an unknown one is no target reached.
+        if (
+            self._on
+            and plan is not None
+            and plan.battery is None
+            and Reason.BATTERY_UNKNOWN_SOC not in plan.reasons
+        ):
             self._reached = night_start
 
     async def _set_power(self, now: datetime, power_kw: float) -> bool:
