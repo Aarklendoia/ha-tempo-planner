@@ -115,6 +115,46 @@ async def test_a_night_of_charge(
     assert len(turn_off) == 2
 
 
+async def test_the_level_lost_for_half_a_minute(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory
+) -> None:
+    """The night of 20 December: EcoFlow's cloud gone 30 s, the charge kept to 06:00."""
+    turn_on = async_mock_service(hass, "homeassistant", "turn_on")
+    turn_off = async_mock_service(hass, "homeassistant", "turn_off")
+    async_mock_service(hass, "number", "set_value")
+    entry = await _setup(hass)
+    await _at(hass, freezer, at(23, 22, 0) + timedelta(seconds=30))
+    assert len(turn_on) == 1
+    hass.states.async_set(CHARGE, "on", {"window": "22:00-06:00"})
+    hass.states.async_set("sensor.battery_soc", "40")
+    await _at(hass, freezer, at(24, 0, 50))
+
+    # 00:51:19: the level and the window gone; the plan no longer knows the level.
+    hass.states.async_set("sensor.battery_soc", "unavailable")
+    hass.states.async_set(CHARGE, "unavailable")
+    await _at(hass, freezer, at(24, 0, 51) + timedelta(seconds=19))
+    assert entry.runtime_data.data.battery is None
+    assert entry.runtime_data.house()["battery_control"]["charging"] is True
+    # 00:51:49: back; the window still on, and kept on.
+    hass.states.async_set(CHARGE, "on", {"window": "22:00-06:00"})
+    await _at(hass, freezer, at(24, 0, 51) + timedelta(seconds=49))
+    await _at(hass, freezer, at(24, 0, 53))
+    hass.states.async_set("sensor.battery_soc", "41")
+    await _at(hass, freezer, at(24, 0, 54))
+    assert not turn_off
+
+    # Lost again, and the window dropped meanwhile: switched on again.
+    hass.states.async_set("sensor.battery_soc", "unavailable")
+    hass.states.async_set(CHARGE, "off", {"window": "22:00-06:00"})
+    await _at(hass, freezer, at(24, 1, 30))
+    assert len(turn_on) == 2 and not turn_off
+    hass.states.async_set(CHARGE, "on", {"window": "22:00-06:00"})
+
+    # Still unknown at 06:00: the last plan ends with the night.
+    await _at(hass, freezer, at(24, 6, 1))
+    assert [c.data for c in turn_off] == [{"entity_id": CHARGE}]
+
+
 async def test_without_power_as_late_as_possible(
     hass: HomeAssistant, house, freezer: FrozenDateTimeFactory
 ) -> None:
