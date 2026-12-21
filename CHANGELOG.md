@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.2](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.1...v0.40.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep the added line's margin inside the room kept for it ([#183](https://github.com/Aarklendoia/ha-tempo-planner/issues/183)) ([e4c6658](https://github.com/Aarklendoia/ha-tempo-planner/commit/e4c6658fb9c0f78cf3b0c88aebeaef324cf22673)), closes [#180](https://github.com/Aarklendoia/ha-tempo-planner/issues/180)
+
 ## [0.40.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.0...v0.40.1) (2026-12-21)
 
 
