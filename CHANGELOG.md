@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.0...v0.40.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep the Uses detail still when a slice is pointed at ([#181](https://github.com/Aarklendoia/ha-tempo-planner/issues/181)) ([e428bfd](https://github.com/Aarklendoia/ha-tempo-planner/commit/e428bfd742a247b3736d85a5a5c45f96df6639fa)), closes [#180](https://github.com/Aarklendoia/ha-tempo-planner/issues/180)
+
 ## [0.40.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.39.1...v0.40.0) (2026-12-21)
 
 
