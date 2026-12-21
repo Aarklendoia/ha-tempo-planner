@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.3](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.2...v0.40.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep the days read from Enedis compared once the token is removed ([#185](https://github.com/Aarklendoia/ha-tempo-planner/issues/185)) ([499165c](https://github.com/Aarklendoia/ha-tempo-planner/commit/499165ca93b14c76e4537c9abcf422d790baa919))
+
 ## [0.40.2](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.1...v0.40.2) (2026-12-21)
 
 
