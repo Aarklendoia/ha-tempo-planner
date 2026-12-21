@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.39.0...v0.39.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep the battery's grid charge when its level is lost for a while ([#171](https://github.com/Aarklendoia/ha-tempo-planner/issues/171)) ([9678550](https://github.com/Aarklendoia/ha-tempo-planner/commit/9678550e3c982396aa42a6b0af4e5c046579eed1)), closes [#170](https://github.com/Aarklendoia/ha-tempo-planner/issues/170)
+
 ## [0.39.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.38.0...v0.39.0) (2026-12-20)
 
 
