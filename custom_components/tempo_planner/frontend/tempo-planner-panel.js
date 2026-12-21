@@ -726,6 +726,26 @@ function ringCut(offpeak) {
   return Math.min(hi - 2, Math.max(lo + 2, Math.sqrt(lo * lo + offpeak * (hi * hi - lo * lo))));
 }
 
+// How long a chart takes to glide to its new values, and how it eases.
+const GLIDE_MS = 450;
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+function sameValues(a, b) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
+// Where values gliding from `from` to `to` stand: a value missing on one side is 0.
+function glideAt({ from, to, start }, now) {
+  const t = easeInOut(Math.min(1, Math.max(0, (now - start) / GLIDE_MS)));
+  if (t >= 1) return to;
+  const at = {};
+  for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    at[k] = (from[k] || 0) + ((to[k] || 0) - (from[k] || 0)) * t;
+  }
+  return at;
+}
+
 // What uses took, by tranche ("blue_offpeak"…).
 function addTranches(...all) {
   const sum = {};
@@ -1382,6 +1402,8 @@ class TempoPlannerPanel extends LitElement {
     this._unsubscribe();
     this._stopChart();
     this._stopEnergy();
+    cancelAnimationFrame(this._glideFrame);
+    this._glideFrame = undefined;
     clearInterval(this._todayTimer);
     this._todayTimer = undefined;
     this._resize?.disconnect();
@@ -2382,14 +2404,7 @@ class TempoPlannerPanel extends LitElement {
       const share = of > 0 ? (value / of) * 100 : 0;
       return share > 0 && share < 1 ? "< 1" : String(Math.round(share));
     };
-    let turn = 0;
-    const slices = shown
-      .filter((s) => s.value > 0)
-      .map((s) => {
-        const from = turn;
-        turn += s.value / total.value;
-        return { ...s, from, to: turn };
-      });
+    const slices = this._ringSlices(shown, total);
     // A gap between the slices, wider than the line between two colours.
     const gap = slices.length > 1 ? 0.004 : 0;
     const active = rows.find((s) => s.id === this._usageActive && !hidden(s));
@@ -2405,14 +2420,17 @@ class TempoPlannerPanel extends LitElement {
         ? html`<span class="back"><ha-icon icon="mdi:chevron-left"></ha-icon>${this._t("usage_back")}</span>`
         : nothing}`;
     return html`<div class="card usages">
-      <h2>${open ? open.name : this._t("usage_title")}</h2>
-      ${open
-        ? html`<button class="link usage-back" @click=${(ev) => this._openUsage(null, ev)}>
-            ‹ ${this._t("usage_back")}
-          </button>`
-        : left.length
-          ? html`<p class="muted">${this._t("usage_without", { names: left.join(", ") })}</p>`
+      <div class="usage-head">
+        <h2>${open ? open.name : this._t("usage_title")}</h2>
+        ${open
+          ? html`<button class="link usage-back" @click=${(ev) => this._openUsage(null, ev)}>
+              ‹ ${this._t("usage_back")}
+            </button>`
           : nothing}
+      </div>
+      ${!open && left.length
+        ? html`<p class="muted">${this._t("usage_without", { names: left.join(", ") })}</p>`
+        : nothing}
       <div class="usage-body">
         <div
           class="ring"
@@ -2481,6 +2499,75 @@ class TempoPlannerPanel extends LitElement {
       </div>
       <p class="muted note">${this._t("usage_help")}</p>
     </div>`;
+  }
+
+  // Numbers that glide towards `target` from where they stand, for a moment;
+  // the first time, from `first`. Each frame renders the panel again.
+  _glide(name, target, first = target) {
+    const now = performance.now();
+    const glides = (this._glides ??= {});
+    const was = glides[name];
+    if (!was || !sameValues(was.to, target)) {
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const from = still ? target : was ? glideAt(was, now) : first;
+      glides[name] = { from, to: target, start: now };
+      if (!still && !this._glideFrame) {
+        const step = () => {
+          const moving = Object.values(this._glides).some(
+            (g) => performance.now() - g.start < GLIDE_MS,
+          );
+          this.requestUpdate();
+          this._glideFrame = moving ? requestAnimationFrame(step) : undefined;
+        };
+        this._glideFrame = requestAnimationFrame(step);
+      }
+    }
+    return glideAt(glides[name], now);
+  }
+
+  // The ring's slices, gliding: their shares and their tranches. A slice
+  // that comes grows from nothing, one that goes shrinks where it stood.
+  _ringSlices(shown, total) {
+    const unit = this._energyUnit;
+    const keys = DAY_KINDS.flatMap((color) => [`${color}_offpeak`, `${color}_peak`]);
+    const target = {};
+    const ids = [];
+    const meta = (this._ringMeta ??= new Map());
+    for (const s of shown) {
+      if (!(s.value > 0)) continue;
+      ids.push(s.id);
+      meta.set(s.id, { color: s.color, opens: s.opens });
+      target[s.id] = s.value / total.value;
+      for (const k of keys) {
+        const v = s.tranches[k]?.[unit] || 0;
+        if (v > 0) target[`${s.id}|${k}`] = v / total.value;
+      }
+    }
+    const order = [...ids];
+    const before = this._ringOrder || [];
+    before.forEach((id, i) => {
+      if (order.includes(id)) return;
+      const after = before.slice(0, i).findLast((other) => order.includes(other));
+      order.splice(after === undefined ? 0 : order.indexOf(after) + 1, 0, id);
+    });
+    const at = this._glide("ring", target, {});
+    this._ringOrder = order.filter((id) => at[id] > 0);
+    let turn = 0;
+    return this._ringOrder.map((id) => {
+      const tranches = {};
+      let offpeak = 0;
+      for (const k of keys) {
+        const v = at[`${id}|${k}`] || 0;
+        if (v <= 0) continue;
+        tranches[k] = { kwh: v, eur: v };
+        if (k.endsWith("_offpeak")) offpeak += v;
+      }
+      const from = turn;
+      turn += at[id];
+      const { color, opens } = meta.get(id);
+      const value = at[id];
+      return { id, color, opens: opens && ids.includes(id), value, offpeak, tranches, from, to: turn };
+    });
   }
 
   // A slice: its family's colour, then its off-peak hours and, around them,
@@ -3544,11 +3631,20 @@ class TempoPlannerPanel extends LitElement {
     const highest = Math.max(...groups.map(totalOf)) * 1.05;
     const tickStep = niceCeil(highest / 4);
     const top = tickStep * Math.ceil(highest / tickStep - 1e-9);
-    const y = (v) => mt + ph - (v / top) * ph;
+    // The bars glide to their new heights; a new one grows from the axis.
+    const target = { top };
+    groups.forEach((g, i) => {
+      for (const part of stack) {
+        const v = value(part, g);
+        if (v > 0) target[`${i}|${part.key}|${part.color}`] = v;
+      }
+    });
+    const at = this._glide("bars", target, { top });
+    const y = (v) => mt + ph - (v / at.top) * ph;
     const band = pw / groups.length;
     const barW = Math.max(Math.min(band * 0.7, 48), 2);
     const ticks = [];
-    for (let v = 0; v <= top + 1e-9; v += tickStep) ticks.push(v);
+    for (let v = 0; v <= Math.min(top, at.top) + 1e-9; v += tickStep) ticks.push(v);
     // As many labels as fit, about one per 56 px (hours: on round hours).
     let every = Math.max(1, Math.ceil(56 / band));
     if (this._energyScale === "day") every = [1, 2, 3, 4, 6, 12].find((n) => n >= every) || 12;
@@ -3628,8 +3724,8 @@ class TempoPlannerPanel extends LitElement {
               ? svg`<rect class="bar-hover" x=${ml + band * i} y=${mt} width=${band} height=${ph}></rect>`
               : nothing}
             ${stack.map((part) => {
-              const v = value(part, g);
-              if (!shown(part, v)) return nothing;
+              const v = at[`${i}|${part.key}|${part.color}`] || 0;
+              if (!shown(part, Math.max(v, value(part, g)))) return nothing;
               const y0 = y(base);
               base += v;
               return svg`<rect
@@ -5143,6 +5239,9 @@ class TempoPlannerPanel extends LitElement {
       overflow: hidden;
       background: var(--divider-color);
     }
+    .split span {
+      transition: width 0.45s ease-in-out;
+    }
     .split span + span {
       border-left: 2px solid var(--card-background-color, #fff);
     }
@@ -5255,6 +5354,7 @@ class TempoPlannerPanel extends LitElement {
     }
     .usage-bar span {
       flex: 0 1 0;
+      transition: flex-grow 0.45s ease-in-out;
     }
     .usage-bar i {
       flex: none;
@@ -5431,6 +5531,21 @@ class TempoPlannerPanel extends LitElement {
       display: block;
       height: 100%;
       background: var(--primary-color);
+      transition: width 0.45s ease-in-out;
+    }
+    .usage-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0 16px;
+      margin: 0 0 12px;
+    }
+    .usage-head h2 {
+      margin: 0;
+    }
+    .usage-head .usage-back {
+      margin-left: auto;
     }
     .device-value {
       text-align: right;
@@ -5945,6 +6060,11 @@ class TempoPlannerPanel extends LitElement {
       table.totals td {
         padding: 6px 4px;
         font-size: 14px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
       }
     }
   `;
