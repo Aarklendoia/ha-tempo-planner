@@ -309,6 +309,10 @@ async def test_weather_too_slow(hass: HomeAssistant, house, freezer: FrozenDateT
     assert snapshot(entry.runtime_data)["probable"] == {}
 
 
+async def colors(coordinator, inputs) -> dict[date, Color]:
+    return {d: p.color for d, p in (await coordinator._async_probable(inputs)).items()}
+
+
 async def test_tomorrow_red_from_pp_uses_up_a_red(hass: HomeAssistant, house) -> None:
     weather_forecast(hass, {date(2026, 11, 25): (-2, -8)})
     entry = await _setup(hass)
@@ -317,10 +321,10 @@ async def test_tomorrow_red_from_pp_uses_up_a_red(hass: HomeAssistant, house) ->
     left = {"red_left": 1, "white_left": 40, "days_left_source": "rte"}
     with patch.object(coordinator, "_days_left", return_value=left):
         # Tomorrow red only from RTE's PP signal: RTE Tempo has not counted it.
-        assert await coordinator._async_probable(inputs) == {date(2026, 11, 25): Color.WHITE}
+        assert await colors(coordinator, inputs) == {date(2026, 11, 25): Color.WHITE}
         # Tomorrow's red given by RTE: already counted.
         hass.states.async_set("sensor.rte_tempo_prochaine_couleur", "Rouge")
-        assert await coordinator._async_probable(inputs) == {date(2026, 11, 25): Color.RED}
+        assert await colors(coordinator, inputs) == {date(2026, 11, 25): Color.RED}
 
 
 async def test_weather_changes_trigger_no_refresh(hass: HomeAssistant, house) -> None:

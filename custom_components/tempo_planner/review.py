@@ -92,6 +92,57 @@ def _instant(value: str | None) -> datetime | None:
 
 
 @dataclass(frozen=True)
+class ProbableEntry:
+    """A probable colour forecast for a Tempo day, from when it was first seen."""
+
+    at: datetime
+    color: Color
+    # As forecast.Probable: "rte", "weather", "pp" or "rte_published".
+    source: str
+    value: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "at": self.at.isoformat(),
+            "color": str(self.color),
+            "source": self.source,
+            "value": self.value,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ProbableEntry:
+        return cls(
+            at=datetime.fromisoformat(data["at"]),
+            color=parse_color(data.get("color")),
+            source=str(data.get("source", "")),
+            value=data.get("value"),
+        )
+
+
+def note_probable(
+    history: dict[date, list[ProbableEntry]],
+    found: dict[date, ProbableEntry],
+    oldest: date,
+) -> bool:
+    """Add each day's forecast when its colour or source changed; drop days before `oldest`.
+
+    True when anything changed.
+    """
+    changed = False
+    for day, entry in sorted(found.items()):
+        entries = history.setdefault(day, [])
+        last = entries[-1] if entries else None
+        if last is not None and (last.color, last.source) == (entry.color, entry.source):
+            continue
+        entries.append(entry)
+        changed = True
+    for day in [d for d in history if d < oldest]:
+        del history[day]
+        changed = True
+    return changed
+
+
+@dataclass(frozen=True)
 class CarNight:
     """What the car did during a night."""
 

@@ -23,6 +23,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import CONF_TODAY_COLOR, CONF_TOMORROW_COLOR, DOMAIN
 from .coordinator import TempoPlannerConfigEntry, TempoPlannerCoordinator
 from .entity import device_info
+from .forecast import HORIZON
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Plan, Slot
 from .reasons import explain
@@ -266,6 +267,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     async_add_entities(PlanSensor(coordinator, d) for d in SENSORS)
     async_add_entities([NextRedDaySensor(coordinator)])
+    async_add_entities(ProbableColorSensor(coordinator, days) for days in range(1, HORIZON + 1))
     async_add_entities(
         [
             ShedAppliancesSensor(coordinator.shedder),
@@ -343,6 +345,46 @@ class NextRedDaySensor(CoordinatorEntity[TempoPlannerCoordinator], SensorEntity)
             # "tempo": its colour is known; "pp": RTE signals a PP day.
             "source": found[1] if found else None,
             "pp_signals": self.coordinator.pp_signals(),
+        }
+
+
+class ProbableColorSensor(CoordinatorEntity[TempoPlannerCoordinator], SensorEntity):
+    """The probable colour of a day ahead; tomorrow's, once RTE gave it.
+
+    Recorded, it tells afterwards what was expected so many days ahead.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "probable_color"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [str(c) for c in Color]
+
+    def __init__(self, coordinator: TempoPlannerCoordinator, days: int) -> None:
+        super().__init__(coordinator)
+        self._days = days
+        entry_id = coordinator.config_entry.entry_id
+        self._attr_unique_id = f"{entry_id}_probable_color_d{days}"
+        self._attr_translation_placeholders = {"days": str(days)}
+        self._attr_device_info = device_info(entry_id)
+
+    @property
+    def native_value(self) -> str | None:
+        found = self.coordinator.ahead(self._days)
+        if found is None:
+            return None
+        _, probable = found
+        return str(probable.color) if probable else str(Color.UNKNOWN)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        found = self.coordinator.ahead(self._days)
+        day, probable = found if found else (None, None)
+        return {
+            "day": day.isoformat() if day else None,
+            "source": probable.source if probable else None,
+            "value": probable.value if probable else None,
+            "white_threshold": probable.white if probable else None,
+            "red_threshold": probable.red if probable else None,
         }
 
 
