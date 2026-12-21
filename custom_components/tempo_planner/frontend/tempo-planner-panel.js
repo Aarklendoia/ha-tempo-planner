@@ -2672,12 +2672,14 @@ class TempoPlannerPanel extends LitElement {
             eur: pct(red.eur, now.eur),
           })}</p>`
         : nothing}
-      ${top.length
-        ? html`<p class="muted">${top.map((d) => `${d.name} ${this._usageValue(d)}`).join(" · ")}</p>`
-        : nothing}
-      ${active?.parts?.length
-        ? html`<p class="muted">${this._t("usage_includes", { names: active.parts.join(", ") })}</p>`
-        : nothing}
+      <div class="usage-more">
+        ${top.length
+          ? html`<p class="muted">${top.map((d) => `${d.name} ${this._usageValue(d)}`).join(" · ")}</p>`
+          : nothing}
+        ${active?.parts?.length
+          ? html`<p class="muted">${this._t("usage_includes", { names: active.parts.join(", ") })}</p>`
+          : nothing}
+      </div>
     </div>`;
   }
 
@@ -5331,6 +5333,10 @@ class TempoPlannerPanel extends LitElement {
     }
     .usage-detail p {
       margin: 8px 0 0;
+    }
+    /* Room kept for what a pointed slice adds, so that the detail stays put. */
+    .usage-more {
+      min-height: calc(2 * 1.5em + 8px);
     }
     .usage-hours {
       display: flex;
