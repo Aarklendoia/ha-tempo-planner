@@ -300,7 +300,10 @@ coupe quand sa puissance **apparente** (en VA) dépasse l'abonnement (en kVA) :
 avec un module TIC, sa *puissance apparente* (`sensor.teleinfo_…_puissance_apparente`
 de l'intégration Teleinfo) est la mesure la plus proche de ce qui fait
 disjoncter, et les seuils se lisent alors en kVA. Une pince, en W, convient
-aussi ; elle mesure la puissance active, un peu en dessous de l'apparente. Au-dessus du
+aussi ; elle mesure la puissance active, un peu en dessous de l'apparente. Le
+compteur en mode historique ne voit pas l'énergie revendue : sa courbe ne passe
+jamais sous zéro. Pour le graphique, *Puissance du réseau pour le graphique*
+garde alors une pince, qui la montre, sans changer ce que lit le délestage. Au-dessus du
 **seuil souple** (à ne pas dépasser si possible ; il peut changer selon la
 couleur et la période, par exemple 3 kW en heures pleines rouges), les appareils
 sont délestés un par un par priorité, après une temporisation (2 min par

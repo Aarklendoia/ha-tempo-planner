@@ -192,6 +192,7 @@ def references(
             for key, entity_id in (
                 ("power_entity", power.power_entity),
                 ("house_entity", power.house_entity),
+                ("chart_entity", power.chart_entity),
             )
             if entity_id
         ]

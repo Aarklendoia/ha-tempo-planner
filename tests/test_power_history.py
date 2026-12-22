@@ -1,5 +1,6 @@
 """The power chart's series, read from the recorder."""
 
+import dataclasses
 from datetime import datetime
 from unittest.mock import patch
 
@@ -135,6 +136,16 @@ async def test_power_history(
     car = chart["appliances"][1]
     assert car["name"] == "Car"
     assert car["shed"] == []
+
+    # A grid sensor of its own for the chart: the shedding keeps reading the other one.
+    hass.states.async_set("sensor.clamp_power", "-500", W)
+    await async_wait_recording_done(hass)
+    freezer.move_to(datetime(2026, 11, 23, 17, 33, tzinfo=PARIS))
+    shedder = entry.runtime_data.shedder
+    shedder.power = dataclasses.replace(shedder.power, chart_entity="sensor.clamp_power")
+    chart = await async_power_history(hass, entry.runtime_data, 2)
+    assert chart["grid"][-1] == -0.5
+    assert entry.runtime_data.shedder.power.power_entity == "sensor.grid_power"
 
 
 async def test_power_history_from_statistics(
