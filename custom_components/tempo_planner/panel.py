@@ -16,7 +16,7 @@ _PANEL_REGISTERED = f"{DOMAIN}_panel_registered"
 
 
 async def async_register_panel(hass: HomeAssistant, version: str) -> None:
-    """Serve the panel's files and add it to the sidebar, for admins only.
+    """Serve the panel's files and add it to the sidebar, for everyone: read-only for non-admins.
 
     Without the frontend (tests, a headless install), there is nothing to show.
     Registered once: a reload, after the settings are saved in the panel, keeps
@@ -46,7 +46,8 @@ async def async_register_panel(hass: HomeAssistant, version: str) -> None:
         sidebar_icon="mdi:flash-alert",
         # The version busts the browser's cache after an update.
         module_url=f"{STATIC_URL}/tempo-planner-panel.js?v={version}",
-        require_admin=True,
+        # Every user: a non-admin sees the plan, the energy and the uses, and changes nothing.
+        require_admin=False,
         # The integration's Configure button opens the panel, which holds the settings.
         config_panel_domain=DOMAIN,
     )

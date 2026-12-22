@@ -742,6 +742,9 @@ const USAGE_COLORS = {
 // The scales of the Uses tab: not a year, a lot to read for a ring.
 const USAGE_SCALES = ["day", "week", "month"];
 const DAY_KINDS = ["blue", "white", "red", "unknown"];
+// The tabs anyone reads; those that change the settings, for admins.
+const READ_TABS = ["now", "energy", "usages"];
+const ADMIN_TABS = ["appliances", "announcements", "settings"];
 // Besides the grid, by day colour: what the battery and solar gave.
 const SOURCE_KINDS = ["battery", "solar"];
 const RING_KINDS = [...DAY_KINDS, ...SOURCE_KINDS];
@@ -1749,14 +1752,25 @@ class TempoPlannerPanel extends LitElement {
 
   // --- Rendering -------------------------------------------------------
 
+  // An admin changes the settings; anyone else reads the plan, the energy and the uses.
+  get _admin() {
+    return !!this.hass?.user?.is_admin;
+  }
+
+  _tabs() {
+    return this._admin ? [...READ_TABS, ...ADMIN_TABS] : READ_TABS;
+  }
+
   render() {
+    // A tab only an admin may open, left from an admin session: back to now.
+    if (!this._tabs().includes(this._tab)) this._tab = "now";
     return html`
       <div class="toolbar">
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <div class="title">Tempo Planner</div>
       </div>
       <div class="tabs" role="tablist">
-        ${["now", "energy", "usages", "appliances", "announcements", "settings"].map(
+        ${this._tabs().map(
           (tab) => html`
             <button
               role="tab"
@@ -3341,14 +3355,16 @@ class TempoPlannerPanel extends LitElement {
                 >
                   <i class="key device" style="border-color: ${d.color}"></i>${d.name}
                 </button>
-                <button
+                ${this._admin
+                  ? html`<button
                   class="device-add"
                   title=${this._t("chart_add_shedding", { name: d.name })}
                   aria-label=${this._t("chart_add_shedding", { name: d.name })}
                   @click=${() => this._addDevice(d)}
                 >
                   <ha-icon icon="mdi:plus-circle-outline"></ha-icon>
-                </button>
+                </button>`
+                  : nothing}
               </span>`,
             )}
           </div>`
@@ -4411,6 +4427,7 @@ class TempoPlannerPanel extends LitElement {
   // --- Power ---------------------------------------------------------------
 
   async _select(tab) {
+    if (!this._tabs().includes(tab)) return;
     this._tab = tab;
     if (["appliances", "settings", "announcements"].includes(tab) && !this._formsReady) {
       try {

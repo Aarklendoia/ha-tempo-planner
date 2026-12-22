@@ -189,8 +189,8 @@ def reliability(plan: Plan | None) -> dict[str, Any]:
     return found
 
 
-def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
-    """Where the house stands, for the panel."""
+def snapshot(coordinator: TempoPlannerCoordinator, admin: bool = True) -> dict[str, Any]:
+    """Where the house stands, for the panel; without the settings only an admin edits."""
     settings = coordinator.settings
     clock = dt_util.now().time()
     plan = coordinator.data
@@ -222,7 +222,7 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
             "soft_limit_now": soft,
             "hard_limit_now": hard,
         },
-        "announcements": coordinator.announcer.settings.to_dict(),
+        **({"announcements": coordinator.announcer.settings.to_dict()} if admin else {}),
         "house": coordinator.house(),
         "dishwasher": coordinator.dishwasher.to_dict(),
         # How the plan did: the colours forecast, the peak hours, the last night.
@@ -294,7 +294,7 @@ async def ws_delete(
     connection.send_result(msg["id"])
 
 
-@websocket_api.require_admin
+# Read-only: every user, for the panel's read-only view.
 @websocket_api.websocket_command({vol.Required("type"): "tempo_planner/subscribe"})
 @callback
 def ws_subscribe(
@@ -312,7 +312,11 @@ def ws_subscribe(
     @callback
     def _send() -> None:
         if (current := _coordinator(hass)) is not None:
-            connection.send_message(websocket_api.event_message(msg["id"], snapshot(current)))
+            connection.send_message(
+                websocket_api.event_message(
+                    msg["id"], snapshot(current, admin=connection.user.is_admin)
+                )
+            )
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, signal_update(coordinator.config_entry.entry_id), _send
@@ -418,7 +422,7 @@ async def ws_power_save(
     connection.send_result(msg["id"], {"power": settings.to_dict()})
 
 
-@websocket_api.require_admin
+# Read-only: every user, for the panel's read-only view.
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "tempo_planner/power/history",
@@ -435,7 +439,7 @@ async def ws_power_history(
     connection.send_result(msg["id"], await async_power_history(hass, coordinator, msg["hours"]))
 
 
-@websocket_api.require_admin
+# Read-only: every user, for the panel's read-only view.
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "tempo_planner/energy/history",

@@ -51,7 +51,8 @@ async def test_panel_registered_with_the_frontend(hass: HomeAssistant, house) ->
         kwargs = register.call_args.kwargs
         assert kwargs["frontend_url_path"] == "tempo-planner"
         assert kwargs["webcomponent_name"] == "tempo-planner-panel"
-        assert kwargs["require_admin"] is True
+        # Every user: read-only for non-admins.
+        assert kwargs["require_admin"] is False
         # The integration's Configure button opens it.
         assert kwargs["config_panel_domain"] == const.DOMAIN
         assert kwargs["module_url"].startswith("/tempo_planner_static/tempo-planner-panel.js?v=")
@@ -369,3 +370,33 @@ def test_reliability() -> None:
     # No battery nor car set: those parts are left out.
     plan.night_review = DayReview(day=date(2026, 11, 23))
     assert set(reliability(plan)) == {"colors", "peak"}
+
+
+async def test_read_only_for_a_user_who_is_not_admin(
+    hass: HomeAssistant, house, hass_ws_client, hass_read_only_access_token
+) -> None:
+    """The plan, the energy and the uses read; nothing changed, no secret nor setting given."""
+    await setup(hass)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+
+    await client.send_json_auto_id({"type": "tempo_planner/subscribe"})
+    assert (await client.receive_json())["success"]
+    event = (await client.receive_json())["event"]
+    assert "today" in event and "appliances" in event
+    assert "announcements" not in event
+
+    await client.send_json_auto_id({"type": "tempo_planner/power/history"})
+    assert (await client.receive_json())["success"]
+    await client.send_json_auto_id({"type": "tempo_planner/energy/history"})
+    assert (await client.receive_json())["success"]
+
+    for message in (
+        {"type": "tempo_planner/settings/get"},
+        {"type": "tempo_planner/families/get"},
+        {"type": "tempo_planner/appliances/list"},
+        {"type": "tempo_planner/settings/save", "settings": {}},
+        {"type": "tempo_planner/appliances/delete", "appliance_id": "x"},
+    ):
+        await client.send_json_auto_id(message)
+        reply = await client.receive_json()
+        assert reply["error"]["code"] == "unauthorized", message
