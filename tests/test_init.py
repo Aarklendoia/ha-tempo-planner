@@ -175,3 +175,26 @@ async def test_car_advice_and_trips(hass: HomeAssistant, house) -> None:
     assert advice.attributes["explanation"].startswith("Trip the day after tomorrow")
     assert hass.states.get("binary_sensor.tempo_planner_plug_in_the_car_tonight").state == "on"
     assert calls[0]["entity_id"] == "calendar.family"
+
+
+async def test_removed_with_everything_it_stored(
+    hass: HomeAssistant, house, hass_storage, freezer: FrozenDateTimeFactory
+) -> None:
+    """Removed: none of the entry's files is left in .storage, not even written late."""
+    entry = MockConfigEntry(
+        domain=const.DOMAIN, data=ENTITIES, options=SETTINGS, unique_id=const.DOMAIN
+    )
+    for part in const.STORES:
+        key = const.store_key(entry.entry_id, part)
+        hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": {}}
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    # Past every delayed save.
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [key for key in hass_storage if entry.entry_id in key] == []

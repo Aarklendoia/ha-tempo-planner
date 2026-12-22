@@ -70,7 +70,7 @@ class Announcer:
         # What a day used, for the end-of-day notification.
         self._summary = summary
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.announcements"
+            hass, STORAGE_VERSION, const.store_key(entry_id, const.STORE_ANNOUNCEMENTS)
         )
         self.settings = AnnouncementSettings()
         # What each channel announced last: the day and its colour.

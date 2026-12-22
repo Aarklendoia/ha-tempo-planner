@@ -111,7 +111,7 @@ class DishwasherStart:
         self._settings = settings
         self._plan = plan
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.dishwasher"
+            hass, STORAGE_VERSION, const.store_key(entry_id, const.STORE_DISHWASHER)
         )
         self.settings = DishwasherSettings()
         # The last delay set: when, and for what start.
