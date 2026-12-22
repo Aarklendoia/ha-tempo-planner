@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components import websocket_api
@@ -18,7 +19,7 @@ from .coordinator import TempoPlannerCoordinator, entry_config
 from .dishwasher import DishwasherSettings
 from .energy_history import async_device_families, async_devices, async_energy_history
 from .load_shedding import LoadShedder, signal_update
-from .planner import Color
+from .planner import Color, Plan
 from .power_history import async_power_history
 from .shedding import Appliance, Behaviour, Hours, problems
 from .usages import Family, to_keep
@@ -133,6 +134,61 @@ def _shedder(hass: HomeAssistant) -> LoadShedder | None:
     return coordinator.shedder if coordinator else None
 
 
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def reliability(plan: Plan | None) -> dict[str, Any]:
+    """The reviews at a glance, for the panel: each part only when it applies."""
+    if plan is None:
+        return {}
+    found: dict[str, Any] = {}
+    if (accuracy := plan.color_accuracy) is not None and (accuracy.days or accuracy.only_blue):
+        found["colors"] = {
+            "right_pct": accuracy.right_pct,
+            "days": accuracy.days,
+            "right": accuracy.right,
+            "minimum": accuracy.minimum,
+            "only_blue": accuracy.only_blue,
+            "by_color": {
+                str(color): {"days": days, "right": right}
+                for color, (days, right) in accuracy.by_color.items()
+            },
+            "misses": [
+                {"day": day.isoformat(), "forecast": str(forecast), "color": str(color)}
+                for day, forecast, color in accuracy.misses
+            ],
+        }
+    review, night, summary = plan.review, plan.night_review, plan.summary
+    if review is not None and review.actual_kwh is not None:
+        found["peak"] = {
+            "day": review.day.isoformat(),
+            "color": str(review.color),
+            "forecast": review.forecast_kwh,
+            "actual": review.actual_kwh,
+            "error": review.error_kwh,
+            "mean_abs_error": summary.mean_abs_error_kwh if summary else None,
+            "days": summary.error_days if summary else 0,
+        }
+    if night is not None and (outcome := night.battery_outcome) is not None:
+        found["battery"] = {
+            "day": night.day.isoformat(),
+            "outcome": str(outcome),
+            "agreement": summary.agreement_pct if summary else None,
+            "nights": summary.nights if summary else 0,
+        }
+    if night is not None and night.car is not None:
+        found["car"] = {
+            "day": night.day.isoformat(),
+            "kwh": night.car.grid_kwh,
+            "planned_kwh": night.car_planned_kwh,
+            "start": _iso(night.car.start),
+            "planned_start": _iso(night.car_planned_start),
+            "start_offset": night.car_start_offset_min,
+        }
+    return found
+
+
 def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
     """Where the house stands, for the panel."""
     settings = coordinator.settings
@@ -169,6 +225,8 @@ def snapshot(coordinator: TempoPlannerCoordinator) -> dict[str, Any]:
         "announcements": coordinator.announcer.settings.to_dict(),
         "house": coordinator.house(),
         "dishwasher": coordinator.dishwasher.to_dict(),
+        # How the plan did: the colours forecast, the peak hours, the last night.
+        "reliability": reliability(plan),
     }
 
 
