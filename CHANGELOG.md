@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.42.0...v0.42.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* keep the uses detail still on hover, and stack the Now cards in columns ([#213](https://github.com/Aarklendoia/ha-tempo-planner/issues/213)) ([41f55ec](https://github.com/Aarklendoia/ha-tempo-planner/commit/41f55ec5b22a3c4edf37a1e5cee1dd32a8385aac)), closes [#212](https://github.com/Aarklendoia/ha-tempo-planner/issues/212)
+
 ## [0.42.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.41.0...v0.42.0) (2026-12-22)
 
 
