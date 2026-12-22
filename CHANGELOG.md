@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.40.4](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.3...v0.40.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* leave the battery's power alone for a change of one step ([#189](https://github.com/Aarklendoia/ha-tempo-planner/issues/189)) ([2a7c203](https://github.com/Aarklendoia/ha-tempo-planner/commit/2a7c203972ba5fed933bab16d0eadb9501d1fd74)), closes [#187](https://github.com/Aarklendoia/ha-tempo-planner/issues/187)
+* review the night just over in the morning ([#192](https://github.com/Aarklendoia/ha-tempo-planner/issues/192)) ([0430c56](https://github.com/Aarklendoia/ha-tempo-planner/commit/0430c562798a3874c016739fc68bd744ab682987)), closes [#191](https://github.com/Aarklendoia/ha-tempo-planner/issues/191)
+* tell a night charge spent before the morning from a kept one ([#190](https://github.com/Aarklendoia/ha-tempo-planner/issues/190)) ([986fde3](https://github.com/Aarklendoia/ha-tempo-planner/commit/986fde30cccee4d995578a38300692ba3d68ba3c)), closes [#188](https://github.com/Aarklendoia/ha-tempo-planner/issues/188)
+
 ## [0.40.3](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.2...v0.40.3) (2026-12-21)
 
 
