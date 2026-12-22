@@ -295,7 +295,12 @@ plus rien ne le reprendrait : chaque appareil délesté est rendu tel qu'il éta
 avant le délestage.
 
 **Délestage en puissance** (facultatif) : d'après un capteur de la puissance
-tirée du réseau, deux seuils gardent la maison sous son abonnement. Au-dessus du
+tirée du réseau, deux seuils gardent la maison sous son abonnement. Le Linky
+coupe quand sa puissance **apparente** (en VA) dépasse l'abonnement (en kVA) :
+avec un module TIC, sa *puissance apparente* (`sensor.teleinfo_…_puissance_apparente`
+de l'intégration Teleinfo) est la mesure la plus proche de ce qui fait
+disjoncter, et les seuils se lisent alors en kVA. Une pince, en W, convient
+aussi ; elle mesure la puissance active, un peu en dessous de l'apparente. Au-dessus du
 **seuil souple** (à ne pas dépasser si possible ; il peut changer selon la
 couleur et la période, par exemple 3 kW en heures pleines rouges), les appareils
 sont délestés un par un par priorité, après une temporisation (2 min par
