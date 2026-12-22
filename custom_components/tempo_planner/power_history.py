@@ -43,7 +43,8 @@ async def async_power_history(
         )
         for a in appliances
     }
-    grid = shedder.power.power_entity
+    # The chart's own grid sensor, else the one the shedding reads.
+    grid = shedder.power.chart_entity or shedder.power.power_entity
     house = shedder.power.house_entity
     # The Energy dashboard's devices with a power sensor, other than the appliances.
     known = {a.power_entity for a in appliances} | {grid, house}

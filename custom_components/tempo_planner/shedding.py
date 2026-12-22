@@ -274,6 +274,9 @@ class PowerSettings:
     power_entity: str | None = None
     # What the house uses, for the chart only: the gap with the grid is the battery.
     house_entity: str | None = None
+    # The grid for the chart, when the shedding reads another sensor: the meter's
+    # apparent power never goes below zero, a clamp shows what is exported.
+    chart_entity: str | None = None
     # Not above, if possible: shed gently, one appliance at a time.
     soft_limit_kw: float | None = None
     # Never for long: shed fast, as many as needed.
@@ -300,6 +303,7 @@ class PowerSettings:
             enabled=bool(data.get("enabled", default.enabled)),
             power_entity=data.get("power_entity"),
             house_entity=data.get("house_entity"),
+            chart_entity=data.get("chart_entity"),
             soft_limit_kw=_float(data.get("soft_limit_kw")),
             hard_limit_kw=_float(data.get("hard_limit_kw")),
             soft_limits={
