@@ -310,9 +310,11 @@ class Plan:
     dishwasher_mode: str | None = None
     peak_kw: float = 0.0
     reasons: list[Reason] = field(default_factory=list)
-    # The last Tempo day reviewed, and the last reviews at a glance; filled in
-    # by the coordinator.
+    # The last Tempo day reviewed, the last night reviewed (that of today
+    # once the off-peak hours are over), and the last reviews at a glance;
+    # filled in by the coordinator.
     review: DayReview | None = None
+    night_review: DayReview | None = None
     summary: Summary | None = None
 
 
