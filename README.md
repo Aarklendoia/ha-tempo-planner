@@ -179,6 +179,7 @@ dépasse la puissance que vous autorisez.
 | Consommation en heures pleines de la veille | mesurée sur le dernier jour Tempo écoulé, kWh ; attributs : `day`, `color`, la prévision (`forecast`) figée au début de sa nuit, l'écart (`error` : prévision − mesure), l'écart moyen absolu (`mean_abs_error`) sur les 14 derniers jours examinés |
 | Batterie la nuit dernière | le plan face à la batterie pendant la dernière nuit, examinée peu après la fin des heures creuses (attribut `day` : le jour Tempo qui la suit) : `agreed_charge`, `agreed_idle`, `planner_only`, `battery_only` ou `charge_spent` (une hausse de 5 points ou plus compte comme une charge ; `charge_spent` : la charge prévue a été faite, mais la batterie finit la nuit à moins de 5 points de son niveau de départ) ; attributs : les niveaux au début, au plus haut et à la fin, et le taux d'accord (`agreement`) sur les 14 dernières nuits |
 | Charge de la voiture la nuit dernière | énergie prise au réseau par la voiture pendant la dernière nuit, examinée peu après la fin des heures creuses, kWh (d'après son niveau et sa capacité) ; attributs : début et fin réels (`start`, `end`, d'après l'entité de charge de la voiture), niveaux, début, fin et énergie prévus, et le décalage du début (`start_offset`) en minutes |
+| Couleurs bien prévues | part des 30 derniers jours Tempo dont la couleur était bien prévue la veille, % (voir *Couleurs probables*), inconnue avant 7 jours examinés ; attributs : jours examinés (`days`), bien prévus (`right`), par couleur réelle (`blue`, `white`, `red` : `days` et `right`) et les jours mal prévus (`misses` : `day`, `forecast`, `color`) |
 | Pointe de la nuit | somme des charges planifiées à leur plus haut, kW |
 | Couleur Tempo du jour / de demain | quand les couleurs sont lues chez RTE : `blue`/`white`/`red`, inconnue tant que RTE ne l'a pas donnée ; attribut `date`, le jour Tempo de la couleur |
 | Jours rouges / blancs restants | quand les couleurs sont lues chez RTE : ce qu'il reste dans l'année Tempo, demain compris dès que sa couleur est connue |
@@ -536,6 +537,14 @@ l'infobulle d'un jour les donne après sa couleur, par exemple *lundi 21
 décembre : Rouge — prévu blanc dès le 16/12, rouge dès le 20/12*. De quoi juger
 après coup la fiabilité de la prévision.
 
+Le capteur **Couleurs bien prévues** le fait chez vous, sur vos propres jours :
+la part des 30 derniers jours Tempo dont la couleur était bien prévue la veille.
+La prévision comparée est la dernière du modèle (consommation de RTE ou météo)
+avant 6 h la veille, avant que RTE ne publie la couleur ; un signal PP ou la
+couleur publiée, c'est RTE qui le dit, pas une prévision. Il reste inconnu tant
+qu'il n'y a pas 7 jours examinés. Hors hiver, presque tous les jours sont bleus :
+la part par couleur dit davantage que le total.
+
 Les autres entités sont facultatives : la prévision solaire de demain et
 l'heure de son pic (Forecast.Solar, Solcast…), les niveaux de charge de la
 batterie et de la voiture, le branchement et la charge de la voiture, son
@@ -710,7 +719,9 @@ cities (Open-Meteo, no key): about 83 % right against 78 %.
 The *Probable colour D+1* to *D+6* sensors record these colours, with their
 source, the value read and the day's thresholds; the planner keeps each day's
 forecasts for 30 days, one entry per change, and the calendar's tooltip of a day
-lists them after its colour, to check the forecast afterwards.
+lists them after its colour, to check the forecast afterwards. The *Colours
+forecast right* sensor gives the share of the last 30 Tempo days whose colour
+the model forecast right the day before, before RTE published it.
 When an entity or a notify service of its settings disappears, or an appliance,
 an announcement, the dishwasher's delayed start or the battery's grid charge fails, or tomorrow's colour is
 still unknown in the off-peak hours, it says so in *Settings → Repairs*; the
