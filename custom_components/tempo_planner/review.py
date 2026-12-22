@@ -29,6 +29,8 @@ class BatteryOutcome(StrEnum):
     AGREED_IDLE = "agreed_idle"
     PLANNER_ONLY = "planner_only"
     BATTERY_ONLY = "battery_only"
+    # Charged as planned, then given back before the morning: back near its start.
+    CHARGE_SPENT = "charge_spent"
 
 
 @dataclass(frozen=True)
@@ -263,7 +265,11 @@ class DayReview:
         if self.planned_charge is None or charged is None:
             return None
         if self.planned_charge:
-            return BatteryOutcome.AGREED_CHARGE if charged else BatteryOutcome.PLANNER_ONLY
+            if not charged:
+                return BatteryOutcome.PLANNER_ONLY
+            if self.soc_end is not None and self.soc_end - self.soc_start < CHARGED_POINTS:
+                return BatteryOutcome.CHARGE_SPENT
+            return BatteryOutcome.AGREED_CHARGE
         return BatteryOutcome.BATTERY_ONLY if charged else BatteryOutcome.AGREED_IDLE
 
     def to_dict(self) -> dict[str, Any]:
@@ -366,7 +372,11 @@ def summarize(reviews: list[DayReview], days: int = SUMMARY_DAYS) -> Summary:
     recent = sorted(reviews, key=lambda r: r.day, reverse=True)
     errors = [e for r in recent if (e := r.error_kwh) is not None][:days]
     outcomes = [o for r in recent if (o := r.battery_outcome) is not None][:days]
-    agreed = sum(o in (BatteryOutcome.AGREED_CHARGE, BatteryOutcome.AGREED_IDLE) for o in outcomes)
+    # A charge spent before the morning was still made as planned.
+    agreed = sum(
+        o in (BatteryOutcome.AGREED_CHARGE, BatteryOutcome.AGREED_IDLE, BatteryOutcome.CHARGE_SPENT)
+        for o in outcomes
+    )
     return Summary(
         mean_abs_error_kwh=round(sum(abs(e) for e in errors) / len(errors), 2) if errors else None,
         error_days=len(errors),
