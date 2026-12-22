@@ -4,6 +4,28 @@ from __future__ import annotations
 
 DOMAIN = "tempo_planner"
 
+# What each entry keeps in .storage, by part of its key: all removed with it.
+STORE_COORDINATOR = ""
+STORE_ANNOUNCEMENTS = "announcements"
+STORE_CONSO = "conso"
+STORE_DISHWASHER = "dishwasher"
+STORE_RTE = "rte"
+STORE_APPLIANCES = "appliances"
+STORES = (
+    STORE_COORDINATOR,
+    STORE_ANNOUNCEMENTS,
+    STORE_CONSO,
+    STORE_DISHWASHER,
+    STORE_RTE,
+    STORE_APPLIANCES,
+)
+
+
+def store_key(entry_id: str, part: str = STORE_COORDINATOR) -> str:
+    """An entry's key in .storage."""
+    return f"{DOMAIN}.{entry_id}.{part}" if part else f"{DOMAIN}.{entry_id}"
+
+
 # Entities read by the planner.
 CONF_TOMORROW_COLOR = "tomorrow_color_entity"
 CONF_TODAY_COLOR = "today_color_entity"

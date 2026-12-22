@@ -151,7 +151,7 @@ class RteCoordinator(DataUpdateCoordinator[RteColors]):
         self.outage = issues.Outage(hass, issues.RTE_COLORS)
         # The colours RTE gave, kept: a restart while RTE is down does not lose them.
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry.entry_id}.rte"
+            hass, STORAGE_VERSION, const.store_key(entry.entry_id, const.STORE_RTE)
         )
 
     async def async_load(self) -> None:

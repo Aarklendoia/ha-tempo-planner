@@ -194,7 +194,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         # Kept across restarts: the colour of each past Tempo day, the frozen
         # forecasts and the reviews.
         self._store: Store[dict[str, dict[str, Any]]] = Store(
-            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry.entry_id}"
+            hass, STORAGE_VERSION, const.store_key(entry.entry_id)
         )
         self._colors: dict[date, Color] | None = None
         self._forecasts: dict[date, Forecast] = {}
@@ -573,6 +573,11 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
 
     def _save(self) -> None:
         self._store.async_delay_save(self._store_data, 10)
+
+    async def async_flush(self) -> None:
+        """Unloaded: written now, not 10 s later, when the entry may be gone with its file."""
+        if self._colors is not None:
+            await self._store.async_save(self._store_data())
 
     def _store_data(self) -> dict[str, dict[str, Any]]:
         def by_day(items: dict[date, Any], value: Any) -> dict[str, Any]:
