@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.43.0...v0.44.0) (2026-12-22)
+
+
+### Features
+
+* a grid sensor of its own for the power chart ([#223](https://github.com/Aarklendoia/ha-tempo-planner/issues/223)) ([efa01ab](https://github.com/Aarklendoia/ha-tempo-planner/commit/efa01ab3933a364862947052b01004fc5c40f1d5)), closes [#222](https://github.com/Aarklendoia/ha-tempo-planner/issues/222)
+
 ## [0.43.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.42.1...v0.43.0) (2026-12-22)
 
 
