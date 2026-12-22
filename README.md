@@ -366,9 +366,12 @@ les totaux ajoutent ce qu'ils ont fourni et ce qu'ils ont fait économiser :
 
 - le **solaire** consommé directement : l'achat évité, au prix de l'heure ;
 - la **batterie** : l'achat évité quand elle rend de l'énergie, moins ce qu'a
-  coûté cette énergie au moment de la charge (le prix du réseau à cette
-  heure-là, ou le prix de revente pour le solaire, rendement compris) ;
+  coûté sa charge sur le réseau (le prix du réseau à cette heure-là, rendement
+  compris) ; une charge solaire n'a rien coûté ;
 - l'**énergie revendue**, au prix de revente ;
+- la **vente perdue**, à part et en petit : le solaire consommé plutôt que
+  revendu, directement ou par la batterie, au prix de revente. Rien n'a été
+  payé ; c'est ce que ce solaire aurait rapporté s'il avait été vendu.
 - le **délestage**, estimé : ce que chaque appareil consommait l'heure avant le
   délestage (sa puissance réglée sans capteur), moins ce qu'il consommait encore
   pendant, au prix de chaque heure délestée. Un appareil qui rattrape ensuite
@@ -380,11 +383,20 @@ Les barres et le bilan distinguent ce qui a chargé la voiture (le compteur
 d'énergie de la borne des réglages) et la batterie, hachurés sur la couleur de
 la tranche.
 
+**Ce qui a été payé** : les appareils et les usages sont comptés à ce qui a été
+payé. Chaque heure, l'énergie d'un appareil vient du réseau, de la batterie et
+du solaire dans les mêmes proportions que celle de la maison. Si à 18 h la
+maison a pris 10 % au réseau, 80 % à la batterie et 10 % au solaire, un four de
+1 kWh compte 0,1 kWh au tarif de l'heure, 0,8 kWh au prix qu'a coûté la charge
+de la batterie sur le réseau, et 0,1 kWh de solaire pour rien. La vente perdue
+(ces 0,1 kWh de solaire, plus la part de la batterie chargée au solaire, au prix
+de revente) est indiquée à part.
+
 **Ce qui a consommé** : la carte *Énergie du jour* et l'onglet *Énergie*, sur
 une journée, listent les appareils du tableau de bord Énergie, du plus coûteux
-au moins coûteux, avec leur énergie, sa valeur au prix de chaque heure (d'où
-qu'elle vienne : réseau, batterie ou solaire) et leur part de tout ce que la
-maison a consommé, batterie et solaire compris. Un appareil inclus
+au moins coûteux, avec leur énergie (réseau, batterie et solaire), ce qu'elle a
+coûté et leur part de tout ce que la maison a consommé, batterie et solaire
+compris. Un appareil inclus
 dans un autre (*inclus dans*, dans le tableau de bord Énergie) s'affiche sous
 lui, sans être compté deux fois ; *Non identifié* est ce que la maison a
 consommé en plus de ses appareils mesurés. Les flèches de la carte *Énergie du
@@ -396,8 +408,10 @@ mois, montre en anneau ce que chaque famille d'usages a consommé (cuisine,
 chauffage et eau chaude, linge, loisirs, bureau et réseau, véhicule, autres), plus
 *Non identifié*. Du centre vers le bord : la famille, ses heures creuses en
 clair, ses heures pleines en foncé, chacune aux couleurs des jours Tempo. Plus un
-sous-anneau est épais, plus sa part est grande. Le tout se lit en kWh ou en
-euros, aux tarifs du jour. Survoler une part donne son détail ; cliquer dessus la
+sous-anneau est épais, plus sa part est grande. L'énergie de la batterie et du
+solaire y a leurs couleurs à elles, celles de l'onglet *Énergie*, et le détail
+donne la part de chaque source et la vente perdue. Le tout se lit en kWh ou en
+euros, à ce qui a été payé. Survoler une part donne son détail ; cliquer dessus la
 remplace par la répartition entre ses appareils (au doigt : un appui pour le
 détail, un second pour l'ouvrir). L'œil de la légende écarte une famille, le
 chauffage en hiver par exemple, et les parts sont recalculées sans elle. Les
@@ -700,7 +714,10 @@ set. It sheds the appliances you choose on red days or above power thresholds
 (a hot water heat pump can be handed back for the day once its tank runs low),
 announces tomorrow's colour by notification and voice, and totals the energy and
 its cost by colour and period, with what solar, the battery and the shedding
-saved.
+saved. Devices and uses are counted at what was paid: each hour, a device's
+energy comes from the grid, the battery and solar as the house's did; the grid at
+the hour's price, the battery at what its grid charge cost, solar for nothing,
+and the sale that solar gave up is shown apart.
 
 The plan is exposed as sensors and controls nothing; only the load shedding,
 the dishwasher's delayed start and the battery's grid charge act, on the

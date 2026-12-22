@@ -194,10 +194,14 @@ const TEXTS = {
     usage_day_red: "Red",
     usage_day_unknown: "Unknown",
     usage_red_peak: "Red peak hours: {kwh} % of the energy, {eur} % of the cost.",
+    usage_from_battery: "From the battery",
+    usage_from_solar: "From solar",
+    usage_sources: "From the grid {grid} % · battery {battery} % · solar {solar} %",
+    usage_lost: "Sale given up: {eur} (not paid)",
     usage_none: "No device of the Energy dashboard used anything over this period. Add your devices there to see their uses here.",
     usage_back: "All families",
     usage_all: "Whole house",
-    usage_help: "From the centre: the families, their off-peak hours (light), their peak hours (dark); the thicker, the more used. Click a family to see its devices; the eye leaves one out. Sort the devices into families in the Settings tab.",
+    usage_help: "From the centre: the families, their off-peak hours (light), their peak hours (dark); the thicker, the more used. The energy drawn from the grid takes the colour of its Tempo day; what the battery and solar gave, theirs. Each hour, a device's energy is split as the house's was. Costs are what was paid: the grid at the hour's price, the battery at what its charge from the grid cost, solar for nothing. Click a family to see its devices; the eye leaves one out. Sort the devices into families in the Settings tab.",
     usage_empty: "Every family is hidden.",
     usage_share: "{pct} %",
     usage_share_family: "{pct} % of {family}, {all} % of the house",
@@ -218,7 +222,7 @@ const TEXTS = {
     settings_usages_help: "How the Uses tab groups the Energy dashboard's devices. Guessed from their names; a device included in another one follows it.",
     energy_devices_title: "What used it",
     energy_devices_share: "Shares of the {kwh} the house used, battery and solar included.",
-    energy_devices_help: "The Energy dashboard's devices, valued at the day's price, wherever their energy came from.",
+    energy_devices_help: "The Energy dashboard's devices, at what was paid: each hour, their energy is split as the house's was, the grid at the hour's price, the battery at what its charge from the grid cost, solar for nothing.",
     energy_unidentified: "Unidentified",
     energy_devices_more: "Show all ({count} more)",
     energy_devices_less: "Show fewer",
@@ -349,7 +353,9 @@ const TEXTS = {
     energy_billed_help:
       "Difference: computed minus billed, both priced with the same prices, so it only shows how the energy was counted. Off-peak holds all the day's off-peak hours.",
     energy_savings_help:
-      "Solar: the purchase it avoided, at the price of the hour. Battery: the purchase it avoided, less what its energy cost when it was charged (the grid's price at that hour, or the resale price for solar), losses included.",
+      "What was paid is counted. Solar: the purchase it avoided, at the price of the hour; it cost nothing. Battery: the purchase it avoided, less what its charge from the grid cost at that hour, losses included; a charge from solar cost nothing. Sale given up: the solar used, as it was produced or through the battery, rather than sold, at the resale price; not paid, shown beside.",
+    energy_lost: "Sale given up",
+    energy_lost_help: "Solar used rather than sold, as it was produced or through the battery, at the resale price. Not paid: what the solar would have brought if sold.",
     error: "Error: {message}",
   },
   fr: {
@@ -531,10 +537,14 @@ const TEXTS = {
     usage_day_red: "Rouges",
     usage_day_unknown: "Inconnus",
     usage_red_peak: "Heures pleines rouges : {kwh} % de l'énergie, {eur} % du coût.",
+    usage_from_battery: "De la batterie",
+    usage_from_solar: "Du solaire",
+    usage_sources: "Du réseau {grid} % · batterie {battery} % · solaire {solar} %",
+    usage_lost: "Vente perdue : {eur} (non payée)",
     usage_none: "Aucun appareil du tableau de bord Énergie n'a consommé sur cette période. Ajoutez-y vos appareils pour voir leurs usages ici.",
     usage_back: "Toutes les familles",
     usage_all: "Toute la maison",
-    usage_help: "Du centre vers le bord : les familles, leurs heures creuses (clair), leurs heures pleines (foncé) ; plus c'est épais, plus la part est grande. Cliquez sur une famille pour voir ses appareils ; l'œil en écarte une. Les appareils se rangent par famille dans l'onglet Réglages.",
+    usage_help: "Du centre vers le bord : les familles, leurs heures creuses (clair), leurs heures pleines (foncé) ; plus c'est épais, plus la part est grande. L'énergie tirée du réseau prend la couleur de son jour Tempo ; celle de la batterie et du solaire, la leur. Chaque heure, l'énergie d'un appareil est répartie comme celle de la maison. Les coûts sont ce qui a été payé : le réseau au tarif de l'heure, la batterie au prix de sa charge sur le réseau, le solaire pour rien. Cliquez sur une famille pour voir ses appareils ; l'œil en écarte une. Les appareils se rangent par famille dans l'onglet Réglages.",
     usage_empty: "Toutes les familles sont masquées.",
     usage_share: "{pct} %",
     usage_share_family: "{pct} % de {family}, {all} % de la maison",
@@ -555,7 +565,7 @@ const TEXTS = {
     settings_usages_help: "Comment l'onglet Usages regroupe les appareils du tableau de bord Énergie. Proposé d'après leur nom ; un appareil inclus dans un autre le suit.",
     energy_devices_title: "Ce qui a consommé",
     energy_devices_share: "Parts des {kwh} consommés par la maison, batterie et solaire compris.",
-    energy_devices_help: "Les appareils du tableau Énergie, valorisés au tarif du jour, d'où que vienne leur énergie.",
+    energy_devices_help: "Les appareils du tableau Énergie, à ce qui a été payé : chaque heure, leur énergie est répartie comme celle de la maison, le réseau au tarif de l'heure, la batterie au prix de sa charge sur le réseau, le solaire pour rien.",
     energy_unidentified: "Non identifié",
     energy_devices_more: "Tout afficher ({count} de plus)",
     energy_devices_less: "Afficher moins",
@@ -686,7 +696,9 @@ const TEXTS = {
     energy_billed_help:
       "Écart : calculé moins facturé, tous deux aux mêmes tarifs : il ne montre que la différence de comptage. Les heures creuses comprennent toutes celles du jour.",
     energy_savings_help:
-      "Solaire : l'achat évité, au prix de l'heure. Batterie : l'achat évité, moins ce qu'a coûté son énergie quand elle a été chargée (le prix du réseau à cette heure-là, ou le prix de revente pour le solaire), pertes comprises.",
+      "On compte ce qui a été payé. Solaire : l'achat évité, au prix de l'heure ; il n'a rien coûté. Batterie : l'achat évité, moins ce qu'a coûté sa charge sur le réseau à cette heure-là, pertes comprises ; une charge solaire n'a rien coûté. Vente perdue : le solaire consommé, directement ou par la batterie, plutôt que revendu, au prix de revente ; elle n'est pas payée et figure à part.",
+    energy_lost: "Vente perdue",
+    energy_lost_help: "Le solaire consommé plutôt que revendu, directement ou par la batterie, au prix de revente. Rien n'a été payé : c'est ce que le solaire aurait rapporté s'il avait été vendu.",
     error: "Erreur : {message}",
   },
 };
@@ -730,6 +742,9 @@ const USAGE_COLORS = {
 // The scales of the Uses tab: not a year, a lot to read for a ring.
 const USAGE_SCALES = ["day", "week", "month"];
 const DAY_KINDS = ["blue", "white", "red", "unknown"];
+// Besides the grid, by day colour: what the battery and solar gave.
+const SOURCE_KINDS = ["battery", "solar"];
+const RING_KINDS = [...DAY_KINDS, ...SOURCE_KINDS];
 // The rings of a slice, of 100: its family, then its off-peak and peak hours.
 const RING_FAMILY = [43, 53];
 const RING_HOURS = [55, 98];
@@ -1273,6 +1288,8 @@ function sumDays(days) {
   for (const name of [...SAVINGS, "export"]) {
     for (const period of ["offpeak", "peak"]) saved[`${name}_${period}`] = zero();
   }
+  // The sale given up: solar used rather than sold, as produced and through the battery.
+  const lost = { offpeak: zero(), peak: zero() };
   const count = {};
   // By tranche, and by period for all colours: what the car and the battery took.
   const uses = Object.fromEntries(TRANCHES.map((k) => [k, { car: zero(), charge: zero() }]));
@@ -1295,6 +1312,9 @@ function sumDays(days) {
         saved[`${name}_${period}`].kwh += d[`${part}_${name}_kwh`] ?? 0;
         saved[`${name}_${period}`].eur += d[`${part}_${name}_eur`] ?? 0;
       }
+      for (const name of ["solar", "battery"]) {
+        lost[period].eur += d[`${part}_${name}_lost_eur`] ?? 0;
+      }
       const tranche = uses[`${color}_${period}`] ?? uses[`unknown_${period}`];
       for (const name of TAKERS) {
         for (const unit of ["kwh", "eur"]) {
@@ -1306,7 +1326,7 @@ function sumDays(days) {
     }
     count[d.color] = (count[d.color] || 0) + 1;
   }
-  return { totals, saved, count, uses, taken };
+  return { totals, saved, count, uses, taken, lost };
 }
 
 // The days the billed meters cover: what was computed and what was billed,
@@ -2411,6 +2431,13 @@ class TempoPlannerPanel extends LitElement {
         const color = kind(day.color);
         // A calendar day's early hours: the night before's end, in its colour.
         const early = { kwh: u.early_kwh ?? 0, eur: u.early_eur ?? 0 };
+        const sources = {};
+        for (const period of ["offpeak", "peak"]) {
+          for (const source of SOURCE_KINDS) {
+            const kwh = u[`${period}_${source}_kwh`] ?? 0;
+            if (kwh > 0) sources[`${source}_${period}`] = { kwh, eur: u[`${period}_${source}_eur`] ?? 0 };
+          }
+        }
         found.tranches = addTranches(
           found.tranches,
           {
@@ -2418,7 +2445,9 @@ class TempoPlannerPanel extends LitElement {
             [`${color}_peak`]: { kwh: u.peak_kwh, eur: u.peak_eur },
           },
           early.kwh ? { [`${kind(day.early_color || day.color)}_offpeak`]: early } : {},
+          sources,
         );
+        found.lost = (found.lost || 0) + (u.lost_eur ?? 0);
         into.set(u.id, found);
       }
     }
@@ -2448,6 +2477,7 @@ class TempoPlannerPanel extends LitElement {
       .map((f) => ({
         ...f,
         tranches: addTranches(...f.items.map((d) => d.tranches)),
+        lost: f.items.reduce((sum, d) => sum + (d.lost || 0), 0),
         opens: f.items.length > 1,
       }));
   }
@@ -2470,6 +2500,7 @@ class TempoPlannerPanel extends LitElement {
         name: this._t("usage_others"),
         color: USAGE_REST,
         tranches: addTranches(...others.map((d) => d.tranches)),
+        lost: others.reduce((sum, d) => sum + (d.lost || 0), 0),
         parts: others.map((d) => d.name),
         opens: false,
       });
@@ -2559,7 +2590,7 @@ class TempoPlannerPanel extends LitElement {
     const hidden = (s) => !open && this._usageHidden.includes(s.id);
     const shown = rows.filter((s) => !hidden(s));
     const all = addTranches(...shown.map((s) => s.tranches));
-    const total = this._usageSums(all);
+    const total = { ...this._usageSums(all), lost: shown.reduce((sum, s) => sum + (s.lost || 0), 0) };
     const pct = (value, of) => {
       const share = of > 0 ? (value / of) * 100 : 0;
       return share > 0 && share < 1 ? "< 1" : String(Math.round(share));
@@ -2689,7 +2720,7 @@ class TempoPlannerPanel extends LitElement {
   // that comes grows from nothing, one that goes shrinks where it stood.
   _ringSlices(shown, total) {
     const unit = this._energyUnit;
-    const keys = DAY_KINDS.flatMap((color) => [`${color}_offpeak`, `${color}_peak`]);
+    const keys = RING_KINDS.flatMap((kind) => [`${kind}_offpeak`, `${kind}_peak`]);
     const target = {};
     const ids = [];
     const meta = (this._ringMeta ??= new Map());
@@ -2743,12 +2774,12 @@ class TempoPlannerPanel extends LitElement {
     ]) {
       if (outer <= inner) continue;
       let at = from;
-      for (const color of DAY_KINDS) {
-        const value = s.tranches[`${color}_${hours}`]?.[this._energyUnit] || 0;
+      for (const kind of RING_KINDS) {
+        const value = s.tranches[`${kind}_${hours}`]?.[this._energyUnit] || 0;
         if (value <= 0) continue;
         const to = at + (value / all) * span;
         arcs.push(
-          svg`<path d=${ringSlice(at, to, inner, outer)} fill=${TRANCHE_COLORS[`${color}_${hours}`]}></path>`,
+          svg`<path d=${ringSlice(at, to, inner, outer)} fill=${this._trancheColor(`${kind}_${hours}`)}></path>`,
         );
         at = to;
       }
@@ -2756,14 +2787,20 @@ class TempoPlannerPanel extends LitElement {
     return arcs;
   }
 
+  // A tranche's colour: the day's for the grid, the Energy tab's for the battery and solar.
+  _trancheColor(key) {
+    const [kind] = key.split("_");
+    return SOURCE_KINDS.includes(kind) ? this._savingColors()[kind] : TRANCHE_COLORS[key];
+  }
+
   // The tranches side by side: the off-peak hours, a gap, the peak hours.
   _renderUsageBar(tranches, value) {
     const part = (hours) =>
-      DAY_KINDS.map((color) => `${color}_${hours}`)
+      RING_KINDS.map((kind) => `${kind}_${hours}`)
         .filter((key) => tranches[key]?.[this._energyUnit] > 0)
         .map(
           (key) => html`<span
-            style="flex-grow: ${tranches[key][this._energyUnit] / value}; background: ${TRANCHE_COLORS[key]}"
+            style="flex-grow: ${tranches[key][this._energyUnit] / value}; background: ${this._trancheColor(key)}"
           ></span>`,
         );
     const [offpeak, peak] = [part("offpeak"), part("peak")];
@@ -2774,16 +2811,20 @@ class TempoPlannerPanel extends LitElement {
 
   // What is pointed at, or everything: its off-peak and peak shares, by colour of day.
   _renderUsageDetail(name, active, tranches, now, total, open, pct) {
-    const kinds = DAY_KINDS.filter(
-      (color) => color !== "unknown" || tranches.unknown_offpeak || tranches.unknown_peak,
-    );
+    const has = (kind) => tranches[`${kind}_offpeak`]?.kwh > 0 || tranches[`${kind}_peak`]?.kwh > 0;
+    const kinds = DAY_KINDS.filter((color) => color !== "unknown" || has(color));
+    const sources = SOURCE_KINDS.filter(has);
     const cell = (key) => {
       const t = tranches[key] || { kwh: 0, eur: 0 };
       return html`<td>
-        <i class="key" style="background: ${TRANCHE_COLORS[key]}"></i>${this._usageValue(t)}
+        <i class="key" style="background: ${this._trancheColor(key)}"></i>${this._usageValue(t)}
         <span class="muted">${pct(t[this._energyUnit], now.value)} %</span>
       </td>`;
     };
+    const of = (kind) =>
+      (tranches[`${kind}_offpeak`]?.kwh || 0) + (tranches[`${kind}_peak`]?.kwh || 0);
+    const fromGrid = DAY_KINDS.reduce((sum, color) => sum + of(color), 0);
+    const lost = active ? active.lost || 0 : now.lost || 0;
     const red = tranches.red_peak;
     const top =
       active?.items?.length > 1
@@ -2825,7 +2866,29 @@ class TempoPlannerPanel extends LitElement {
             </tr>`,
           )}
         </tbody>
+        ${sources.length
+          ? html`<tbody class="sources">
+              ${sources.map(
+                (source) => html`<tr>
+                  <th>${this._t(`usage_from_${source}`)}</th>
+                  ${cell(`${source}_offpeak`)}${cell(`${source}_peak`)}
+                </tr>`,
+              )}
+            </tbody>`
+          : nothing}
       </table>
+      ${sources.length
+        ? html`<p class="muted">${this._t("usage_sources", {
+            grid: pct(fromGrid, now.kwh),
+            battery: pct(of("battery"), now.kwh),
+            solar: pct(of("solar"), now.kwh),
+          })}</p>`
+        : nothing}
+      ${lost >= 0.005
+        ? html`<p class="muted" title=${this._t("energy_lost_help")}>
+            ${this._t("usage_lost", { eur: this._eur(lost) })}
+          </p>`
+        : nothing}
       ${red?.kwh > 0
         ? html`<p class="muted">${this._t("usage_red_peak", {
             kwh: pct(red.kwh, now.kwh),
@@ -2855,8 +2918,16 @@ class TempoPlannerPanel extends LitElement {
   _renderDeviceUses(day) {
     const uses = day?.devices;
     if (!uses?.length) return nothing;
-    const kwh = (u) => u.offpeak_kwh + u.peak_kwh;
-    const eur = (u) => u.offpeak_eur + u.peak_eur;
+    const kwh = (u) =>
+      u.offpeak_kwh +
+      u.peak_kwh +
+      ["offpeak", "peak"].reduce(
+        (sum, period) =>
+          sum + SOURCE_KINDS.reduce((s, source) => s + (u[`${period}_${source}_kwh`] ?? 0), 0),
+        0,
+      );
+    const eur = (u) =>
+      u.offpeak_eur + u.peak_eur + (u.offpeak_battery_eur ?? 0) + (u.peak_battery_eur ?? 0);
     const top = uses.filter((u) => !u.parent);
     const total = top.reduce((sum, u) => sum + kwh(u), 0);
     const named = top.filter((u) => u.id !== UNIDENTIFIED);
@@ -3552,7 +3623,7 @@ class TempoPlannerPanel extends LitElement {
     </div>`;
   }
 
-  _renderTotals(e, title, subtitle, { totals, saved, count, taken }, showDays) {
+  _renderTotals(e, title, subtitle, { totals, saved, count, taken, lost }, showDays) {
     // The colours of the days counted: today, only its own.
     const counted = [...COLORS, "unknown"].filter((c) => count[c]);
     const colors = counted.length ? counted : COLORS;
@@ -3644,6 +3715,14 @@ class TempoPlannerPanel extends LitElement {
                 ? html`<tr class="sum">
                     <th>${this._t("energy_saved_total")}</th>
                     ${gain(savedOffpeak)} ${gain(savedPeak)} ${gain(add(savedOffpeak, savedPeak))}
+                  </tr>`
+                : nothing}
+              ${lost && lost.offpeak.eur + lost.peak.eur >= 0.005
+                ? html`<tr class="lost" title=${this._t("energy_lost_help")}>
+                    <th>${this._t("energy_lost")}</th>
+                    ${[lost.offpeak, lost.peak, add(lost.offpeak, lost.peak)].map(
+                      (t) => html`<td><div class="muted">${this._eur(t.eur)}</div></td>`,
+                    )}
                   </tr>`
                 : nothing}
             </tbody>`
