@@ -428,6 +428,22 @@
     "battery_charge_unit": {
       "title": "La puissance de charge de la batterie domestique n'a pas pu être réglée",
       "description": "{target} est en {unit}, une unité que Tempo Planner ne connaît pas (W ou kW) : la charge sur le réseau n'est pas activée. Choisissez une autre entité dans le panneau Tempo Planner, onglet Réglages, carte Batterie domestique."
+    },
+    "rte_colors_unreachable": {
+      "title": "RTE ne donne plus les couleurs Tempo",
+      "description": "Tempo Planner lit les couleurs Tempo sur le site de RTE, et RTE ne répond plus depuis le {since} : {error}. Les couleurs déjà reçues sont gardées, mais celle de demain n'arrivera pas tant que cela dure. Ces adresses sont celles du site de RTE et ne sont pas documentées : RTE peut les changer sans prévenir. Si cela dure, choisissez avec Reconfigurer les entités de couleur d'une autre intégration (RTE Tempo, Jour Tempo). Cette alerte disparaît à la prochaine réponse de RTE."
+    },
+    "rte_pp_unreachable": {
+      "title": "RTE ne donne plus les signaux PP",
+      "description": "Tempo Planner lit les signaux de jour de pointe (PP) de RTE, et RTE ne répond plus depuis le {since} : {error}. Un jour rouge n'est alors connu que par sa couleur Tempo, la veille, au lieu de deux jours à l'avance. Cette alerte disparaît à la prochaine réponse de RTE."
+    },
+    "rte_forecast_unreachable": {
+      "title": "Les prévisions de consommation de RTE ne sont pas lues",
+      "description": "Tempo Planner lit les prévisions de consommation de RTE et la prévision du vent, qui ne sont plus lues depuis le {since} : {error}. Les couleurs probables viennent de la prévision météo en attendant. Cette alerte disparaît à la prochaine lecture réussie."
+    },
+    "rte_forecast_refused": {
+      "title": "RTE refuse l'application data.rte-france.com",
+      "description": "RTE a refusé l'ID client et l'ID secret réglés pour ses prévisions de consommation : {error}. Vérifiez-les dans le panneau Tempo Planner, onglet Réglages, carte Tempo, et que l'application de data.rte-france.com est abonnée à l'API Consumption. Les couleurs probables viennent de la prévision météo en attendant. Cette alerte disparaît à la prochaine lecture réussie."
     }
   }
 }

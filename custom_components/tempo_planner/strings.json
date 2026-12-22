@@ -428,6 +428,22 @@
     "battery_charge_unit": {
       "title": "The home battery's grid charging power could not be set",
       "description": "{target} is in {unit}, a unit Tempo Planner does not know (W or kW): the grid charge is not switched on. Choose another entity in the Tempo Planner panel, Settings tab, Home battery card."
+    },
+    "rte_colors_unreachable": {
+      "title": "RTE no longer gives the Tempo colours",
+      "description": "Tempo Planner reads the Tempo colours from RTE's website, and RTE has not answered since {since}: {error}. The colours already received are kept, but tomorrow's colour will not come while this lasts. These addresses are the ones RTE's website uses and are not documented: RTE may change them without notice. If this lasts, choose the colour entities of another integration (RTE Tempo, Jour Tempo) with Reconfigure. This issue goes away at RTE's next answer."
+    },
+    "rte_pp_unreachable": {
+      "title": "RTE no longer gives the PP signals",
+      "description": "Tempo Planner reads RTE's peak day (PP) signals, and RTE has not answered since {since}: {error}. A red day is then known only by its Tempo colour, the day before, instead of two days ahead. This issue goes away at RTE's next answer."
+    },
+    "rte_forecast_unreachable": {
+      "title": "RTE's consumption forecasts cannot be read",
+      "description": "Tempo Planner reads RTE's consumption forecasts and the wind forecast, and they have not been read since {since}: {error}. The probable colours come from the weather forecast meanwhile. This issue goes away at the next successful read."
+    },
+    "rte_forecast_refused": {
+      "title": "RTE refuses the data.rte-france.com application",
+      "description": "RTE refused the client ID and secret set for its consumption forecasts: {error}. Check them in the Tempo Planner panel, Settings tab, Tempo card, and that the application on data.rte-france.com is subscribed to the Consumption API. The probable colours come from the weather forecast meanwhile. This issue goes away at the next successful read."
     }
   }
 }

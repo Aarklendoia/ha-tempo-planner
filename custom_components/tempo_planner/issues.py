@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED
@@ -45,6 +46,12 @@ UNREADABLE_APPLIANCE = "unreadable_appliance_"
 UNREADABLE_POWER = "unreadable_power"
 UNREADABLE_ANNOUNCEMENTS = "unreadable_announcements"
 TOMORROW_UNKNOWN = "tomorrow_color_unknown"
+# An RTE source that no longer answers, by source.
+RTE_COLORS = "rte_colors"
+RTE_PP = "rte_pp"
+RTE_FORECAST = "rte_forecast"
+# A source failing this long is said; a single missed poll is not.
+OUTAGE = timedelta(hours=1)
 
 
 def report(
@@ -84,6 +91,43 @@ def raised(hass: HomeAssistant, prefix: str = "") -> set[str]:
 def resolve_all(hass: HomeAssistant, prefix: str = "") -> None:
     for issue_id in raised(hass, prefix):
         resolve(hass, issue_id)
+
+
+class Outage:
+    """A source that fails: said in Repairs once it lasts, gone at its next answer.
+
+    A refusal (the client id and secret, say) is said at once: asking again
+    will not mend it.
+    """
+
+    def __init__(self, hass: HomeAssistant, issue_id: str) -> None:
+        self.hass = hass
+        self.issue_id = issue_id
+        # When the source last stopped answering; None while it answers.
+        self.since: datetime | None = None
+
+    @property
+    def failing(self) -> bool:
+        return self.since is not None
+
+    def failed(self, err: Exception, *, refused: bool = False) -> None:
+        now = dt_util.now()
+        if self.since is None:
+            self.since = now
+        if refused:
+            report(self.hass, self.issue_id, f"{self.issue_id}_refused", error=error_text(err))
+        elif now - self.since >= OUTAGE:
+            report(
+                self.hass,
+                self.issue_id,
+                f"{self.issue_id}_unreachable",
+                error=error_text(err),
+                since=dt_util.as_local(self.since).strftime("%d/%m %H:%M"),
+            )
+
+    def answered(self) -> None:
+        self.since = None
+        resolve(self.hass, self.issue_id)
 
 
 def error_text(err: Exception) -> str:

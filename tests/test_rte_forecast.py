@@ -3,11 +3,12 @@
 from datetime import date, datetime, timedelta
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.tempo_planner import const
+from custom_components.tempo_planner import const, issues
 from custom_components.tempo_planner.config_flow import config_values, keep_secret
 from custom_components.tempo_planner.forecast import NetThresholds, estimate_net, probable_colors
 from custom_components.tempo_planner.planner import Color
@@ -268,6 +269,10 @@ async def test_not_subscribed(
     await _setup(hass)
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert any("no subscription to consumption" in w for w in warnings)
+    # Asking again will not mend it: said in Repairs at once.
+    raised = ir.async_get(hass).async_get_issue(const.DOMAIN, issues.RTE_FORECAST)
+    assert raised.translation_key == "rte_forecast_refused"
+    assert "no subscription to consumption" in raised.translation_placeholders["error"]
 
 
 async def test_no_wind(
@@ -301,6 +306,9 @@ async def test_rte_failing(
     # Once per outage.
     assert len(warnings) == 1
     assert ("refused" in warnings[0].getMessage()) is (status == 401)
+    # A refusal is said at once; RTE not answering, once it lasts.
+    raised = ir.async_get(hass).async_get_issue(const.DOMAIN, issues.RTE_FORECAST)
+    assert (raised is not None) is (status == 401)
 
 
 async def test_no_credentials(

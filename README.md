@@ -439,8 +439,10 @@ et celle de demain toutes les 15 minutes jusqu'à ce que celle de demain soit
 connue, et une fois par jour toutes les couleurs de la saison, dont il compte
 les jours restants. Il crée alors ses propres capteurs (voir *Capteurs*) et
 garde les dernières couleurs reçues quand RTE ne répond pas. Ces adresses sont
-celles du site de RTE et ne sont pas documentées : si elles changent, choisissez
-les entités d'une autre intégration.
+celles du site de RTE et ne sont pas documentées : rien ne garantit qu'elles
+restent, et RTE peut les changer sans prévenir. Quand RTE ne répond plus depuis
+une heure, une alerte le dit dans Réparations ; si cela dure, choisissez les
+entités d'une autre intégration.
 
 Sinon, la couleur de demain peut venir de n'importe quel capteur qui vaut `Bleu`/`Blanc`/`Rouge` ou `blue`/`white`/`red` (la casse
 n'importe pas), comme la prochaine couleur de l'intégration
@@ -525,7 +527,8 @@ créez une application, abonnez-la à l'API **Consumption**, puis copiez son
 **ID client** et son **ID secret** dans la carte Tempo des réglages. Le secret n'est jamais réaffiché ; laissé vide, celui
 enregistré est gardé. Le planificateur interroge RTE une fois par heure ; si RTE
 refuse les identifiants ou ne répond pas, il le dit une fois dans le journal et
-garde la météo. L'infobulle d'une couleur probable dit d'où elle vient.
+garde la météo. Un refus le dit aussi tout de suite dans Réparations, une panne
+au bout d'une heure. L'infobulle d'une couleur probable dit d'où elle vient.
 
 Le planificateur **retient** les couleurs probables de chaque jour, une entrée
 par changement de couleur ou de source, pendant 30 jours : dans le calendrier,
@@ -573,7 +576,11 @@ réglages, et pilote des appareils. Quand l'un d'eux lui manque, il le dit dans
   pas pu être réglé, une charge de la batterie que l'appareil ne suit pas (ou
   dont la puissance est dans une unité inconnue) ;
 - des réglages enregistrés illisibles, ignorés (un appareil, le délestage en
-  puissance, les annonces).
+  puissance, les annonces) ;
+- une source de RTE qui ne répond plus depuis une heure : les couleurs Tempo
+  (quand le planificateur les lit lui-même), les signaux PP, les prévisions de
+  consommation ; ou les identifiants de data.rte-france.com refusés, dit tout de
+  suite. Elle disparaît à la prochaine réponse de RTE.
 - la couleur de demain toujours inconnue pendant les heures creuses : ni RTE (ou
   l'entité choisie) ni un signal PP ne l'ont donnée, et la nuit est planifiée
   comme avant un jour blanc. L'alerte se lève au début des heures creuses (ou au

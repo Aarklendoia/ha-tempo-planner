@@ -12,8 +12,9 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     async_mock_service,
 )
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.tempo_planner import const
+from custom_components.tempo_planner import const, issues
 from custom_components.tempo_planner.announcements import Channel
 from custom_components.tempo_planner.pp import PP_URL
 
@@ -332,3 +333,82 @@ async def test_tomorrow_unknown_from_rte(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert issue(hass, "tomorrow_color_unknown").translation_placeholders == {"source": "RTE"}
+
+
+async def test_an_outage_is_said_once_it_lasts(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory
+) -> None:
+    outage = issues.Outage(hass, issues.RTE_PP)
+    outage.failed(TimeoutError())
+    # A single missed poll: nothing yet.
+    assert issue(hass, issues.RTE_PP) is None
+    freezer.tick(issues.OUTAGE)
+    outage.failed(ValueError("bad answer"))
+    raised = issue(hass, issues.RTE_PP)
+    assert raised.translation_key == "rte_pp_unreachable"
+    assert raised.translation_placeholders == {"error": "bad answer", "since": "23/11 16:00"}
+    outage.answered()
+    assert issue(hass, issues.RTE_PP) is None
+    assert not outage.failing
+
+    # Refused: said at once.
+    forecast = issues.Outage(hass, issues.RTE_FORECAST)
+    forecast.failed(PermissionError("HTTP 401"), refused=True)
+    assert issue(hass, issues.RTE_FORECAST).translation_key == "rte_forecast_refused"
+
+
+def test_outage_texts() -> None:
+    """Each RTE source's issues have their text, in each language."""
+    import json
+    from pathlib import Path
+
+    folder = Path(issues.__file__).parent
+    keys = {
+        f"{source}_unreachable"
+        for source in (issues.RTE_COLORS, issues.RTE_PP, issues.RTE_FORECAST)
+    } | {f"{issues.RTE_FORECAST}_refused"}
+    for path in (folder / "strings.json", *(folder / "translations").glob("*.json")):
+        texts = json.loads(path.read_text())["issues"]
+        for key in keys:
+            assert "{since}" in texts[key]["description"] or key.endswith("_refused"), path
+            assert "{error}" in texts[key]["description"], path
+
+
+async def test_rte_down_for_an_hour(
+    hass: HomeAssistant,
+    house,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The colours and the PP signals from RTE: said in Repairs, gone when RTE is back."""
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(SEASON, params={"season": "2026-2027"}, status=503)
+    aioclient_mock.get(LIGHT, status=503)
+    aioclient_mock.get(PP_URL, status=503)
+    entry = MockConfigEntry(
+        domain=const.DOMAIN,
+        data={k: v for k, v in ENTITIES.items() if k not in COLORS},
+        options=SETTINGS,
+        unique_id=const.DOMAIN,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for minute in (16, 31, 46):
+        await move_to(hass, freezer, datetime(2026, 11, 23, 16, minute, tzinfo=PARIS))
+    assert issue(hass, issues.RTE_COLORS) is None
+    await move_to(hass, freezer, datetime(2026, 11, 23, 17, 1, tzinfo=PARIS))
+    colors = issue(hass, issues.RTE_COLORS)
+    assert colors.translation_key == "rte_colors_unreachable"
+    assert colors.translation_placeholders["since"] == "23/11 16:00"
+    await move_to(hass, freezer, datetime(2026, 11, 23, 17, 31, tzinfo=PARIS))
+    assert issue(hass, issues.RTE_PP).translation_key == "rte_pp_unreachable"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(SEASON, params={"season": "2026-2027"}, json=season(d2026_11_23="WHITE"))
+    aioclient_mock.get(LIGHT, json=season(d2026_11_23="WHITE", d2026_11_24="BLUE"))
+    aioclient_mock.get(PP_URL, json=pp_signals())
+    await move_to(hass, freezer, datetime(2026, 11, 23, 17, 46, tzinfo=PARIS))
+    assert issue(hass, issues.RTE_COLORS) is None
+    await move_to(hass, freezer, datetime(2026, 11, 23, 18, 1, tzinfo=PARIS))
+    assert issue(hass, issues.RTE_PP) is None
