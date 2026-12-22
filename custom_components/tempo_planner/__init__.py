@@ -170,10 +170,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> bool:
+    if entry.disabled_by is not None:
+        # Disabled: nothing takes the appliances and the battery over until it
+        # is enabled again, so they are handed back. A restart or a reload
+        # leaves them as they are, for the next start.
+        coordinator = entry.runtime_data
+        await coordinator.shedder.async_stop(release=True)
+        await coordinator.battery_charge.async_release()
     # The panel stays: a reload must not close it under the user.
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry) -> None:
+    # Unloaded already, as for a reload: what is still shed or charging is
+    # handed back from the stored state.
+    config = entry_config(entry)
+    settings = settings_from(config)
+    shedder = LoadShedder(hass, entry.entry_id, settings, config)
+    await shedder.async_load()
+    await shedder.async_release_all()
+    await shedder.async_remove_store()
+    await BatteryCharge(
+        hass,
+        settings,
+        config.get(CONF_BATTERY_CHARGE),
+        config.get(CONF_BATTERY_POWER),
+        lambda: None,
+    ).async_release()
     panel.async_remove_panel(hass)
     issues.resolve_all(hass)

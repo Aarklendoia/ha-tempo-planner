@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 import pytest
@@ -257,6 +258,46 @@ async def test_shedding_survives_a_reload(
     # Still known as on before the shedding: turned back on at 22:00.
     await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
     assert [c.data["entity_id"] for c in calls["on"]] == ["light.tree"]
+
+
+async def test_disabling_the_entry_hands_back(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    """Disabled, nothing takes the appliances over: they are handed back at once."""
+    hass.states.async_set("light.tree", "on")
+    client = await hass_ws_client(hass)
+    assert (await save(client, name="Tree", entity_id="light.tree"))["success"]
+    await red_day(hass)
+    hass.states.async_set("light.tree", "off")
+    await hass.async_block_till_done()
+
+    await hass.config_entries.async_set_disabled_by(planner.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert planner.state is ConfigEntryState.NOT_LOADED
+    assert [c.data["entity_id"] for c in calls["on"]] == ["light.tree"]
+
+    # Enabled again on the red day: shed again, once.
+    hass.states.async_set("light.tree", "on")
+    await hass.config_entries.async_set_disabled_by(planner.entry_id, None)
+    await hass.async_block_till_done()
+    assert hass.states.get(SHED).state == "on"
+    assert len(calls["off"]) == 2
+
+
+async def test_removing_the_entry_hands_back(
+    hass: HomeAssistant, planner, calls, hass_ws_client, hass_storage
+) -> None:
+    hass.states.async_set("light.tree", "on")
+    client = await hass_ws_client(hass)
+    assert (await save(client, name="Tree", entity_id="light.tree"))["success"]
+    await red_day(hass)
+    hass.states.async_set("light.tree", "off")
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_remove(planner.entry_id)
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in calls["on"]] == ["light.tree"]
+    assert f"{const.DOMAIN}.{planner.entry_id}.appliances" not in hass_storage
 
 
 async def test_list_and_errors(hass: HomeAssistant, planner, hass_ws_client) -> None:
