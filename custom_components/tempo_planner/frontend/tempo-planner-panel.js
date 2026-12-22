@@ -1955,7 +1955,7 @@ class TempoPlannerPanel extends LitElement {
         ? html`<div class="banner warning">${this._t("no_today_color")}</div>`
         : nothing}
       ${s.power?.power_entity ? this._renderChartCard() : nothing}
-      <div class="grid">
+      <div class="masonry">
       <div class="card">
         <div class="days">
           <div class="day">
@@ -2590,7 +2590,11 @@ class TempoPlannerPanel extends LitElement {
     const hidden = (s) => !open && this._usageHidden.includes(s.id);
     const shown = rows.filter((s) => !hidden(s));
     const all = addTranches(...shown.map((s) => s.tranches));
-    const total = { ...this._usageSums(all), lost: shown.reduce((sum, s) => sum + (s.lost || 0), 0) };
+    const total = {
+      ...this._usageSums(all),
+      lost: shown.reduce((sum, s) => sum + (s.lost || 0), 0),
+      tranches: all,
+    };
     const pct = (value, of) => {
       const share = of > 0 ? (value / of) * 100 : 0;
       return share > 0 && share < 1 ? "< 1" : String(Math.round(share));
@@ -2810,9 +2814,11 @@ class TempoPlannerPanel extends LitElement {
   }
 
   // What is pointed at, or everything: its off-peak and peak shares, by colour of day.
+  // Rows and lines are chosen from the whole view, so that pointing changes only the numbers.
   _renderUsageDetail(name, active, tranches, now, total, open, pct) {
-    const has = (kind) => tranches[`${kind}_offpeak`]?.kwh > 0 || tranches[`${kind}_peak`]?.kwh > 0;
-    const kinds = DAY_KINDS.filter((color) => color !== "unknown" || has(color));
+    const has = (kind) =>
+      total.tranches[`${kind}_offpeak`]?.kwh > 0 || total.tranches[`${kind}_peak`]?.kwh > 0;
+    const kinds = DAY_KINDS.filter(has);
     const sources = SOURCE_KINDS.filter(has);
     const cell = (key) => {
       const t = tranches[key] || { kwh: 0, eur: 0 };
@@ -2825,7 +2831,7 @@ class TempoPlannerPanel extends LitElement {
       (tranches[`${kind}_offpeak`]?.kwh || 0) + (tranches[`${kind}_peak`]?.kwh || 0);
     const fromGrid = DAY_KINDS.reduce((sum, color) => sum + of(color), 0);
     const lost = active ? active.lost || 0 : now.lost || 0;
-    const red = tranches.red_peak;
+    const red = tranches.red_peak || { kwh: 0, eur: 0 };
     const top =
       active?.items?.length > 1
         ? active.items
@@ -2884,12 +2890,12 @@ class TempoPlannerPanel extends LitElement {
             solar: pct(of("solar"), now.kwh),
           })}</p>`
         : nothing}
-      ${lost >= 0.005
+      ${total.lost >= 0.005
         ? html`<p class="muted" title=${this._t("energy_lost_help")}>
             ${this._t("usage_lost", { eur: this._eur(lost) })}
           </p>`
         : nothing}
-      ${red?.kwh > 0
+      ${has("red")
         ? html`<p class="muted">${this._t("usage_red_peak", {
             kwh: pct(red.kwh, now.kwh),
             eur: pct(red.eur, now.eur),
