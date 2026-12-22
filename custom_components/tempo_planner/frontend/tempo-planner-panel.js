@@ -281,6 +281,29 @@ const TEXTS = {
     home_dishwasher_night: "starts at {time}, off-peak",
     home_days_left: "Days left this Tempo year",
     home_days_counted: "Counted from the colours known.",
+    reliability_title: "Plan reliability",
+    reliability_colors: "Colours forecast right the day before",
+    reliability_colors_detail: "{right}/{days} d",
+    reliability_colors_waiting: "A share from {minimum} days reviewed ({days} so far).",
+    reliability_only_blue: "Left out, as they could only be blue: {n}",
+    reliability_misses: "Forecast wrong: {n}",
+    reliability_colors_help:
+      "The model's last forecast (RTE's consumption, or the weather) before 06:00 the day before, against the colour RTE gave, over the last 30 days. A Sunday, or a day with no red nor white left, is left out.",
+    reliability_peak: "Peak hours, {day}",
+    reliability_peak_detail: "forecast {forecast}",
+    reliability_peak_mean: "mean gap {kwh} ({days} d)",
+    reliability_battery: "Battery, last night",
+    reliability_agreement: "{pct} % of nights as planned · nights reviewed: {nights}",
+    outcome_agreed_charge: "charged, as planned",
+    outcome_agreed_idle: "did not charge, as planned",
+    outcome_planner_only: "planned charge not made",
+    outcome_battery_only: "charged, though not planned",
+    outcome_charge_spent: "charged as planned, spent before the morning",
+    reliability_car: "Car, last night",
+    reliability_car_planned: "{kwh} planned",
+    reliability_car_none: "no charge",
+    reliability_car_late: "started {min} min after the plan",
+    reliability_car_early: "started {min} min before the plan",
     energy_scale_day: "Day",
     energy_scale_week: "Week",
     energy_scale_month: "Month",
@@ -595,6 +618,29 @@ const TEXTS = {
     home_dishwasher_night: "départ à {time}, en heures creuses",
     home_days_left: "Jours restants de l'année Tempo",
     home_days_counted: "Compté d'après les couleurs connues.",
+    reliability_title: "Fiabilité du plan",
+    reliability_colors: "Couleurs bien prévues la veille",
+    reliability_colors_detail: "{right}/{days} j",
+    reliability_colors_waiting: "Une part dès {minimum} jours examinés (pour l'instant : {days}).",
+    reliability_only_blue: "Laissés de côté, forcément bleus : {n}",
+    reliability_misses: "Mal prévus : {n}",
+    reliability_colors_help:
+      "La dernière prévision du modèle (consommation de RTE, ou météo) avant 6 h la veille, face à la couleur donnée par RTE, sur les 30 derniers jours. Un dimanche, ou un jour sans rouge ni blanc restant, n'est pas compté.",
+    reliability_peak: "Heures pleines, {day}",
+    reliability_peak_detail: "prévu {forecast}",
+    reliability_peak_mean: "écart moyen {kwh} ({days} j)",
+    reliability_battery: "Batterie, la nuit dernière",
+    reliability_agreement: "{pct} % des nuits comme prévu · nuits examinées : {nights}",
+    outcome_agreed_charge: "a chargé, comme prévu",
+    outcome_agreed_idle: "n'a pas chargé, comme prévu",
+    outcome_planner_only: "charge prévue, pas faite",
+    outcome_battery_only: "a chargé sans que ce soit prévu",
+    outcome_charge_spent: "a chargé comme prévu, puis tout dépensé avant le matin",
+    reliability_car: "Voiture, la nuit dernière",
+    reliability_car_planned: "{kwh} prévus",
+    reliability_car_none: "pas de charge",
+    reliability_car_late: "début {min} min après le plan",
+    reliability_car_early: "début {min} min avant le plan",
     energy_scale_day: "Jour",
     energy_scale_week: "Semaine",
     energy_scale_month: "Mois",
@@ -1663,7 +1709,7 @@ class TempoPlannerPanel extends LitElement {
     const texts = TEXTS[language] || TEXTS.en;
     let text = texts[key] ?? TEXTS.en[key] ?? key;
     for (const [name, value] of Object.entries(values)) {
-      text = text.replace(`{${name}}`, value);
+      text = text.replaceAll(`{${name}}`, value);
     }
     return text;
   }
@@ -1911,7 +1957,7 @@ class TempoPlannerPanel extends LitElement {
         </div>
         ${this._renderCalendar()}
       </div>
-      ${this._renderTodayEnergy()} ${this._renderHome()}
+      ${this._renderTodayEnergy()} ${this._renderHome()} ${this._renderReliability()}
       <div class="card">
         <h2>${this._t("shed_now")}</h2>
         ${shed.length === 0
@@ -2047,6 +2093,120 @@ class TempoPlannerPanel extends LitElement {
             : nothing}
         </div>
       </div>
+    </div>`;
+  }
+
+  // How the plan did: the colours forecast the day before, the peak hours,
+  // the battery and the car last night. Each part only when it applies.
+  _renderReliability() {
+    const r = this._snapshot.reliability || {};
+    if (!r.colors && !r.peak && !r.battery && !r.car) return nothing;
+    const c = r.colors;
+    const short = (iso) => this._date(iso, { weekday: "short", day: "numeric", month: "numeric" });
+    const colors = c
+      ? html`<div class="home-row">
+          <ha-icon icon="mdi:calendar-check"></ha-icon>
+          <div class="grow">
+            <div class="today-row" title=${this._t("reliability_colors_help")}>
+              <span>${this._t("reliability_colors")}</span>
+              <b>${c.right_pct === null ? "–" : `${c.right_pct} %`}</b>
+            </div>
+            ${c.right_pct === null
+              ? html`<div class="muted">
+                  ${this._t("reliability_colors_waiting", { days: c.days, minimum: c.minimum })}
+                </div>`
+              : html`<div class="muted reliability-colors">
+                  <span>${this._t("reliability_colors_detail", { right: c.right, days: c.days })}</span>
+                  ${COLORS.filter((k) => c.by_color[k]).map(
+                    (k) => html`<span>${this._chip(k)} ${c.by_color[k].right}/${c.by_color[k].days}</span>`,
+                  )}
+                </div>`}
+            ${c.only_blue
+              ? html`<div class="muted">${this._t("reliability_only_blue", { n: c.only_blue })}</div>`
+              : nothing}
+            ${c.misses.length
+              ? html`<details class="reliability-misses">
+                  <summary>${this._t("reliability_misses", { n: c.misses.length })}</summary>
+                  <ul>
+                    ${c.misses.map(
+                      (m) => html`<li>
+                        <span>${short(m.day)}</span> ${this._chip(m.forecast)} →
+                        ${this._chip(m.color)}
+                      </li>`,
+                    )}
+                  </ul>
+                </details>`
+              : nothing}
+          </div>
+        </div>`
+      : nothing;
+    const p = r.peak;
+    const peak = p
+      ? html`<div class="home-row">
+          <ha-icon icon="mdi:chart-bell-curve"></ha-icon>
+          <div class="grow">
+            <div class="today-row">
+              <span>${this._t("reliability_peak", { day: short(p.day) })} ${this._chip(p.color)}</span>
+              <b>${this._kwh(p.actual)}</b>
+            </div>
+            <div class="muted">
+              ${p.forecast === null
+                ? nothing
+                : this._t("reliability_peak_detail", { forecast: this._kwh(p.forecast) })}
+              ${p.mean_abs_error === null
+                ? nothing
+                : html`${p.forecast === null ? "" : " · "}${this._t("reliability_peak_mean", {
+                    kwh: this._kwh(p.mean_abs_error),
+                    days: p.days,
+                  })}`}
+            </div>
+          </div>
+        </div>`
+      : nothing;
+    const b = r.battery;
+    const battery = b
+      ? html`<div class="home-row">
+          <ha-icon icon="mdi:home-battery-outline"></ha-icon>
+          <div class="grow">
+            <div class="today-row">
+              <span>${this._t("reliability_battery")}</span>
+              <span class=${b.outcome.startsWith("agreed") || b.outcome === "charge_spent" ? "" : "warn"}
+                >${this._t(`outcome_${b.outcome}`)}</span
+              >
+            </div>
+            ${b.agreement === null
+              ? nothing
+              : html`<div class="muted">
+                  ${this._t("reliability_agreement", { pct: b.agreement, nights: b.nights })}
+                </div>`}
+          </div>
+        </div>`
+      : nothing;
+    const v = r.car;
+    const offset = v?.start_offset;
+    const carDetail = [
+      v && v.planned_kwh !== null && v.planned_kwh !== undefined
+        ? this._t("reliability_car_planned", { kwh: this._kwh(v.planned_kwh) })
+        : null,
+      offset
+        ? this._t(offset > 0 ? "reliability_car_late" : "reliability_car_early", { min: Math.abs(offset) })
+        : null,
+    ].filter(Boolean);
+    const car = v
+      ? html`<div class="home-row">
+          <ha-icon icon="mdi:car-clock"></ha-icon>
+          <div class="grow">
+            <div class="today-row">
+              <span>${this._t("reliability_car")}</span>
+              <b>${v.kwh === null || v.kwh === undefined ? this._t("reliability_car_none") : this._kwh(v.kwh)}</b>
+            </div>
+            ${carDetail.length ? html`<div class="muted">${carDetail.join(" · ")}</div>` : nothing}
+          </div>
+        </div>`
+      : nothing;
+    return html`<div class="card">
+      <h2>${this._t("reliability_title")}</h2>
+      ${colors} ${peak} ${battery} ${car}
     </div>`;
   }
 
@@ -5207,6 +5367,34 @@ class TempoPlannerPanel extends LitElement {
     .card.dishwasher h2 ha-icon {
       vertical-align: -3px;
       color: var(--secondary-text-color);
+    }
+    .reliability-colors {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      align-items: center;
+    }
+    .reliability-misses {
+      font-size: 14px;
+      margin: 4px 0 0;
+    }
+    .reliability-misses summary {
+      cursor: pointer;
+      color: var(--secondary-text-color);
+    }
+    .reliability-misses ul {
+      list-style: none;
+      margin: 4px 0 0;
+      padding: 0;
+    }
+    .reliability-misses li {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 2px 0;
+    }
+    .reliability-misses li > span:first-child {
+      min-width: 6em;
     }
     .home-row {
       display: flex;

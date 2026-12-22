@@ -287,3 +287,85 @@ async def test_settings(hass: HomeAssistant, house, hass_ws_client) -> None:
     await hass.async_block_till_done()
     while (message := await client.receive_json())["event"]["tomorrow"] != "red":
         pass
+
+
+def test_reliability() -> None:
+    """The reviews for the panel's card: each part only when it applies."""
+    from datetime import date, datetime
+
+    from custom_components.tempo_planner.planner import Color, Plan
+    from custom_components.tempo_planner.review import (
+        BatteryOutcome,
+        CarNight,
+        ColorAccuracy,
+        DayReview,
+        Summary,
+    )
+    from custom_components.tempo_planner.websocket import reliability
+
+    from .conftest import PARIS
+
+    assert reliability(None) == {}
+    plan = Plan(
+        night_start=datetime(2026, 11, 23, 22, tzinfo=PARIS),
+        night_end=datetime(2026, 11, 24, 6, tzinfo=PARIS),
+        tomorrow=Color.WHITE,
+    )
+    # Nothing reviewed yet: no part, the card is not shown.
+    plan.color_accuracy = ColorAccuracy()
+    assert reliability(plan) == {}
+
+    plan.color_accuracy = ColorAccuracy(
+        days=3,
+        right=2,
+        by_color={Color.BLUE: (2, 2), Color.RED: (1, 0)},
+        misses=((date(2026, 11, 20), Color.WHITE, Color.RED),),
+        only_blue=1,
+    )
+    plan.review = DayReview(
+        day=date(2026, 11, 22), color=Color.BLUE, forecast_kwh=12.0, actual_kwh=13.5
+    )
+    plan.night_review = DayReview(
+        day=date(2026, 11, 23),
+        planned_charge=True,
+        soc_start=20,
+        soc_max=60,
+        soc_end=58,
+        car_planned_start=datetime(2026, 11, 22, 22, tzinfo=PARIS),
+        car_planned_kwh=6.0,
+        car=CarNight(start=datetime(2026, 11, 22, 22, 20, tzinfo=PARIS), grid_kwh=5.5),
+    )
+    plan.summary = Summary(mean_abs_error_kwh=1.2, error_days=9, agreement_pct=90, nights=10)
+    found = reliability(plan)
+    # Under a week: no share, the card says how many days are still needed.
+    assert found["colors"] == {
+        "right_pct": None,
+        "days": 3,
+        "right": 2,
+        "minimum": 7,
+        "only_blue": 1,
+        "by_color": {"blue": {"days": 2, "right": 2}, "red": {"days": 1, "right": 0}},
+        "misses": [{"day": "2026-11-20", "forecast": "white", "color": "red"}],
+    }
+    assert found["peak"] == {
+        "day": "2026-11-22",
+        "color": "blue",
+        "forecast": 12.0,
+        "actual": 13.5,
+        "error": -1.5,
+        "mean_abs_error": 1.2,
+        "days": 9,
+    }
+    assert found["battery"] == {
+        "day": "2026-11-23",
+        "outcome": str(BatteryOutcome.AGREED_CHARGE),
+        "agreement": 90,
+        "nights": 10,
+    }
+    assert found["car"]["kwh"] == 5.5
+    assert found["car"]["planned_kwh"] == 6.0
+    assert found["car"]["start_offset"] == 20
+
+    # No battery nor car set: those parts are left out.
+    plan.night_review = DayReview(day=date(2026, 11, 23))
+    assert set(reliability(plan)) == {"colors", "peak"}
