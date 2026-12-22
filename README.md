@@ -14,6 +14,65 @@ l'énergie de la maison, couleur par couleur.
 
 *[English summary below](#english).*
 
+## Démarrage rapide
+
+Trois paliers : chacun marche sans le suivant, et rien ne pilote vos appareils
+tant que vous ne le demandez pas.
+
+### 1. Installer, sans rien régler
+
+<!-- ha-marketplace:exclude-start -->
+Depuis Home Assistant 2026.11 : *Paramètres → Marketplace*, cherchez **Tempo
+Planner** (ou *Ajouter depuis un lien* →
+`https://github.com/Aarklendoia/ha-tempo-planner` tant qu'il n'est pas dans le
+catalogue). Avant 2026.11 : HACS → ⋮ → *Dépôts personnalisés* → la même
+adresse, catégorie *Intégration*, puis redémarrez Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+Ajoutez l'intégration (*Paramètres → Appareils et services → Ajouter une
+intégration → Tempo Planner*) et **laissez les couleurs vides** : elles sont lues
+chez RTE, sans compte ni autre intégration.
+
+Vous avez déjà : la couleur du jour, de demain et d'après-demain (rouge deux
+jours à l'avance grâce aux [signaux PP](#signaux-pp)), les jours rouges et
+blancs restants, le prochain jour rouge, et le panneau **Tempo Planner** avec
+son calendrier. Si le tableau de bord Énergie de Home Assistant connaît votre
+consommation réseau, l'onglet *Énergie* la compte par couleur, en kWh et en €.
+Les [annonces](#annonces) de la couleur de demain se règlent dès maintenant.
+
+### 2. Donner vos entités : un plan précis, qui observe
+
+Dans l'onglet *Réglages* du panneau, indiquez ce que vous avez, tout est
+facultatif : niveaux de la batterie et de la voiture, prévision solaire,
+compteur d'énergie de la maison, tarifs, prévision météo. Le planificateur en
+tire [le plan de chaque nuit](#ce-quelle-planifie), exposé en
+[capteurs](#capteurs) : il **observe seulement**. Avec la météo, le calendrier
+montre aussi les [couleurs probables](#couleurs-probables) des six prochains
+jours.
+
+Laissez-le tourner une ou deux semaines : la carte *Fiabilité du plan* de
+l'onglet *Maintenant* dit s'il a bien prévu les couleurs, la consommation et ce
+qu'ont fait la batterie et la voiture.
+
+### 3. Le laisser agir, et les comptes facultatifs
+
+Chaque action se confie appareil par appareil :
+
+- le [délestage](#délestage) des jours rouges ou au-delà d'une puissance
+  (onglet *Appareils*) ;
+- la charge de la batterie sur le réseau et le départ différé du lave-vaisselle
+  (voir [Ce qu'elle planifie](#ce-quelle-planifie)).
+
+Deux comptes gratuits, si vous le voulez, apportent :
+
+- [data.rte-france.com](#couleurs-probables) : la prévision de consommation de
+  RTE, pour des couleurs probables plus justes ;
+- [Conso API](#énergie) : les index de votre Linky chez Enedis, pour comparer
+  l'énergie comptée avec celle facturée.
+
+Ce qui ne va pas (une entité disparue, un appareil qui ne suit pas, RTE qui ne
+répond plus) s'affiche dans [Réparations](#alertes-dans-réparations).
+
 ## Le panneau
 
 Le panneau **Tempo Planner** de la barre latérale (administrateurs) montre où en
@@ -42,6 +101,11 @@ Assistant (français, anglais). *Captures sur des données d'exemple.*
 - la batterie domestique, la voiture, le départ prévu du lave-vaisselle et les
   jours rouges et blancs restants de l'année Tempo (comptés sur les couleurs de
   RTE, ou ceux de RTE Tempo ou de Jour Tempo quand la couleur du jour en vient) ;
+- la **fiabilité du plan** : la part des couleurs bien prévues la veille (par
+  couleur, avec les jours mal prévus à déplier), les heures pleines du dernier
+  jour face à leur prévision, et la batterie et la voiture la nuit dernière face
+  au plan ; chaque ligne seulement quand elle s'applique (voir
+  *Couleurs probables* et *Ce qu'elle planifie*) ;
 - ce qui est délesté en ce moment.
 
 ![L'onglet Énergie un jour bleu : la voiture et la batterie qui chargent à partir de 22 h, hachurées sur les barres des heures creuses](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/energy-day.png)
@@ -415,22 +479,10 @@ pleines »). Redémarré pendant la nuit, Home Assistant l'envoie s'il manque.
 connu) avec les réglages enregistrés ; pour le bilan, celui de la journée en
 cours.
 
-## Installation
-
-<!-- ha-marketplace:exclude-start -->
-Depuis Home Assistant 2026.11 : *Paramètres → Marketplace*, cherchez **Tempo
-Planner** (ou *Ajouter depuis un lien* →
-`https://github.com/Aarklendoia/ha-tempo-planner` tant qu'il n'est pas dans le
-catalogue). Avant 2026.11 : HACS → ⋮ → *Dépôts personnalisés* → la même
-adresse, catégorie *Intégration*, puis redémarrez Home Assistant.
-<!-- ha-marketplace:exclude-end -->
-
-Ajoutez ensuite l'intégration : *Paramètres → Appareils et services → Ajouter
-une intégration → Tempo Planner*.
-
 ## Configuration
 
-L'installation ne demande que les couleurs Tempo ; tout le reste se règle dans
+L'installation (voir [Démarrage rapide](#démarrage-rapide)) ne demande que les
+couleurs Tempo ; tout le reste se règle dans
 l'onglet *Réglages* du panneau (et *Reconfigurer* change les couleurs si le
 panneau ne s'ouvre pas).
 
@@ -605,68 +657,36 @@ désigne de nouveau une entité qui existe, l'appel suivant passe, ou le réglag
 est enregistré de nouveau. Un appareil illisible n'est plus enregistré : son
 alerte reste jusqu'à ce qu'il soit ajouté de nouveau, ou qu'elle soit ignorée.
 
-## Commandes WebSocket
+## Stabilité des entités
 
-Le panneau s'appuie sur des commandes WebSocket (administrateurs), utilisables
-aussi ailleurs :
+Les identifiants des entités (`sensor.tempo_planner_…`) ne changent pas d'une
+version à l'autre : vos automatisations, tableaux de bord et historiques les
+gardent. Renommer une entité dans Home Assistant reste possible et survit aux
+mises à jour. Une entité ne disparaît que pour une raison que vous avez donnée :
+un appareil retiré du délestage emporte ses deux entités, et choisir l'entité de
+couleur d'une autre intégration retire les capteurs de couleur lus chez RTE.
+Une version qui devrait malgré tout changer ou retirer une entité le dirait en
+tête de son journal des modifications, comme changement incompatible.
 
-- `tempo_planner/subscribe` : un instantané tout de suite, puis à chaque
-  changement (il continue après un rechargement de l'intégration) ;
-- `tempo_planner/settings/get`, et `tempo_planner/settings/save` avec
-  `settings` (les clés à changer) : les réglages de l'intégration, leur
-  formulaire et leurs valeurs ; enregistrer recharge l'intégration ;
-- `tempo_planner/appliances/list`, `tempo_planner/appliances/save` avec un
-  `appliance` (`name`, `entity_id`, `behaviour` : `off`/`reduced`/`alert`,
-  `reduced_option`, `running_entity`, `running_above`, `running_states`,
-  `colors`, `hours` : `peak`/`day`, `notify` comme `notify.mobile_app_phone`,
-  `priority`, `power_entity`, `power_kw`, `enabled` ; avec son `id` pour le
-  modifier) et `tempo_planner/appliances/delete` avec un `appliance_id` ;
-- `tempo_planner/power/save` avec `power` : le délestage en puissance ;
-- `tempo_planner/dishwasher/save` avec `dishwasher` (`enabled`,
-  `trigger_entity`, `delay_entity`) : le départ différé du lave-vaisselle ;
-- `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,
-  `notify_colors`, `notify_targets`, `voice_enabled`, `voice_colors`,
-  `voice_time`, `tts_entity`, `media_players`, `voice_only_home`,
-  `voice_volume`, `car_reminder_pct`, `summary_enabled`, `summary_colors`), et
-  `tempo_planner/announcements/test` avec un `channel` (`notify`, `voice` ou
-  `summary`) ;
-- `tempo_planner/power/history` : la puissance des dernières heures, pour le
-  graphique, avec celle des autres appareils du tableau Énergie (`devices`) ;
-- `tempo_planner/energy/history` avec `first`, `last`, `hourly`, `devices` et
-  `calendar` : l'énergie par jour Tempo ou civil (et par heure, et par appareil
-  du tableau de bord Énergie), et celle des compteurs facturés
-  (`billed_offpeak_kwh`…) pour les jours qu'ils couvrent.
+## Pour aller plus loin
 
-## Versions
-
-Les versions suivent les [Conventional Commits](https://www.conventionalcommits.org/) :
-`feat:` fait monter la version mineure, `fix:` le correctif. À chaque push sur
-`main`, [release-please](https://github.com/googleapis/release-please) tient à
-jour une pull request de version (journal des modifications et version du
-`manifest.json`) ; la fusionner crée l'étiquette et publie la version GitHub que
-le Marketplace (ou HACS) propose.
-
-Release-please utilise le jeton du secret `RELEASE_PLEASE_TOKEN` (un jeton
-d'accès personnel avec *Contents* et *Pull requests* en lecture et écriture sur
-ce dépôt) : ses pull requests lancent alors leurs vérifications tout de suite.
-Sans lui, il utilise le `GITHUB_TOKEN`, dont les pull requests attendent que
-quelqu'un approuve leurs workflows.
-
-## Développement
-
-```sh
-python3.13 -m venv .venv && . .venv/bin/activate
-pip install -r requirements_test.txt ruff
-pytest && ruff check . && ruff format --check .
-```
-
-`planner.py` et `energy.py` n'importent rien de Home Assistant : les règles de
-planification et de calcul se testent seules, dans `tests/test_planner.py` et
-`tests/test_energy.py`.
+- [Commandes WebSocket](docs/websocket.md) : ce que le panneau demande à
+  l'intégration, utilisable ailleurs ;
+- [Développement et versions](docs/development.md) : tests, publication des
+  versions.
 
 ---
 
 ## English
+
+**Quick start**: install it (below), add the integration and leave the colours
+empty: they are read from RTE without any account, and the panel shows them
+with the days left and a calendar. Then give the *Settings* tab what you have
+(battery and car levels, solar forecast, house meter, prices, weather): the plan
+is exposed as sensors and only observes, and the *Plan reliability* card of the
+*Now* tab tells after a week or two how right it was. Only then hand it
+appliances to shed, the battery's grid charge or the dishwasher's delayed start.
+Entity ids do not change between versions.
 
 **Tempo Planner** is a Home Assistant integration for the French EDF **Tempo**
 tariff (blue, white and red days, off-peak hours 22:00–06:00). Each evening it
@@ -724,7 +744,8 @@ The *Probable colour D+1* to *D+6* sensors record these colours, with their
 source, the value read and the day's thresholds; the planner keeps each day's
 forecasts for 30 days, one entry per change, and the calendar's tooltip of a day
 lists them after its colour, to check the forecast afterwards. The *Colours
-forecast right* sensor gives the share of the last 30 Tempo days whose colour
+forecast right* sensor (also in the panel's *Plan reliability* card, with the
+last peak hours and the battery and car last night against the plan) gives the share of the last 30 Tempo days whose colour
 the model forecast right the day before, before RTE published it; a day that
 could only be blue (a Sunday, or no red nor white day left for it) is left out.
 When an entity or a notify service of its settings disappears, or an appliance,
