@@ -49,7 +49,7 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def _car_review(plan: Plan, _: str) -> dict[str, Any]:
-    review = plan.review
+    review = plan.night_review
     car = review.car if review else None
     return {
         "day": review.day.isoformat() if review else None,
@@ -65,7 +65,7 @@ def _car_review(plan: Plan, _: str) -> dict[str, Any]:
 
 
 def _battery_review(plan: Plan, _: str) -> dict[str, Any]:
-    review, summary = plan.review, plan.summary
+    review, summary = plan.night_review, plan.summary
     return {
         "day": review.day.isoformat() if review else None,
         "planned_charge": review.planned_charge if review else None,
@@ -235,7 +235,9 @@ SENSORS: tuple[PlanSensorDescription, ...] = (
         translation_key="last_night_battery",
         device_class=SensorDeviceClass.ENUM,
         options=[str(o) for o in BatteryOutcome],
-        value=lambda p: str(o) if p.review and (o := p.review.battery_outcome) else None,
+        value=lambda p: (
+            str(o) if p.night_review and (o := p.night_review.battery_outcome) else None
+        ),
         attributes=_battery_review,
     ),
     PlanSensorDescription(
@@ -244,7 +246,9 @@ SENSORS: tuple[PlanSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=1,
-        value=lambda p: p.review.car.grid_kwh if p.review and p.review.car else None,
+        value=lambda p: (
+            p.night_review.car.grid_kwh if p.night_review and p.night_review.car else None
+        ),
         attributes=_car_review,
     ),
     PlanSensorDescription(

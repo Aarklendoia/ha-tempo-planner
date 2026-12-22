@@ -82,6 +82,8 @@ COLORS_KEPT = timedelta(days=400)
 HISTORY_LEAD = timedelta(hours=1)
 # Forecasts waiting for their review.
 FORECASTS_KEPT = timedelta(days=30)
+# The night reviewed this long after the off-peak hours end: its last levels recorded.
+NIGHT_REVIEW_DELAY = timedelta(minutes=5)
 # The weather forecast is read again after this, not at every refresh.
 WEATHER_KEPT = timedelta(minutes=30)
 # After a failure, sooner: at startup the weather entity often comes after us.
@@ -197,6 +199,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self._forecasts: dict[date, Forecast] = {}
         self._reviews: dict[date, DayReview] = {}
         self._reviewed_on: date | None = None
+        self._night_reviewed_on: date | None = None
         # The weather forecast's mean temperature by day, and when it was read.
         self._temperatures: dict[date, float] = {}
         self._weather_read: datetime | None = None
@@ -581,45 +584,64 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         }
 
     async def _async_review(self) -> None:
-        """Once a day, review yesterday and any day missed while stopped."""
+        """Review yesterday once a day, and the night just over each morning.
+
+        A day's review needs its peak hours, over at midnight; its night's part
+        only the night, over in the morning: done then, and the day's review
+        made after midnight replaces it.
+        """
         now = dt_util.now()
-        if self._reviewed_on == now.date():
-            return
-        yesterday = now.date() - timedelta(days=1)
-        days = {yesterday} | {
-            d for d in self._forecasts if d < yesterday and d not in self._reviews
-        }
-        totals = peak_totals(self._hours, self._settings)
-        for day in sorted(days):
-            start, end = night_before(day, self._settings, now.tzinfo)
-            # From an hour before: a change right at the start (the car's program
-            # starts at 22:00 sharp) would otherwise be read as the start state.
-            since = start - HISTORY_LEAD
-            car = car_night(
-                self._charging(await self._async_history(const.CONF_CAR_CHARGING, since, end)),
-                self._levels(await self._async_history(const.CONF_CAR_SOC, since, end)),
+        today = now.date()
+        changed = False
+        if self._reviewed_on != today:
+            yesterday = today - timedelta(days=1)
+            # Missed while stopped, or only their night reviewed.
+            days = {yesterday} | {
+                d
+                for d in self._forecasts
+                if d < yesterday and (d not in self._reviews or self._reviews[d].actual_kwh is None)
+            }
+            totals = peak_totals(self._hours, self._settings)
+            for day in sorted(days):
+                await self._async_review_day(day, totals.get(day), now)
+            oldest = yesterday - COLORS_KEPT
+            self._reviews = {d: r for d, r in self._reviews.items() if d >= oldest}
+            self._reviewed_on = today
+            changed = True
+        _, night_end = night_before(today, self._settings, now.tzinfo)
+        if self._night_reviewed_on != today and now >= night_end + NIGHT_REVIEW_DELAY:
+            await self._async_review_day(today, None, now)
+            self._night_reviewed_on = today
+            changed = True
+        if changed:
+            self._save()
+
+    async def _async_review_day(self, day: date, actual_kwh: float | None, now: datetime) -> None:
+        start, end = night_before(day, self._settings, now.tzinfo)
+        # From an hour before: a change right at the start (the car's program
+        # starts at 22:00 sharp) would otherwise be read as the start state.
+        since = start - HISTORY_LEAD
+        car = car_night(
+            self._charging(await self._async_history(const.CONF_CAR_CHARGING, since, end)),
+            self._levels(await self._async_history(const.CONF_CAR_SOC, since, end)),
+            start,
+            end,
+            self._settings,
+        )
+        review = review_day(
+            day,
+            self._forecasts.get(day),
+            actual_kwh,
+            soc_during(
+                self._levels(await self._async_history(const.CONF_BATTERY_SOC, since, end)),
                 start,
                 end,
-                self._settings,
-            )
-            review = review_day(
-                day,
-                self._forecasts.get(day),
-                totals.get(day),
-                soc_during(
-                    self._levels(await self._async_history(const.CONF_BATTERY_SOC, since, end)),
-                    start,
-                    end,
-                ),
-                (self._colors or {}).get(day),
-                car,
-            )
-            if review is not None:
-                self._reviews[day] = review
-        oldest = yesterday - COLORS_KEPT
-        self._reviews = {d: r for d, r in self._reviews.items() if d >= oldest}
-        self._reviewed_on = now.date()
-        self._save()
+            ),
+            (self._colors or {}).get(day),
+            car,
+        )
+        if review is not None:
+            self._reviews[day] = review
 
     async def _async_history(
         self, key: str, start: datetime, end: datetime
@@ -855,6 +877,9 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         plan = make_plan(replace(inputs, peak_load=peak_load), self._settings)
         self._remember_forecast(inputs, plan)
         if self._reviews:
-            plan.review = self._reviews[max(self._reviews)]
+            today = dt_util.now().date()
+            if days := [d for d in self._reviews if d < today]:
+                plan.review = self._reviews[max(days)]
+            plan.night_review = self._reviews[max(self._reviews)]
             plan.summary = summarize(list(self._reviews.values()))
         return plan

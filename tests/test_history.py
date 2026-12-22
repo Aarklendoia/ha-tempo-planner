@@ -171,8 +171,14 @@ async def test_colours_recorded_before_the_setup(
     assert colors == {"2026-11-21": "red", "2026-11-22": "white", "2026-11-23": "blue"}
 
 
+@pytest.mark.parametrize("stopped_over_midnight", [False, True])
 async def test_review_of_the_last_day(
-    recorder_mock, hass: HomeAssistant, house, hass_storage, freezer: FrozenDateTimeFactory
+    recorder_mock,
+    hass: HomeAssistant,
+    house,
+    hass_storage,
+    freezer: FrozenDateTimeFactory,
+    stopped_over_midnight: bool,
 ) -> None:
     async def at(day: int, hour: int, minute: int = 0) -> None:
         freezer.move_to(datetime(2026, 11, day, hour, minute, tzinfo=PARIS))
@@ -203,10 +209,29 @@ async def test_review_of_the_last_day(
         hass.states.async_set(entity, value)
         await async_wait_recording_done(hass)
 
+    # The morning: the night just over is reviewed, the day not yet.
+    await at(24, 6, 30)
+    battery = hass.states.get("sensor.tempo_planner_last_night_s_battery")
+    assert battery.state == "agreed_charge"
+    assert battery.attributes["day"] == "2026-11-24"
+    car = hass.states.get("sensor.tempo_planner_last_night_s_car_charge")
+    assert float(car.state) == 4.83
+    last_day = hass.states.get("sensor.tempo_planner_last_day_s_peak_hour_consumption")
+    assert last_day.state == "unknown"
+
     # The white day uses 16 kWh during peak hours; the review comes after midnight.
     await at(24, 23)
     import_hours(hass, {24: 1.0})
     await async_wait_recording_done(hass)
+    if stopped_over_midnight:
+        # Not running when the 24th ended: only its night was reviewed; its
+        # peak hours are reviewed with the next day's.
+        await at(26, 0, 30)
+        await at(26, 1)
+        reviews = hass_storage["tempo_planner.planner"]["data"]["reviews"]
+        assert reviews["2026-11-24"]["actual_kwh"] == 16.0
+        assert reviews["2026-11-24"]["soc_max"] == 60.0
+        return
     await at(25, 0, 30)
 
     last_day = hass.states.get("sensor.tempo_planner_last_day_s_peak_hour_consumption")
