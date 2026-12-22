@@ -330,10 +330,12 @@ nouvel appareil, avec son nom et son capteur de puissance : il reste à choisir
 ce qui le coupe.
 
 À 6 h, la couleur actuelle de RTE Tempo a quelques secondes de retard : la
-couleur annoncée la veille sert jusqu'à ce qu'elle suive. Jour Tempo, lui,
-passe au jour suivant dès minuit : de minuit à 6 h, sa couleur d'aujourd'hui est
-déjà celle du jour Tempo à venir (son attribut `date` le dit). Elle compte alors
-comme la couleur de demain, et la nuit garde la couleur de son jour.
+couleur annoncée la veille sert jusqu'à ce qu'elle suive. Jour Tempo passe au
+jour suivant à 6 h depuis sa version 1.0.3 ; avant, il y passait dès minuit, et
+de minuit à 6 h sa couleur d'aujourd'hui était déjà celle du jour Tempo à venir.
+Dans les deux cas, son attribut `date` dit de quel jour est la couleur : le
+planificateur s'y fie, et une couleur du jour à venir compte comme la couleur de
+demain, la nuit gardant la couleur de son jour.
 
 Le délestage en cours est conservé au redémarrage.
 
@@ -726,8 +728,9 @@ With a TIC module on the Linky, its current tariff period (the Teleinfo
 integration's, or the meter's own `HPJB`, `HCJR`…) can give today's colour as
 billed, the announced one taking over when the meter is not read.
 RTE Tempo gets tomorrow's colour early in the morning; Jour Tempo
-only by late morning. Jour Tempo moves to the next day at midnight rather than
-at 6:00: its `date` attribute tells, and the planner uses it.
+only by late morning. Jour Tempo moves to the next day at 06:00 since its
+1.0.3, and at midnight before: its `date` attribute tells which day a colour is
+for, and the planner uses it, so both work.
 Since November 2026 the red days are RTE's peak (PP) days, which RTE signals two
 days ahead: the planner reads these signals too, treats a PP day as red until
 its Tempo colour is out, shows the day after tomorrow, notifies a red day as soon

@@ -1,4 +1,4 @@
-"""Colours read with the Tempo day they are for (Jour Tempo switches at midnight)."""
+"""Colours read with the Tempo day they are for (Jour Tempo switched at midnight before 1.0.3)."""
 
 from datetime import date, datetime
 
@@ -46,7 +46,7 @@ async def planner(hass: HomeAssistant, house) -> MockConfigEntry:
     return entry
 
 
-async def test_jour_tempo_at_midnight(
+async def test_jour_tempo_before_1_0_3_at_midnight(
     hass: HomeAssistant, planner, freezer: FrozenDateTimeFactory
 ) -> None:
     coordinator = planner.runtime_data
@@ -70,6 +70,38 @@ async def test_jour_tempo_at_midnight(
 
     # 06:00: the red day starts, its colour unchanged since midnight.
     await move_to(hass, freezer, datetime(2026, 11, 24, 6, 0, tzinfo=PARIS))
+    await coordinator.async_refresh()
+    assert shedder.color() is Color.RED
+    inputs = coordinator.read_inputs()
+    assert (inputs.today, inputs.tomorrow) == (Color.RED, Color.UNKNOWN)
+    assert coordinator._colors[date(2026, 11, 23)] is Color.BLUE
+    assert coordinator._colors[date(2026, 11, 24)] is Color.RED
+
+
+async def test_jour_tempo_at_six(
+    hass: HomeAssistant, planner, freezer: FrozenDateTimeFactory
+) -> None:
+    """Since Jour Tempo 1.0.3, its sensors move to the next day at 06:00, with the bill."""
+    coordinator = planner.runtime_data
+    shedder = coordinator.shedder
+    await coordinator.async_refresh()
+
+    # 00:08: still the 23rd and the 24th, as the bill.
+    await move_to(hass, freezer, datetime(2026, 11, 24, 0, 8, tzinfo=PARIS))
+    await coordinator.async_refresh()
+    assert shedder.color() is Color.BLUE
+    assert shedder.next_color() is Color.RED
+    inputs = coordinator.read_inputs()
+    assert (inputs.today, inputs.tomorrow) == (Color.BLUE, Color.RED)
+
+    # 06:00, Jour Tempo not moved on yet: the red announced the day before counts.
+    await move_to(hass, freezer, datetime(2026, 11, 24, 6, 0, tzinfo=PARIS))
+    assert shedder.color() is Color.RED
+
+    # Moved on a few seconds later: the same red day.
+    hass.states.async_set(TODAY, "rouge", {"date": "2026-11-24"})
+    hass.states.async_set(TOMORROW, "unknown", {"date": "2026-11-25"})
+    await hass.async_block_till_done()
     await coordinator.async_refresh()
     assert shedder.color() is Color.RED
     inputs = coordinator.read_inputs()

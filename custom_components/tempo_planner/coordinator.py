@@ -480,7 +480,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             if (color := parse_color(value)) is not Color.UNKNOWN
         }
         # Read at noon, the recorder is right whatever the integration; it repairs
-        # what was stored from Jour Tempo's colour between midnight and 06:00.
+        # what was stored from Jour Tempo's colour between midnight and 06:00
+        # (before its 1.0.3, it moved to the next day at midnight).
         colors.update(await self._async_recorded_colors())
         # RTE's colours of the season, when read from RTE: right from the start.
         if self.rte is not None and self.rte.data is not None:
@@ -829,8 +830,8 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             self._config.get(const.CONF_TOMORROW_COLOR),
             day,
         )
-        # Jour Tempo gives the next day's colour from midnight: the day in
-        # progress keeps the colour it had.
+        # Jour Tempo before 1.0.3 gives the next day's colour from midnight: the
+        # day in progress keeps the colour it had.
         today = colors.get(day, (self._colors or {}).get(day, self.pp_color(day)))
         # What the meter bills wins over what is announced.
         billed = self._meter_color(now)

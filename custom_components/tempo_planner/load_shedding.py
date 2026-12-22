@@ -378,7 +378,8 @@ class LoadShedder:
 
     @callback
     def _on_color(self, _: Event[EventStateChangedData]) -> None:
-        # Jour Tempo's colour of the day turns into the next day's at midnight.
+        # Jour Tempo's colour of the day turned into the next day's at midnight
+        # before its 1.0.3, and does at 6:00 since.
         self._remember_colors()
         self.hass.async_create_task(self.async_evaluate())
 
@@ -394,8 +395,9 @@ class LoadShedder:
     def _remember_colors(self) -> None:
         """Keep the colours to come, and today's when the entity names its day.
 
-        RTE Tempo's current colour lags behind at 06:00, and Jour Tempo's turns
-        into the next day's at midnight: the colour kept wins over both.
+        RTE Tempo's current colour lags behind at 06:00, and Jour Tempo's turned
+        into the next day's at midnight before its 1.0.3: the colour kept wins
+        over both.
         """
         today = tempo_day(dt_util.now(), self._settings)
         known = {d: c for d, c in self._read_colors(today).items() if d > today}
@@ -429,7 +431,7 @@ class LoadShedder:
             day,
         )
         if when != day:
-            # Jour Tempo, from midnight to 06:00: already the next day's colour.
+            # Jour Tempo before 1.0.3, from midnight to 06:00: the next day's colour.
             color, updated = Color.UNKNOWN, None
         elif dated:
             # The day it names is the one in progress: no lag to fear.
