@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.41.0...v0.42.0) (2026-12-22)
+
+
+### Features
+
+* count battery and solar energy at what was paid, and say how ([#210](https://github.com/Aarklendoia/ha-tempo-planner/issues/210)) ([fb2e729](https://github.com/Aarklendoia/ha-tempo-planner/commit/fb2e729dbabbb17f971ce11228d95ef0282d3e3d)), closes [#209](https://github.com/Aarklendoia/ha-tempo-planner/issues/209)
+
 ## [0.41.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.4...v0.41.0) (2026-12-22)
 
 
