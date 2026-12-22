@@ -264,6 +264,9 @@
           "red": {
             "name": "Jours rouges"
           },
+          "only_blue": {
+            "name": "Jours forcément bleus"
+          },
           "misses": {
             "name": "Jours mal prévus"
           }

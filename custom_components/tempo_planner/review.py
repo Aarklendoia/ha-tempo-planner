@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from typing import Any
 
+from .forecast import only_blue
 from .planner import Color, Plan, Settings, parse_color
 
 # A rise of the battery level this large during the night means a grid charge.
@@ -163,6 +164,8 @@ class ColorAccuracy:
     by_color: dict[Color, tuple[int, int]] = field(default_factory=dict)
     # The days forecast wrong, oldest first: the day, the forecast, the colour.
     misses: tuple[tuple[date, Color, Color], ...] = ()
+    # Days left out: they could only be blue (a Sunday, no red nor white left).
+    only_blue: int = 0
     minimum: int = ACCURACY_MINIMUM
 
     @property
@@ -198,8 +201,12 @@ def color_accuracy(
     tz: tzinfo,
     days: int = ACCURACY_DAYS,
 ) -> ColorAccuracy:
-    """The last `days` Tempo days, today included, against their forecast of the day before."""
-    counted = right = 0
+    """The last `days` Tempo days, today included, against their forecast of the day before.
+
+    A day that could only be blue is left out: forecast blue, it is right by
+    the calendar's rules alone.
+    """
+    counted = right = skipped = 0
     by_color: dict[Color, tuple[int, int]] = {}
     misses = []
     for day in sorted(history):
@@ -210,6 +217,9 @@ def color_accuracy(
             continue
         if (forecast := day_before_forecast(history[day], day, settings, tz)) is None:
             continue
+        if only_blue(day, colors):
+            skipped += 1
+            continue
         hit = forecast is actual
         counted += 1
         right += hit
@@ -217,7 +227,7 @@ def color_accuracy(
         by_color[actual] = (seen + 1, good + hit)
         if not hit:
             misses.append((day, forecast, actual))
-    return ColorAccuracy(counted, right, by_color, tuple(misses))
+    return ColorAccuracy(counted, right, by_color, tuple(misses), skipped)
 
 
 @dataclass(frozen=True)

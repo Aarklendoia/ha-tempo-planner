@@ -264,6 +264,9 @@
           "red": {
             "name": "Red days"
           },
+          "only_blue": {
+            "name": "Days that could only be blue"
+          },
           "misses": {
             "name": "Days forecast wrong"
           }
