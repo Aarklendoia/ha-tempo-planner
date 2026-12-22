@@ -170,7 +170,7 @@ class LoadShedder:
         # an entity that names its day.
         self._announced: dict[date, Color] = {}
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry_id}.appliances"
+            hass, STORAGE_VERSION, const.store_key(entry_id, const.STORE_APPLIANCES)
         )
         self.appliances: dict[str, Appliance] = {}
         self.states: dict[str, ShedState] = {}

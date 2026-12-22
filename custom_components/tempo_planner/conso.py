@@ -351,7 +351,7 @@ class ConsoReader:
         self._rng = rng or random.Random()
         self._session = async_get_clientsession(hass)
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry.entry_id}.conso"
+            hass, STORAGE_VERSION, const.store_key(entry.entry_id, const.STORE_CONSO)
         )
         self.state = ConsoState()
         self.next_at: datetime | None = None

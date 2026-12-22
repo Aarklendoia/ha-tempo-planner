@@ -6,6 +6,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -21,6 +22,8 @@ from .const import (
     CONF_RTE_CLIENT_SECRET,
     CONF_TOMORROW_COLOR,
     DOMAIN,
+    STORES,
+    store_key,
 )
 from .coordinator import (
     TempoPlannerConfigEntry,
@@ -102,6 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
     else:
         issues.resolve(hass, REFUSED)
     entry.runtime_data = coordinator
+    entry.async_on_unload(coordinator.async_flush)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # After the platforms: the appliances' entities follow from the start.
     await coordinator.shedder.async_start()
@@ -201,5 +205,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry
         config.get(CONF_BATTERY_POWER),
         lambda: None,
     ).async_release()
+    # Nothing of the entry is kept: unloaded, nothing of it writes any more.
+    for part in STORES:
+        # The version matters not to a removal.
+        await Store(hass, 1, store_key(entry.entry_id, part)).async_remove()
     panel.async_remove_panel(hass)
     issues.resolve_all(hass)
