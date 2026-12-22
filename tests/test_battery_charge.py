@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import (
@@ -122,6 +123,35 @@ async def test_a_night_of_charge(
     hass.states.async_set(CHARGE, "on", {"window": "22:00-06:00"})
     await _at(hass, freezer, at(24, 9))
     assert len(turn_off) == 2
+
+
+async def test_disabled_or_removed_while_charging(
+    hass: HomeAssistant, house, freezer: FrozenDateTimeFactory
+) -> None:
+    """Nothing would switch the grid charge off: it is, as the entry goes."""
+    turn_off = async_mock_service(hass, "homeassistant", "turn_off")
+    async_mock_service(hass, "homeassistant", "turn_on")
+    async_mock_service(hass, "number", "set_value")
+    entry = await _setup(hass)
+    await _at(hass, freezer, at(23, 22, 0) + timedelta(seconds=30))
+    hass.states.async_set(CHARGE, "on", {"window": "22:00-06:00"})
+
+    # A reload: left as it is, the next start takes it over.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert turn_off == []
+
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert [c.data for c in turn_off] == [{"entity_id": CHARGE}]
+
+    # Removed while switched on again by hand: off too.
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+    hass.states.async_set(CHARGE, "on", {"window": "22:00-06:00"})
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [c.data for c in turn_off][-1] == {"entity_id": CHARGE}
 
 
 async def test_the_level_lost_for_half_a_minute(

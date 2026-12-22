@@ -259,14 +259,34 @@ class LoadShedder:
         await self.async_evaluate()
         self._start_power()
 
-    async def async_stop(self) -> None:
-        """Stop acting; appliances stay as they are and are taken over on the next start."""
-        await self._store.async_save(self._data())
+    async def async_stop(self, release: bool = False) -> None:
+        """Stop acting.
+
+        Appliances stay as they are and are taken over on the next start (a
+        restart, a reload); with release, for an entry disabled, they are
+        handed back first.
+        """
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
         self._unwatch()
         self._stop_power()
+        if release:
+            await self.async_release_all()
+        await self._store.async_save(self._data())
+
+    async def async_release_all(self) -> None:
+        """Hand back every appliance shed, as it was, whatever its schedules say."""
+        async with self._lock:
+            for appliance in self.appliances.values():
+                state = self.states.get(appliance.id)
+                if state is not None and state.shed:
+                    await self._release(appliance, state, follow_schedule=False)
+            self.kept.clear()
+
+    async def async_remove_store(self) -> None:
+        """The entry removed: nothing of it is kept."""
+        await self._store.async_remove()
 
     @callback
     def _unwatch(self) -> None:

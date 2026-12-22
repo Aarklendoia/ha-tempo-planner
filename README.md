@@ -108,6 +108,7 @@ prévision solaire :
   planificateur en a la main : allumée à la main en dehors du créneau, elle est
   recoupée. Une commande que l'appareil ne suit pas est renvoyée chaque minute ;
   au bout de quatre essais, une alerte le dit dans Réparations.
+  L'intégration désactivée ou supprimée, la charge est coupée.
   Avec une **PowerOcean EcoFlow** et l'intégration
   [powerocean](https://github.com/niltrip/powerocean) (connexion étendue MQTT) :
   créez dans l'application une plage de charge sur les heures creuses
@@ -219,6 +220,12 @@ changement de jour Tempo, à 6 h. Entre ces changements, une modification à la
 main est respectée. Une couleur sans planning laisse l'appareil tranquille ; le
 délestage passe toujours avant, et quand il finit, le planning dit ce que fait
 l'appareil ensuite. L'interrupteur de l'appareil coupe aussi ses plannings.
+
+**Redémarrage, désactivation, suppression** : après un redémarrage de Home
+Assistant ou un rechargement de l'intégration, un appareil délesté le reste et
+est repris là où il en était. Quand l'intégration est désactivée ou supprimée,
+plus rien ne le reprendrait : chaque appareil délesté est rendu tel qu'il était
+avant le délestage.
 
 **Délestage en puissance** (facultatif) : d'après un capteur de la puissance
 tirée du réseau, deux seuils gardent la maison sous son abonnement. Au-dessus du

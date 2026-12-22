@@ -139,6 +139,33 @@ class BatteryCharge:
             self._unsub()
             self._unsub = None
 
+    async def async_release(self) -> None:
+        """The entry disabled or removed: stopped, and the grid charge switched off.
+
+        The planner owns the entity: outside its slot it switches it off anyway.
+        Left on, it would charge from the grid with nothing to stop it.
+        """
+        self.async_stop()
+        if not self.enabled:
+            return
+        async with self._lock:
+            state = self.hass.states.get(self.charge_entity)
+            if state is None or state.state != STATE_ON:
+                return
+            try:
+                await self.hass.services.async_call(
+                    "homeassistant",
+                    SERVICE_TURN_OFF,
+                    {"entity_id": self.charge_entity},
+                    blocking=True,
+                )
+            except HomeAssistantError:
+                _LOGGER.warning(
+                    "Cannot switch off the battery's grid charge %s",
+                    self.charge_entity,
+                    exc_info=True,
+                )
+
     def to_dict(self) -> dict[str, Any]:
         """For the panel: what is driven, and whether it charges now."""
         now = dt_util.now()
