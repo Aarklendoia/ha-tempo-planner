@@ -187,7 +187,8 @@
           "agreed_charge": "Charge des deux côtés",
           "agreed_idle": "Pas de charge des deux côtés",
           "planner_only": "Charge prévue, non faite",
-          "battery_only": "Charge faite, non prévue"
+          "battery_only": "Charge faite, non prévue",
+          "charge_spent": "Charge faite, rendue avant le matin"
         },
         "state_attributes": {
           "day": {

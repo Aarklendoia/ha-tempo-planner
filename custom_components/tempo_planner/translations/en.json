@@ -187,7 +187,8 @@
           "agreed_charge": "Both charged",
           "agreed_idle": "Neither charged",
           "planner_only": "Planned, not charged",
-          "battery_only": "Charged, not planned"
+          "battery_only": "Charged, not planned",
+          "charge_spent": "Charged, spent before morning"
         },
         "state_attributes": {
           "day": {

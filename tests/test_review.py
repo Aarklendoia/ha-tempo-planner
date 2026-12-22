@@ -42,18 +42,27 @@ def test_battery_level_during_the_night():
 
 
 @pytest.mark.parametrize(
-    ("planned", "soc_max", "outcome"),
+    ("planned", "soc_max", "soc_end", "outcome"),
     [
-        (True, 60, BatteryOutcome.AGREED_CHARGE),
-        (True, 12, BatteryOutcome.PLANNER_ONLY),
-        (False, 12, BatteryOutcome.AGREED_IDLE),
-        (False, 60, BatteryOutcome.BATTERY_ONLY),
-        (None, 60, None),
+        (True, 60, 60, BatteryOutcome.AGREED_CHARGE),
+        (True, 60, None, BatteryOutcome.AGREED_CHARGE),
+        # Like the night of 20 December: charged, then back near its start by 06:00.
+        (True, 45, 10, BatteryOutcome.CHARGE_SPENT),
+        (True, 45, 14, BatteryOutcome.CHARGE_SPENT),
+        (True, 45, 15, BatteryOutcome.AGREED_CHARGE),
+        (True, 12, 12, BatteryOutcome.PLANNER_ONLY),
+        (False, 12, 12, BatteryOutcome.AGREED_IDLE),
+        (False, 60, 10, BatteryOutcome.BATTERY_ONLY),
+        (None, 60, 60, None),
     ],
 )
-def test_battery_outcome(planned, soc_max, outcome):
+def test_battery_outcome(planned, soc_max, soc_end, outcome):
     review = DayReview(
-        day=date(2026, 11, 23), planned_charge=planned, soc_start=10, soc_max=soc_max
+        day=date(2026, 11, 23),
+        planned_charge=planned,
+        soc_start=10,
+        soc_max=soc_max,
+        soc_end=soc_end,
     )
     assert review.battery_outcome is outcome
 
@@ -78,11 +87,14 @@ def test_summary():
     ] + [
         DayReview(day=date(2026, 11, 23), planned_charge=True, soc_start=10, soc_max=80),
         DayReview(day=date(2026, 11, 24), planned_charge=False, soc_start=10, soc_max=80),
+        # Charged as planned, spent before the morning: the battery still followed.
+        DayReview(day=date(2026, 11, 25), planned_charge=True, soc_start=5, soc_max=40, soc_end=5),
+        DayReview(day=date(2026, 11, 26), planned_charge=True, soc_start=10, soc_max=10),
     ]
     summary = summarize(reviews)
     assert summary.mean_abs_error_kwh == 2.0
     assert summary.error_days == 3
-    assert (summary.agreement_pct, summary.nights) == (50, 2)
+    assert (summary.agreement_pct, summary.nights) == (50, 4)
     # Only the most recent days count.
     assert summarize(reviews, days=1).mean_abs_error_kwh == 3.0
     assert summarize([]).agreement_pct is None
