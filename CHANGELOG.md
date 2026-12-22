@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.41.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.4...v0.41.0) (2026-12-22)
+
+
+### Features
+
+* a card in the panel for how reliable the plan has been ([#205](https://github.com/Aarklendoia/ha-tempo-planner/issues/205)) ([d84418a](https://github.com/Aarklendoia/ha-tempo-planner/commit/d84418a8b815852b503b90c0e5a29d578ee611e8)), closes [#203](https://github.com/Aarklendoia/ha-tempo-planner/issues/203)
+* sensor of the Tempo colours forecast right over the last 30 days ([#200](https://github.com/Aarklendoia/ha-tempo-planner/issues/200)) ([457c874](https://github.com/Aarklendoia/ha-tempo-planner/commit/457c8748b14b90ec4baa45e80ee5704c40eea0a7)), closes [#195](https://github.com/Aarklendoia/ha-tempo-planner/issues/195)
+
+
+### Bug Fixes
+
+* hand appliances and the battery back when the entry is disabled or removed ([#197](https://github.com/Aarklendoia/ha-tempo-planner/issues/197)) ([847a846](https://github.com/Aarklendoia/ha-tempo-planner/commit/847a846bd60653bc9581f3698368e39443c9e904)), closes [#196](https://github.com/Aarklendoia/ha-tempo-planner/issues/196)
+* leave out of the colours forecast right the days that could only be blue ([#202](https://github.com/Aarklendoia/ha-tempo-planner/issues/202)) ([658e7a0](https://github.com/Aarklendoia/ha-tempo-planner/commit/658e7a06ec9609c89412b3646802db5f6a819aa8)), closes [#201](https://github.com/Aarklendoia/ha-tempo-planner/issues/201)
+* raise RTE outages in Repairs, not only in the log ([#199](https://github.com/Aarklendoia/ha-tempo-planner/issues/199)) ([1e77c81](https://github.com/Aarklendoia/ha-tempo-planner/commit/1e77c8137650d300dddc0160ca41a4b00ffbe3f2)), closes [#194](https://github.com/Aarklendoia/ha-tempo-planner/issues/194)
+
 ## [0.40.4](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.40.3...v0.40.4) (2026-12-22)
 
 
