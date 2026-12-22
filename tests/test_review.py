@@ -1,6 +1,6 @@
 """Tests of the review alone (no Home Assistant needed)."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -11,8 +11,11 @@ from custom_components.tempo_planner.review import (
     CarNight,
     DayReview,
     Forecast,
+    ProbableEntry,
     car_night,
     charging_span,
+    color_accuracy,
+    day_before_forecast,
     night_before,
     review_day,
     soc_during,
@@ -172,3 +175,55 @@ def test_car_daily_use():
     use = car_daily_use(reviews, 100)
     assert use == round((4 + 3 + 3) / 3, 2)
     assert car_daily_use(reviews[:3], 100) is None
+
+
+def _entry(at: datetime, color: Color, source: str = "weather") -> ProbableEntry:
+    return ProbableEntry(at, color, source)
+
+
+def test_the_forecast_of_the_day_before() -> None:
+    """The model's last word before 06:00 the day before; RTE's own words left out."""
+    day = date(2026, 11, 25)
+    entries = [
+        _entry(datetime(2026, 11, 20, 16, tzinfo=PARIS), Color.BLUE),
+        _entry(datetime(2026, 11, 23, 16, tzinfo=PARIS), Color.WHITE, "rte"),
+        # PP signal, then the colour published: RTE saying it, no forecast.
+        _entry(datetime(2026, 11, 23, 12, 30, tzinfo=PARIS), Color.RED, "pp"),
+        _entry(datetime(2026, 11, 24, 10, 40, tzinfo=PARIS), Color.RED, "rte_published"),
+        # After 06:00 the day before: too late.
+        _entry(datetime(2026, 11, 24, 6, 0, tzinfo=PARIS), Color.RED, "rte"),
+    ]
+    assert day_before_forecast(entries, day, Settings(), PARIS) is Color.WHITE
+    assert day_before_forecast(entries[2:], day, Settings(), PARIS) is None
+    assert day_before_forecast([], day, Settings(), PARIS) is None
+
+
+def test_color_accuracy() -> None:
+    today = date(2026, 11, 30)
+    history, colors = {}, {}
+    # Ten days: forecast blue at 16:00 two days before, a red day missed.
+    for n in range(10):
+        day = today - timedelta(days=n)
+        history[day] = [
+            _entry(datetime.combine(day - timedelta(days=2), time(16), PARIS), Color.BLUE)
+        ]
+        colors[day] = Color.RED if n == 3 else Color.BLUE
+    # Out of the 30 days, its colour unknown, or no forecast: not counted.
+    history[today - timedelta(days=30)] = [
+        _entry(datetime(2026, 10, 29, 16, tzinfo=PARIS), Color.RED)
+    ]
+    colors[today - timedelta(days=30)] = Color.RED
+    history[today + timedelta(days=1)] = [
+        _entry(datetime(2026, 11, 29, 16, tzinfo=PARIS), Color.RED)
+    ]
+    history[date(2026, 11, 10)] = []
+    colors[date(2026, 11, 10)] = Color.WHITE
+
+    accuracy = color_accuracy(history, colors, today, Settings(), PARIS)
+    assert (accuracy.days, accuracy.right, accuracy.right_pct) == (10, 9, 90)
+    assert accuracy.by_color == {Color.BLUE: (9, 9), Color.RED: (1, 0)}
+    assert accuracy.misses == ((date(2026, 11, 27), Color.BLUE, Color.RED),)
+
+    # Under a week: no share yet.
+    few = color_accuracy(history, colors, today, Settings(), PARIS, days=6)
+    assert few.days == 6 and few.right_pct is None

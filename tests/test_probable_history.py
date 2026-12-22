@@ -221,3 +221,41 @@ async def test_tomorrow_published_after_its_forecast(
     assert [
         (e["color"], e["source"]) for e in snapshot(coordinator)["probable_history"]["2026-11-24"]
     ] == [("red", "weather"), ("white", "rte_published")]
+
+
+async def test_colours_forecast_right(
+    hass: HomeAssistant, house, hass_storage, freezer: FrozenDateTimeFactory
+) -> None:
+    """The last weeks' forecasts of the day before, against the colours RTE gave."""
+    weather(hass, {})
+    probable, colors = {}, {}
+    for n in range(1, 9):
+        day = MONDAY - timedelta(days=n)
+        made = datetime.combine(day - timedelta(days=2), datetime.min.time(), PARIS)
+        probable[day.isoformat()] = [
+            {"at": made.isoformat(), "color": "white", "source": "weather"},
+            # Published the day before: not the forecast reviewed.
+            {
+                "at": (made + timedelta(days=1, hours=11)).isoformat(),
+                "color": "blue",
+                "source": "rte_published",
+            },
+        ]
+        colors[day.isoformat()] = "blue" if n == 2 else "white"
+    hass_storage["tempo_planner.planner"] = {
+        "version": 1,
+        "data": {"probable": probable, "colors": colors},
+    }
+    await _setup(hass)
+    state = hass.states.get("sensor.tempo_planner_colours_forecast_right")
+    # Eight days and today, whose colour is known but not its forecast.
+    assert state.state == "88"
+    assert state.attributes["unit_of_measurement"] == "%"
+    assert state.attributes["days"] == 8
+    assert state.attributes["right"] == 7
+    assert state.attributes["white"] == {"days": 7, "right": 7}
+    assert state.attributes["blue"] == {"days": 1, "right": 0}
+    assert state.attributes["red"] == {"days": 0, "right": 0}
+    assert state.attributes["misses"] == [
+        {"day": "2026-11-21", "forecast": "white", "color": "blue"}
+    ]

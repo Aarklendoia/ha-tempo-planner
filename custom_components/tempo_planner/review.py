@@ -9,8 +9,8 @@ battery level recorded during the night before it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from typing import Any
 
@@ -142,6 +142,82 @@ def note_probable(
         del history[day]
         changed = True
     return changed
+
+
+# The forecasts a colour's review compares: the model's, from RTE's consumption
+# forecast or the weather. A PP signal or the published colour is RTE saying it,
+# no forecast.
+FORECAST_SOURCES = ("rte", "weather")
+# Days whose forecast is reviewed, and how many it takes for a share.
+ACCURACY_DAYS = 30
+ACCURACY_MINIMUM = 7
+
+
+@dataclass(frozen=True)
+class ColorAccuracy:
+    """The colours forecast the day before, against the colours RTE gave."""
+
+    days: int = 0
+    right: int = 0
+    # By the colour RTE gave: how many days, how many forecast right.
+    by_color: dict[Color, tuple[int, int]] = field(default_factory=dict)
+    # The days forecast wrong, oldest first: the day, the forecast, the colour.
+    misses: tuple[tuple[date, Color, Color], ...] = ()
+    minimum: int = ACCURACY_MINIMUM
+
+    @property
+    def right_pct(self) -> int | None:
+        if self.days < self.minimum:
+            return None
+        return round(100 * self.right / self.days)
+
+
+def day_before_forecast(
+    entries: list[ProbableEntry], day: date, settings: Settings, tz: tzinfo
+) -> Color | None:
+    """The model's colour for `day` as the Tempo day before it started (06:00 the day before).
+
+    Then, RTE has published neither that colour (around 11:00 the day before)
+    nor, for a red day, its PP signal of the day before last for long: the last
+    forecast of the model before that time is the one reviewed.
+    """
+    cutoff = datetime.combine(day - timedelta(days=1), settings.offpeak_end, tz)
+    made = [
+        e
+        for e in entries
+        if e.source in FORECAST_SOURCES and e.at < cutoff and e.color is not Color.UNKNOWN
+    ]
+    return made[-1].color if made else None
+
+
+def color_accuracy(
+    history: dict[date, list[ProbableEntry]],
+    colors: dict[date, Color],
+    today: date,
+    settings: Settings,
+    tz: tzinfo,
+    days: int = ACCURACY_DAYS,
+) -> ColorAccuracy:
+    """The last `days` Tempo days, today included, against their forecast of the day before."""
+    counted = right = 0
+    by_color: dict[Color, tuple[int, int]] = {}
+    misses = []
+    for day in sorted(history):
+        if not today - timedelta(days=days) < day <= today:
+            continue
+        actual = colors.get(day, Color.UNKNOWN)
+        if actual is Color.UNKNOWN:
+            continue
+        if (forecast := day_before_forecast(history[day], day, settings, tz)) is None:
+            continue
+        hit = forecast is actual
+        counted += 1
+        right += hit
+        seen, good = by_color.get(actual, (0, 0))
+        by_color[actual] = (seen + 1, good + hit)
+        if not hit:
+            misses.append((day, forecast, actual))
+    return ColorAccuracy(counted, right, by_color, tuple(misses))
 
 
 @dataclass(frozen=True)

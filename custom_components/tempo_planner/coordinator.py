@@ -39,6 +39,7 @@ from .review import (
     ProbableEntry,
     car_daily_use,
     car_night,
+    color_accuracy,
     night_before,
     note_probable,
     review_day,
@@ -882,4 +883,12 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
                 plan.review = self._reviews[max(days)]
             plan.night_review = self._reviews[max(self._reviews)]
             plan.summary = summarize(list(self._reviews.values()))
+        # Today's colour is in, once given.
+        plan.color_accuracy = color_accuracy(
+            self._probable_history,
+            self._colors or {},
+            tempo_day(inputs.now, self._settings),
+            self._settings,
+            dt_util.get_default_time_zone(),
+        )
         return plan

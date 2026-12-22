@@ -246,6 +246,29 @@
           }
         }
       },
+      "forecast_accuracy": {
+        "name": "Couleurs bien prévues",
+        "state_attributes": {
+          "days": {
+            "name": "Jours examinés"
+          },
+          "right": {
+            "name": "Jours bien prévus"
+          },
+          "blue": {
+            "name": "Jours bleus"
+          },
+          "white": {
+            "name": "Jours blancs"
+          },
+          "red": {
+            "name": "Jours rouges"
+          },
+          "misses": {
+            "name": "Jours mal prévus"
+          }
+        }
+      },
       "night_peak": {
         "name": "Pointe de la nuit"
       },

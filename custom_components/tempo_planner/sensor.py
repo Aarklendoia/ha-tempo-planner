@@ -44,6 +44,26 @@ def _peak_review(plan: Plan, _: str) -> dict[str, Any]:
     }
 
 
+def _accuracy(plan: Plan, _: str) -> dict[str, Any]:
+    accuracy = plan.color_accuracy
+    if accuracy is None:
+        return {}
+    by_color = {
+        str(color): {"days": days, "right": right}
+        for color in (Color.BLUE, Color.WHITE, Color.RED)
+        for days, right in [accuracy.by_color.get(color, (0, 0))]
+    }
+    return {
+        "days": accuracy.days,
+        "right": accuracy.right,
+        **by_color,
+        "misses": [
+            {"day": day.isoformat(), "forecast": str(forecast), "color": str(color)}
+            for day, forecast, color in accuracy.misses
+        ],
+    }
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
@@ -250,6 +270,14 @@ SENSORS: tuple[PlanSensorDescription, ...] = (
             p.night_review.car.grid_kwh if p.night_review and p.night_review.car else None
         ),
         attributes=_car_review,
+    ),
+    PlanSensorDescription(
+        key="forecast_accuracy",
+        translation_key="forecast_accuracy",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value=lambda p: p.color_accuracy.right_pct if p.color_accuracy else None,
+        attributes=_accuracy,
     ),
     PlanSensorDescription(
         key="night_peak",

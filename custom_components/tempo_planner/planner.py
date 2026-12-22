@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from .solar import House, SolarWindow, solar_window
 
 if TYPE_CHECKING:
-    from .review import DayReview, Summary
+    from .review import ColorAccuracy, DayReview, Summary
 
 
 class Color(StrEnum):
@@ -316,6 +316,8 @@ class Plan:
     review: DayReview | None = None
     night_review: DayReview | None = None
     summary: Summary | None = None
+    # The colours forecast the day before, against those RTE gave.
+    color_accuracy: ColorAccuracy | None = None
 
 
 def next_night(now: datetime, settings: Settings) -> tuple[datetime, datetime]:

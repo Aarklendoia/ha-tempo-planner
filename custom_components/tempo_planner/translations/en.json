@@ -246,6 +246,29 @@
           }
         }
       },
+      "forecast_accuracy": {
+        "name": "Colours forecast right",
+        "state_attributes": {
+          "days": {
+            "name": "Days reviewed"
+          },
+          "right": {
+            "name": "Days forecast right"
+          },
+          "blue": {
+            "name": "Blue days"
+          },
+          "white": {
+            "name": "White days"
+          },
+          "red": {
+            "name": "Red days"
+          },
+          "misses": {
+            "name": "Days forecast wrong"
+          }
+        }
+      },
       "night_peak": {
         "name": "Night peak power"
       },
