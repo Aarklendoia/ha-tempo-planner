@@ -23,9 +23,9 @@ _PERIODS = {
 def dated_color(value: str | None, day: Any, default: date) -> tuple[date, Color]:
     """A colour and the Tempo day it is for.
 
-    Jour Tempo names that day in a `date` attribute, and it moves to the next
-    day at midnight, not at 6:00; RTE Tempo names none and moves at 6:00, so its
-    colour is for `default`.
+    Jour Tempo names that day in a `date` attribute: it moves to the next day at
+    6:00 since its 1.0.3, at midnight before. RTE Tempo names none and moves at
+    6:00, so its colour is for `default`.
     """
     when = default
     if isinstance(day, str):
