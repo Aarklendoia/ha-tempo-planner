@@ -58,6 +58,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         config = {**config, **own_color_entities(hass, entry)}
     else:
         remove_own_sensors(hass, entry)
+        # Read from an entity now: an RTE outage no longer tells.
+        issues.resolve(hass, issues.RTE_COLORS)
     # RTE's PP signals: a red day known two days ahead. Set up without them
     # when RTE does not answer.
     pp = PpCoordinator(hass, entry)
@@ -128,6 +130,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         entry.async_create_background_task(
             hass, forecast.async_refresh(), f"{DOMAIN} RTE forecasts"
         )
+    else:
+        issues.resolve(hass, issues.RTE_FORECAST)
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
     # The battery's grid charge, driven when an entity is set for it.

@@ -29,6 +29,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from . import issues
+
 _LOGGER = logging.getLogger(__name__)
 
 TOKEN_URL = "https://digital.iservices.rte-france.com/token/oauth/"
@@ -224,7 +226,7 @@ class RteForecastCoordinator(DataUpdateCoordinator[dict[date, float]]):
         self._key = b64encode(f"{client_id}:{client_secret}".encode()).decode()
         self._token: str | None = None
         self._token_until: datetime | None = None
-        self._failing = False
+        self.outage = issues.Outage(hass, issues.RTE_FORECAST)
 
     async def _async_token(self) -> str:
         now = dt_util.utcnow()
@@ -295,24 +297,24 @@ class RteForecastCoordinator(DataUpdateCoordinator[dict[date, float]]):
         try:
             found = await self._async_read()
         except RteAuthError as err:
-            if not self._failing:
+            if not self.outage.failing:
                 _LOGGER.warning(
                     "RTE refused the application of data.rte-france.com (%s): check "
                     "its client id and secret, and that it is subscribed to the "
                     "Consumption API",
                     err,
                 )
-            self._failing = True
+            self.outage.failed(err, refused=True)
             return self._kept()
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as err:
             # Once per outage: the weather forecast does without.
-            if not self._failing:
+            if not self.outage.failing:
                 _LOGGER.warning("Cannot read the consumption or wind forecasts: %s", err)
-            self._failing = True
+            self.outage.failed(err)
             return self._kept()
-        if self._failing:
+        if self.outage.failing:
             _LOGGER.info("The consumption and wind forecasts are back")
-        self._failing = False
+        self.outage.answered()
         _LOGGER.debug("RTE net consumption forecast: %s", found)
         return found
 

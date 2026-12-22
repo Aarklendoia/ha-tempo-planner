@@ -19,6 +19,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from . import issues
 from .planner import Color
 
 _LOGGER = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ class PpCoordinator(DataUpdateCoordinator[dict[date, bool]]):
             update_interval=UPDATE_INTERVAL,
         )
         self._session = async_get_clientsession(hass)
-        self._failing = False
+        self.outage = issues.Outage(hass, issues.RTE_PP)
 
     def signal(self, day: date) -> bool | None:
         """Whether `day` is a PP day; None when RTE has not said."""
@@ -85,11 +86,11 @@ class PpCoordinator(DataUpdateCoordinator[dict[date, bool]]):
                 found = parse_signals(await response.json(content_type=None))
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             # Once, not every 30 minutes: the Tempo colours do without.
-            if not self._failing:
+            if not self.outage.failing:
                 _LOGGER.warning("Cannot read the PP signals from RTE: %s", err)
-            self._failing = True
+            self.outage.failed(err)
             return None
-        self._failing = False
+        self.outage.answered()
         return found
 
     async def _async_update_data(self) -> dict[date, bool]:

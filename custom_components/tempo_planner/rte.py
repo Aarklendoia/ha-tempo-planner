@@ -24,7 +24,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import const
+from . import const, issues
 from .energy import SEASON_MONTH, days_left, season_start
 from .planner import Color, Settings, parse_color, tempo_day
 
@@ -148,6 +148,7 @@ class RteCoordinator(DataUpdateCoordinator[RteColors]):
         )
         self._settings = settings
         self._session = async_get_clientsession(hass)
+        self.outage = issues.Outage(hass, issues.RTE_COLORS)
         # The colours RTE gave, kept: a restart while RTE is down does not lose them.
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{const.DOMAIN}.{entry.entry_id}.rte"
@@ -187,11 +188,18 @@ class RteCoordinator(DataUpdateCoordinator[RteColors]):
     async def _async_read(self, path: str) -> dict[date, Color] | None:
         """The colours at `path`; None when RTE does not answer."""
         try:
-            return await self._async_get(path)
+            found = await self._async_get(path)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             # The colours already known stay right; tried again in 15 minutes.
-            _LOGGER.warning("Cannot read the Tempo colours from RTE (%s): %s", path, err)
+            # Logged once an outage, and said in Repairs once it lasts.
+            if not self.outage.failing:
+                _LOGGER.warning("Cannot read the Tempo colours from RTE (%s): %s", path, err)
+            self.outage.failed(err)
             return None
+        if self.outage.failing:
+            _LOGGER.info("The Tempo colours from RTE are back")
+        self.outage.answered()
+        return found
 
     async def _async_update_data(self) -> RteColors:
         known = self.data or RteColors()
