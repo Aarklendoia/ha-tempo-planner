@@ -97,7 +97,8 @@ prévision solaire :
   pertes et son usure. Quand la puissance de charge se règle, la charge est
   étalée sur le reste de la nuit, à la puissance qui atteint juste l'objectif à
   6 h (au plus la puissance de charge sur le réseau), recalculée à mesure que la
-  batterie charge ; sinon, elle se fait à pleine puissance, le plus tard
+  batterie charge ; pendant la charge, un écart de moins de 0,2 kW avec la
+  puissance déjà réglée n'est pas renvoyé à la batterie ; sinon, elle se fait à pleine puissance, le plus tard
   possible.
   Celle-ci peut agir : dans la carte *Batterie domestique*, indiquez **la charge
   sur le réseau à piloter**, toute entité qui s'allume et s'éteint (`switch`,

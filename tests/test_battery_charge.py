@@ -99,6 +99,15 @@ async def test_a_night_of_charge(
     control = entry.runtime_data.house()["battery_control"]
     assert control["charging"] is True and control["power_kw"] == 0.5
 
+    # Charging: one step off is left as it is, two steps off are written back.
+    hass.states.async_set(POWER, "600", WATTS)
+    await _at(hass, freezer, at(23, 22, 10))
+    assert len(set_value) == 1
+    hass.states.async_set(POWER, "700", WATTS)
+    await _at(hass, freezer, at(23, 22, 11))
+    assert [c.data for c in set_value][1:] == [{"entity_id": POWER, "value": 500}]
+    hass.states.async_set(POWER, "500", WATTS)
+
     # The target reached early: off at once, and not again tonight.
     hass.states.async_set("sensor.battery_soc", "55")
     await hass.async_block_till_done()

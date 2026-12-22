@@ -11,6 +11,11 @@ The battery's level unknown for a while (EcoFlow's cloud drops out for half a
 minute now and then) is not the target reached: the last plan that knew it is
 followed, this night, until the level is back.
 
+While the charge is on, the power follows the plan only by a minimum gap: the
+plan's power, recomputed as each point of charge goes in, would otherwise be
+written back and forth between two neighbouring steps all night, each write a
+command the device may fail to acknowledge.
+
 A device may not follow (EcoFlow's AI mode refuses the charging windows, its
 cloud drops a command now and then): the command is sent again each minute,
 and after a few tries a Repairs issue says so.
@@ -19,7 +24,7 @@ and after a few tries a Repairs issue says so.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 import logging
 import math
@@ -51,6 +56,8 @@ TRIES = 4
 # report it (EcoFlow's cloud shows a new power 20 to 60 s later).
 SWITCH_AGAIN = timedelta(seconds=45)
 POWER_AGAIN = timedelta(minutes=2)
+# While the charge is on, a smaller change of power is not written.
+POWER_GAP_KW = 0.2
 # The power entity's units, in kW.
 UNITS = {"w": 0.001, "kw": 1.0}
 
@@ -64,10 +71,13 @@ def wanted(now: datetime, plan: Plan | None, reached: datetime | None) -> bool:
     return plan.battery.start <= now < plan.battery.end
 
 
+def _unit(attributes: Mapping[str, Any]) -> str:
+    return str(attributes.get("unit_of_measurement") or "").strip().lower()
+
+
 def power_value(power_kw: float, attributes: dict[str, Any]) -> float | None:
     """The power to write in the entity's unit and step, within its range; None: unknown unit."""
-    unit = str(attributes.get("unit_of_measurement") or "").strip().lower()
-    if (factor := UNITS.get(unit)) is None:
+    if (factor := UNITS.get(_unit(attributes))) is None:
         return None
     value = power_kw / factor
     step = float(attributes.get("step") or 0)
@@ -255,10 +265,16 @@ class BatteryCharge:
             )
             return False
         try:
-            if math.isclose(float(state.state), value, abs_tol=1e-6):
-                return True
+            current = float(state.state)
         except ValueError:
-            pass
+            current = None
+        if current is not None:
+            if math.isclose(current, value, abs_tol=1e-6):
+                return True
+            gap_kw = abs(current - value) * UNITS[_unit(state.attributes)]
+            if self._on and gap_kw < POWER_GAP_KW - 1e-6:
+                # Charging already, close enough: the plan corrects itself.
+                return True
         if (
             self._power is not None
             and self._power[0] == value
