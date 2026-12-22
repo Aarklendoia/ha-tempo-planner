@@ -75,8 +75,10 @@ répond plus) s'affiche dans [Réparations](#alertes-dans-réparations).
 
 ## Le panneau
 
-Le panneau **Tempo Planner** de la barre latérale (administrateurs) montre où en
-est la maison et ce que coûte son énergie. Il suit le thème et la langue de Home
+Le panneau **Tempo Planner** de la barre latérale montre où en est la maison et
+ce que coûte son énergie. Tous les utilisateurs le voient ; ceux qui ne sont pas
+administrateurs n'ont que les onglets *Maintenant*, *Énergie* et *Usages*, en
+lecture seule : ni réglages, ni appareils, ni annonces. Il suit le thème et la langue de Home
 Assistant (français, anglais). *Captures sur des données d'exemple.*
 
 ![L'onglet Maintenant : la puissance des dernières 24 heures avec les heures creuses grisées, le calendrier des couleurs, l'énergie du jour, la batterie, la voiture et les jours restants](https://raw.githubusercontent.com/Aarklendoia/ha-tempo-planner/main/docs/images/now.png)
@@ -793,8 +795,9 @@ show the computed and the billed energy side by side, and the difference. The
 meters set count from their first whole day, the Conso API token gives the days
 before; once they are read, the token can be removed and they stay compared. When the Energy dashboard itself reads the Linky, set a grid meter of
 your own, or the Linky is compared with itself.
-Everything else is set in the **Tempo Planner** panel in the sidebar (admins
-only), *Settings* tab. The panel, the entities and their explanations are in
+Everything else is set in the **Tempo Planner** panel in the sidebar, *Settings*
+tab. Every user sees the panel; users who are not admins get the *Now*, *Energy*
+and *Uses* tabs only, read-only. The panel, the entities and their explanations are in
 English as well as French.
 
 ## Licence
