@@ -1,0 +1,38 @@
+# Commandes WebSocket
+
+*[Retour au README](../README.md)*
+
+Le panneau s'appuie sur des commandes WebSocket (administrateurs), utilisables
+aussi ailleurs :
+
+- `tempo_planner/subscribe` : un instantané tout de suite, puis à chaque
+  changement (il continue après un rechargement de l'intégration) ;
+- `tempo_planner/settings/get`, et `tempo_planner/settings/save` avec
+  `settings` (les clés à changer) : les réglages de l'intégration, leur
+  formulaire et leurs valeurs ; enregistrer recharge l'intégration ;
+- `tempo_planner/appliances/list`, `tempo_planner/appliances/save` avec un
+  `appliance` (`name`, `entity_id`, `behaviour` : `off`/`reduced`/`alert`,
+  `reduced_option`, `running_entity`, `running_above`, `running_states`,
+  `colors`, `hours` : `peak`/`day`, `notify` comme `notify.mobile_app_phone`,
+  `priority`, `power_entity`, `power_kw`, `enabled` ; avec son `id` pour le
+  modifier) et `tempo_planner/appliances/delete` avec un `appliance_id` ;
+- `tempo_planner/power/save` avec `power` : le délestage en puissance ;
+- `tempo_planner/dishwasher/save` avec `dishwasher` (`enabled`,
+  `trigger_entity`, `delay_entity`) : le départ différé du lave-vaisselle ;
+- `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,
+  `notify_colors`, `notify_targets`, `voice_enabled`, `voice_colors`,
+  `voice_time`, `tts_entity`, `media_players`, `voice_only_home`,
+  `voice_volume`, `car_reminder_pct`, `summary_enabled`, `summary_colors`), et
+  `tempo_planner/announcements/test` avec un `channel` (`notify`, `voice` ou
+  `summary`) ;
+- `tempo_planner/power/history` : la puissance des dernières heures, pour le
+  graphique, avec celle des autres appareils du tableau Énergie (`devices`) ;
+- `tempo_planner/energy/history` avec `first`, `last`, `hourly`, `devices` et
+  `calendar` : l'énergie par jour Tempo ou civil (et par heure, et par appareil
+  du tableau de bord Énergie), et celle des compteurs facturés
+  (`billed_offpeak_kwh`…) pour les jours qu'ils couvrent.
+
+L'instantané de `tempo_planner/subscribe` contient aussi `reliability` : les
+examens que montre la carte *Fiabilité du plan* (couleurs bien prévues, heures
+pleines, batterie et voiture la nuit dernière), chaque partie seulement quand
+elle s'applique.
