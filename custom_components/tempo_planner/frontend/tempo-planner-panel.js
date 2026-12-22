@@ -130,7 +130,7 @@ const TEXTS = {
     settings_delayed: "Delayed start",
     settings_reload: "Saving reloads the integration: a few seconds.",
     power_help:
-      "Over the soft limit, appliances are shed one at a time by priority, after a delay; a reduced mode first. Over the hard limit, as many as needed, fast. They come back one at a time, the last first, once there is room for them.",
+      "Over the soft limit, appliances are shed one at a time by priority, after a delay; a reduced mode first. Over the hard limit, as many as needed, fast. They come back one at a time, the last first, once there is room for them. The meter's apparent power (VA, from a TIC module) is what its breaker compares with the subscription: with it, the limits are in kVA.",
     power_order: "Shedding order",
     power_order_help: "Shed from the top; alert-only appliances can't be shed by power.",
     up: "Up",
@@ -472,7 +472,7 @@ const TEXTS = {
     settings_delayed: "Départ différé",
     settings_reload: "Enregistrer recharge l'intégration : quelques secondes.",
     power_help:
-      "Au-dessus du seuil souple, les appareils sont délestés un par un par priorité, après une temporisation ; le mode réduit d'abord. Au-dessus du seuil dur, autant qu'il faut, vite. Ils reviennent un par un, le dernier d'abord, quand il y a la place.",
+      "Au-dessus du seuil souple, les appareils sont délestés un par un par priorité, après une temporisation ; le mode réduit d'abord. Au-dessus du seuil dur, autant qu'il faut, vite. Ils reviennent un par un, le dernier d'abord, quand il y a la place. La puissance apparente du compteur (VA, par un module TIC) est celle que son disjoncteur compare à l'abonnement : avec elle, les seuils se lisent en kVA.",
     power_order: "Ordre de délestage",
     power_order_help:
       "Délestés en commençant par le haut ; les appareils en alerte seulement ne peuvent pas l'être en puissance.",
@@ -4555,7 +4555,18 @@ class TempoPlannerPanel extends LitElement {
     const seconds = { number: { min: 0, max: 3600, step: 5, mode: "box", unit_of_measurement: "s" } };
     return [
       { name: "enabled", selector: { boolean: {} } },
-      { name: "power_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
+      // The meter's apparent power too (VA): what its breaker compares with the subscription.
+      {
+        name: "power_entity",
+        selector: {
+          entity: {
+            filter: [
+              { domain: "sensor", device_class: "power" },
+              { domain: "sensor", device_class: "apparent_power" },
+            ],
+          },
+        },
+      },
       { name: "house_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
       { name: "soft_limit_kw", selector: kw },
       { name: "hard_limit_kw", selector: kw },

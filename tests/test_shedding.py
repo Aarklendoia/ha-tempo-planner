@@ -322,6 +322,9 @@ def test_power_helpers():
     assert PowerSettings.from_dict(settings.to_dict()) == settings
     assert to_kw("1500", "W") == 1.5
     assert to_kw("1.5", "kW") == 1.5
+    # The meter's apparent power, against the subscription in kVA.
+    assert to_kw("4500", "VA") == 4.5
+    assert to_kw("4.5", "kVA") == 4.5
     assert to_kw("unknown", "W") is None
     assert power_level(10, 6, 9) is PowerLevel.HARD
     assert power_level(7, 6, 9) is PowerLevel.SOFT

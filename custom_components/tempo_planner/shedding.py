@@ -433,11 +433,15 @@ def _since(now: datetime, then: datetime) -> float:
 
 
 def to_kw(value: str | None, unit: str | None) -> float | None:
-    """A power state in kW; None when it can't be read."""
+    """A power state in kW; None when it can't be read.
+
+    An apparent power, the meter's own (VA, kVA), reads the same way: in kVA,
+    against the subscription.
+    """
     if value is None:
         return None
     try:
         number = float(value)
     except ValueError:
         return None
-    return number if (unit or "").lower() == "kw" else number / 1000
+    return number if (unit or "").strip().lower() in ("kw", "kva") else number / 1000
