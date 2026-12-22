@@ -229,7 +229,7 @@ async def test_colours_forecast_right(
     """The last weeks' forecasts of the day before, against the colours RTE gave."""
     weather(hass, {})
     probable, colors = {}, {}
-    for n in range(1, 9):
+    for n in range(1, 11):
         day = MONDAY - timedelta(days=n)
         made = datetime.combine(day - timedelta(days=2), datetime.min.time(), PARIS)
         probable[day.isoformat()] = [
@@ -248,8 +248,9 @@ async def test_colours_forecast_right(
     }
     await _setup(hass)
     state = hass.states.get("sensor.tempo_planner_colours_forecast_right")
-    # Eight days and today, whose colour is known but not its forecast.
+    # Ten days, the two Sundays left out; today's colour is known, not its forecast.
     assert state.state == "88"
+    assert state.attributes["only_blue"] == 2
     assert state.attributes["unit_of_measurement"] == "%"
     assert state.attributes["days"] == 8
     assert state.attributes["right"] == 7

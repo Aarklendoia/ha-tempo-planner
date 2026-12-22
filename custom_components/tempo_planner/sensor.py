@@ -57,6 +57,7 @@ def _accuracy(plan: Plan, _: str) -> dict[str, Any]:
         "days": accuracy.days,
         "right": accuracy.right,
         **by_color,
+        "only_blue": accuracy.only_blue,
         "misses": [
             {"day": day.isoformat(), "forecast": str(forecast), "color": str(color)}
             for day, forecast, color in accuracy.misses

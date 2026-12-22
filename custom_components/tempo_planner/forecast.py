@@ -145,6 +145,21 @@ def white_allowed(day: date) -> bool:
     return day.weekday() != 6
 
 
+def left_before(colors: Mapping[date, Color], day: date) -> dict[Color, int]:
+    """Red and white days left as `day` starts, from the colours known before it in its year."""
+    first = season_start(day)
+    used = [c for d, c in colors.items() if first <= d < day]
+    return {color: max(0, quota - used.count(color)) for color, quota in QUOTAS.items()}
+
+
+def only_blue(day: date, colors: Mapping[date, Color]) -> bool:
+    """Whether `day` could only be blue: no red nor white allowed on it, or none left."""
+    left = left_before(colors, day)
+    red = red_allowed(day) and left[Color.RED] > 0
+    white = white_allowed(day) and left[Color.WHITE] > 0
+    return not (red or white)
+
+
 def estimate(
     temperature: float,
     day: date,

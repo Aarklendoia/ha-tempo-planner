@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.tempo_planner.forecast import only_blue
 from custom_components.tempo_planner.planner import Color, Inputs, Settings, make_plan
 from custom_components.tempo_planner.review import (
     BatteryOutcome,
@@ -220,10 +221,32 @@ def test_color_accuracy() -> None:
     colors[date(2026, 11, 10)] = Color.WHITE
 
     accuracy = color_accuracy(history, colors, today, Settings(), PARIS)
-    assert (accuracy.days, accuracy.right, accuracy.right_pct) == (10, 9, 90)
-    assert accuracy.by_color == {Color.BLUE: (9, 9), Color.RED: (1, 0)}
+    # The two Sundays could only be blue: left out.
+    assert accuracy.only_blue == 2
+    assert (accuracy.days, accuracy.right, accuracy.right_pct) == (8, 7, 88)
+    assert accuracy.by_color == {Color.BLUE: (7, 7), Color.RED: (1, 0)}
     assert accuracy.misses == ((date(2026, 11, 27), Color.BLUE, Color.RED),)
 
     # Under a week: no share yet.
     few = color_accuracy(history, colors, today, Settings(), PARIS, days=6)
-    assert few.days == 6 and few.right_pct is None
+    assert few.days == 5 and few.right_pct is None
+
+
+def test_only_blue() -> None:
+    """A day counts when red or white was possible on it, with days of it left."""
+    assert only_blue(date(2027, 4, 11), {})  # a Sunday
+    # A Saturday in April: white is possible all year, red is not.
+    assert not only_blue(date(2027, 4, 10), {})
+    whites = {date(2026, 9, 1) + timedelta(days=n): Color.WHITE for n in range(43)}
+    assert only_blue(date(2027, 4, 10), whites)
+    # A weekday in November with no white left: red still possible.
+    assert not only_blue(date(2026, 11, 23), whites)
+    reds = {date(2026, 11, 2) + timedelta(days=n): Color.RED for n in range(22)}
+    assert only_blue(date(2026, 12, 1), {**whites, **reds})
+    # The colours of the year before do not count, nor the day itself.
+    assert not only_blue(date(2027, 9, 6), whites)
+    assert not only_blue(
+        date(2026, 10, 13),
+        {date(2026, 10, 13): Color.WHITE}
+        | {d: c for d, c in whites.items() if d < date(2026, 10, 12)},
+    )
