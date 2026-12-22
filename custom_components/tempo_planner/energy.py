@@ -69,9 +69,15 @@ class Period:
     solar_kwh: float = 0.0
     solar_eur: float = 0.0
     # Given back by the battery, and its gain: the purchase it avoided less what
-    # the energy cost when it was charged.
+    # its charge from the grid cost (a charge from solar cost nothing).
     battery_kwh: float = 0.0
     battery_eur: float = 0.0
+    # What the energy given back had cost when it was charged from the grid.
+    battery_paid_eur: float = 0.0
+    # The sale given up: solar used rather than sold, as it was produced and
+    # through the battery, at the resale price. Not paid: shown beside.
+    solar_lost_eur: float = 0.0
+    battery_lost_eur: float = 0.0
     # Of the energy drawn, what went into the battery and into the car, and its price.
     charge_kwh: float = 0.0
     charge_eur: float = 0.0
@@ -183,9 +189,10 @@ class DayEnergy:
 class Battery:
     """What the energy in the battery cost, charge after charge.
 
-    A charge from the grid costs its price at that hour; one from solar, the
-    sale it gave up. The losses are paid on the way in. Energy found in the
-    battery before anything was counted costs the cheapest off-peak price.
+    A charge from the grid costs its price at that hour; one from solar costs
+    nothing paid, but gives up its sale, kept apart. The losses are paid on the
+    way in. Energy found in the battery before anything was counted costs the
+    cheapest off-peak price.
     """
 
     def __init__(self, settings: Settings, prices: dict[str, float]) -> None:
@@ -193,25 +200,31 @@ class Battery:
         self._capacity = settings.battery_capacity_kwh
         self._kwh = 0.0
         self._eur = 0.0
+        self._lost = 0.0
         self._fallback = (
             prices.get("blue_offpeak", DEFAULT_PRICES["blue_offpeak"]) / self._efficiency
         )
 
-    def charge(self, kwh: float, unit_eur: float) -> None:
+    def charge(self, kwh: float, unit_eur: float, lost_eur: float = 0.0) -> None:
+        """`unit_eur` paid a kWh, `lost_eur` a kWh of sale given up."""
         self._kwh += kwh * self._efficiency
         self._eur += kwh * unit_eur
+        self._lost += kwh * lost_eur
         if self._capacity and self._kwh > self._capacity:
             # More than it holds: the efficiency or a meter is off; keep the mean cost.
             self._eur *= self._capacity / self._kwh
+            self._lost *= self._capacity / self._kwh
             self._kwh = self._capacity
 
-    def discharge(self, kwh: float) -> float:
-        """What the energy given back had cost."""
+    def discharge(self, kwh: float) -> tuple[float, float]:
+        """What the energy given back had cost, paid, and the sale it gave up."""
         taken = min(kwh, self._kwh)
         unit = self._eur / self._kwh if self._kwh > 0 else self._fallback
+        lost = self._lost / self._kwh if self._kwh > 0 else 0.0
         self._kwh -= taken
         self._eur -= taken * unit
-        return taken * unit + (kwh - taken) * self._fallback
+        self._lost -= taken * lost
+        return taken * unit + (kwh - taken) * self._fallback, taken * lost
 
 
 @dataclass
@@ -285,6 +298,7 @@ def energy_by_hour(
         period.eur += grid * price
         period.solar_kwh += spare - from_solar
         period.solar_eur += (spare - from_solar) * price
+        period.solar_lost_eur += (spare - from_solar) * resale
         period.charge_kwh += from_grid
         period.charge_eur += from_grid * price
         period.car_kwh += car
@@ -295,12 +309,15 @@ def energy_by_hour(
             period.shed_kwh += flows.avoided
             period.shed_eur += flows.avoided * price
         if from_solar:
-            battery.charge(from_solar, resale)
+            battery.charge(from_solar, 0.0, resale)
         if from_grid:
             battery.charge(from_grid, price)
         if discharge:
+            paid, lost = battery.discharge(discharge)
             period.battery_kwh += discharge
-            period.battery_eur += discharge * price - battery.discharge(discharge)
+            period.battery_eur += discharge * price - paid
+            period.battery_paid_eur += paid
+            period.battery_lost_eur += lost
     return [hours[h] for h in sorted(hours)]
 
 
@@ -412,58 +429,124 @@ class Device:
     parent: str | None = None
 
 
+# Where the house's energy came from: what it drew from the grid, what the
+# battery gave back, and solar used as it was produced.
+SOURCES = ("grid", "battery", "solar")
+
+
 @dataclass
 class DeviceUse:
-    """What a device used on a Tempo day, valued at the day's price."""
+    """What a device used on a Tempo day, and what it was paid.
+
+    Its energy is split, hour by hour, as the house's was: from the grid, at
+    the hour's price; from the battery, at what its charge from the grid cost;
+    from solar, for nothing. The sale given up, solar used rather than sold,
+    is kept apart.
+    """
 
     id: str
     name: str
     parent: str | None = None
+    # Drawn from the grid, off-peak and peak, at the price of each hour.
     offpeak_kwh: float = 0.0
     offpeak_eur: float = 0.0
     peak_kwh: float = 0.0
     peak_eur: float = 0.0
-    # kWh by part of the day: "offpeak", "peak", and "early" for a calendar day.
-    parts: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
+    # Given by the battery, at what its charge cost, and by solar, paid nothing.
+    offpeak_battery_kwh: float = 0.0
+    offpeak_battery_eur: float = 0.0
+    peak_battery_kwh: float = 0.0
+    peak_battery_eur: float = 0.0
+    offpeak_solar_kwh: float = 0.0
+    peak_solar_kwh: float = 0.0
+    # The sale given up, at the resale price: not paid.
+    lost_eur: float = 0.0
+    # kWh by part of the day ("offpeak", "peak", and "early" for a calendar
+    # day) and by source.
+    parts: dict[tuple[str, str], float] = field(default_factory=dict, repr=False, compare=False)
     # A calendar day's early hours, counted in its off-peak ones too: the night
     # before's end, at the Tempo day before's price.
     early_eur: float = field(default=0.0, repr=False, compare=False)
 
     @property
     def kwh(self) -> float:
-        return self.offpeak_kwh + self.peak_kwh
+        return sum(self.parts.values())
 
     @property
     def eur(self) -> float:
-        return self.offpeak_eur + self.peak_eur
+        """What was paid: the grid's part, and the battery's charge."""
+        return self.offpeak_eur + self.peak_eur + self.offpeak_battery_eur + self.peak_battery_eur
 
-    def add(self, offpeak: bool, kwh: float, eur: float, part: str | None = None) -> None:
+    def part_kwh(self, part: str, source: str | None = None) -> float:
+        return sum(v for (p, s), v in self.parts.items() if p == part and source in (None, s))
+
+    def add(
+        self,
+        offpeak: bool,
+        kwh: float,
+        eur: float,
+        part: str | None = None,
+        source: str = "grid",
+        lost: float = 0.0,
+    ) -> None:
         part = part or ("offpeak" if offpeak else "peak")
-        self.parts[part] = self.parts.get(part, 0.0) + kwh
-        if part == "early":
-            self.early_eur += eur
-        if offpeak:
-            self.offpeak_kwh += kwh
-            self.offpeak_eur += eur
-        else:
-            self.peak_kwh += kwh
-            self.peak_eur += eur
+        self.parts[(part, source)] = self.parts.get((part, source), 0.0) + kwh
+        self.lost_eur += lost
+        period = "offpeak" if offpeak else "peak"
+        if source == "grid":
+            if part == "early":
+                self.early_eur += eur
+            setattr(self, f"{period}_kwh", getattr(self, f"{period}_kwh") + kwh)
+            setattr(self, f"{period}_eur", getattr(self, f"{period}_eur") + eur)
+            return
+        setattr(self, f"{period}_{source}_kwh", getattr(self, f"{period}_{source}_kwh") + kwh)
+        if source == "battery":
+            setattr(self, f"{period}_battery_eur", getattr(self, f"{period}_battery_eur") + eur)
 
     def to_dict(self) -> dict[str, str | float | None]:
-        return {
+        result: dict[str, str | float | None] = {
             "id": self.id,
             "name": self.name,
             "parent": self.parent,
-            "offpeak_kwh": round(self.offpeak_kwh, 3),
-            "offpeak_eur": round(self.offpeak_eur, 4),
-            "peak_kwh": round(self.peak_kwh, 3),
-            "peak_eur": round(self.peak_eur, 4),
-            **(
-                {"early_kwh": round(early, 3), "early_eur": round(self.early_eur, 4)}
-                if (early := self.parts.get("early"))
-                else {}
-            ),
         }
+        for f in fields(self):
+            if f.type in ("float", float) and f.name != "early_eur":
+                digits = 4 if f.name.endswith("eur") else 3
+                result[f.name] = round(getattr(self, f.name), digits)
+        if early := self.part_kwh("early", "grid"):
+            result |= {"early_kwh": round(early, 3), "early_eur": round(self.early_eur, 4)}
+        return result
+
+
+def _shares(period: Period | None) -> dict[str, float]:
+    """The share of the house's energy each source gave in an hour; all grid unknown."""
+    if period is None:
+        return {"grid": 1.0}
+    took = {
+        "grid": max(0.0, period.kwh - period.charge_kwh),
+        "battery": max(0.0, period.battery_kwh),
+        "solar": max(0.0, period.solar_kwh),
+    }
+    house = sum(took.values())
+    if house <= 0:
+        return {"grid": 1.0}
+    return {source: kwh / house for source, kwh in took.items() if kwh > 0}
+
+
+def _source_costs(period: Period | None, source: str, price: float) -> tuple[float, float]:
+    """What a kWh from `source` was paid in `period`, and the sale it gave up."""
+    if source == "grid":
+        return price, 0.0
+    if period is None:
+        return 0.0, 0.0
+    if source == "battery":
+        if period.battery_kwh <= 0:
+            return 0.0, 0.0
+        return (
+            period.battery_paid_eur / period.battery_kwh,
+            period.battery_lost_eur / period.battery_kwh,
+        )
+    return 0.0, period.solar_lost_eur / period.solar_kwh if period.solar_kwh > 0 else 0.0
 
 
 def house_kwh(period: Period) -> float:
@@ -478,18 +561,22 @@ def devices_by_day(
     settings: Settings,
     prices: dict[str, float],
     calendar: bool = False,
+    hours: list[HourEnergy] | None = None,
 ) -> dict[date, list[DeviceUse]]:
     """What each device used on each of `days`, most expensive first.
 
-    `rows` are each meter's periods, as for the flows. A device is valued at
-    the price of its hour's colour and period, wherever its energy came from.
-    What the house used besides its devices comes last, as the "unidentified"
-    line; a device within another is not taken off twice. With `calendar`,
-    the days are calendar days, as `energy_by_day` gives them: their early
-    hours count as off-peak.
+    `rows` are each meter's periods, as for the flows. A device's energy is
+    split each hour as the house's was, from `hours`: the grid's part at the
+    price of the hour's colour and period, the battery's at what its charge
+    cost, solar's for nothing (see DeviceUse). Without `hours`, all of it is
+    from the grid. What the house used besides its devices comes last, as the
+    "unidentified" line; a device within another is not taken off twice. With
+    `calendar`, the days are calendar days, as `energy_by_day` gives them: their
+    early hours count as off-peak.
     """
     known = {d.id for d in devices}
     by_day = {day.day: day for day in days}
+    by_hour = {h.start: h.energy for h in hours or []}
     found: dict[date, dict[str, DeviceUse]] = {}
     for device in devices:
         parent = device.parent if device.parent in known else None
@@ -503,12 +590,22 @@ def devices_by_day(
             early = tempo != day.day
             color = day.early_color if early and day.early_color else day.color
             key = price_key(color, offpeak)
+            price = prices.get(key, DEFAULT_PRICES[key])
             use = found.setdefault(day.day, {}).setdefault(
                 device.id, DeviceUse(device.id, device.name, parent)
             )
-            use.add(
-                offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]), "early" if early else None
-            )
+            period = by_hour.get(hour)
+            for source, share in _shares(period).items():
+                paid, lost = _source_costs(period, source, price)
+                part = kwh * share
+                use.add(
+                    offpeak,
+                    part,
+                    part * paid,
+                    "early" if early else None,
+                    source,
+                    part * lost,
+                )
     result: dict[date, list[DeviceUse]] = {}
     for day in days:
         uses = [u for u in found.get(day.day, {}).values() if u.kwh >= LEAST_KWH]
@@ -517,10 +614,22 @@ def devices_by_day(
         if day.early is not None:
             parts.append(("early", True, day.early, day.early_color or day.color))
         for part, offpeak, period, color in parts:
-            metered = sum(u.parts.get(part, 0.0) for u in uses if u.parent is None)
-            if (kwh := house_kwh(period) - metered) > 0:
-                key = price_key(color, offpeak)
-                rest.add(offpeak, kwh, kwh * prices.get(key, DEFAULT_PRICES[key]), part)
+            key = price_key(color, offpeak)
+            price = prices.get(key, DEFAULT_PRICES[key])
+            took = (
+                {
+                    "grid": max(0.0, period.kwh - period.charge_kwh),
+                    "battery": period.battery_kwh,
+                    "solar": period.solar_kwh,
+                }
+                if hours is not None
+                else {"grid": house_kwh(period)}
+            )
+            for source, total in took.items():
+                metered = sum(u.part_kwh(part, source) for u in uses if u.parent is None)
+                if (kwh := total - metered) > 0:
+                    paid, lost = _source_costs(period, source, price)
+                    rest.add(offpeak, kwh, kwh * paid, part, source, kwh * lost)
         uses.sort(key=lambda u: (-round(u.eur, 4), -u.kwh, u.name))
         if rest.kwh >= LEAST_KWH:
             uses.append(rest)

@@ -23,6 +23,7 @@ from .energy import (
     Device,
     DeviceUse,
     Flows,
+    HourEnergy,
     add_flows,
     avoided_kw,
     billed_by_day,
@@ -93,7 +94,7 @@ async def async_energy_history(
         if day.color is Color.UNKNOWN:
             day.color = color_of(day.day)
     used = (
-        await _async_device_uses(hass, settings, prices, days, now, calendar)
+        await _async_device_uses(hass, settings, prices, days, now, calendar, hours)
         if devices and kind
         else {}
     )
@@ -157,13 +158,14 @@ async def _async_device_uses(
     days: list[DayEnergy],
     now: datetime,
     calendar: bool = False,
+    hours: list[HourEnergy] | None = None,
 ) -> dict[date, list[DeviceUse]]:
-    """What each device of the Energy dashboard used on each day."""
+    """What each device of the Energy dashboard used on each day, split by source."""
     if not days or not (devices := await async_devices(hass)):
         return {}
     start, end = _bounds(days[0].day, days[-1].day, settings, calendar, now)
     rows = await _async_changes(hass, sorted({d.id for d in devices}), start, end)
-    return devices_by_day(devices, rows, days, settings, prices, calendar)
+    return devices_by_day(devices, rows, days, settings, prices, calendar, hours)
 
 
 def _billed_meters(coordinator: TempoPlannerCoordinator) -> dict[str, str]:

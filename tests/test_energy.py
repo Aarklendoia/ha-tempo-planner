@@ -111,27 +111,32 @@ def test_solar_and_battery():
     blue = days[22]
     assert blue.peak.solar_kwh == 1.5
     assert blue.peak.solar_eur == pytest.approx(1.5 * 0.15)
+    # Used rather than sold: its sale given up, apart.
+    assert blue.peak.solar_lost_eur == pytest.approx(1.5 * 0.04)
     assert blue.peak.export_kwh == 0.5
     assert blue.peak.export_eur == pytest.approx(0.02)
     assert blue.offpeak.kwh == 3.0
     assert blue.offpeak.charge_kwh == 2.0
     assert blue.peak.battery_kwh == 0
-    # In the battery: 0.9 kWh of solar given up at 0.04, 1.8 kWh bought at 0.10
-    # a kWh drawn: 0.24 € for 2.7 kWh. 2 kWh of it replace red peak hours.
+    # In the battery: 0.9 kWh of solar, paid nothing (its sale given up: 0.04 €),
+    # and 1.8 kWh bought at 0.10 a kWh drawn: 0.20 € paid for 2.7 kWh. 2 kWh
+    # of it replace red peak hours.
     red = days[23]
     assert red.peak.battery_kwh == 2.0
-    assert red.peak.battery_eur == pytest.approx(2 * 0.7 - 2 * 0.24 / 2.7)
+    assert red.peak.battery_paid_eur == pytest.approx(2 * 0.20 / 2.7)
+    assert red.peak.battery_eur == pytest.approx(2 * 0.7 - 2 * 0.20 / 2.7)
+    assert red.peak.battery_lost_eur == pytest.approx(2 * 0.04 / 2.7)
 
 
 def test_battery_found_full_and_overfilled():
     settings = Settings(battery_efficiency=0.9, battery_capacity_kwh=1.0)
     battery = Battery(settings, {"blue_offpeak": 0.09})
     # Nothing counted in it yet: the cheapest off-peak price, losses included.
-    assert battery.discharge(1.0) == pytest.approx(0.1)
+    assert battery.discharge(1.0) == pytest.approx((0.1, 0.0))
     # Three times its capacity: kept at the capacity, at the mean cost.
     battery.charge(1.0, 0.1)
-    battery.charge(2.0, 0.4)
-    assert battery.discharge(1.0) == pytest.approx(0.9 / 2.7)
+    battery.charge(2.0, 0.4, 0.06)
+    assert battery.discharge(1.0) == pytest.approx((0.9 / 2.7, 0.12 / 2.7))
 
 
 def test_add_flows():
@@ -350,3 +355,43 @@ def test_billed_total_is_split_by_the_offpeak_hours():
     assert red.offpeak_eur == pytest.approx(DEFAULT_PRICES["red_offpeak"])
     assert (blue.offpeak_kwh, blue.peak_kwh) == (4.0, 2.0)
     assert blue.peak_eur == pytest.approx(2 * DEFAULT_PRICES["blue_peak"])
+
+
+def test_devices_split_by_source():
+    """A red afternoon the battery and solar covered: little paid at the red price."""
+    prices = {"blue_offpeak": 0.1, "red_peak": 0.7}
+    settings = Settings(battery_efficiency=1.0, resale_eur_kwh=0.04)
+    rows = [
+        # The blue 22nd's night: 2 kWh drawn into the battery.
+        (at(22, 23), Flows(grid=2.0, charge=2.0)),
+        # Noon on the red 23rd: 1 kWh of solar into the battery.
+        (at(23, 12), Flows(solar=1.0, charge=1.0)),
+        # 18:00: the house takes 0.2 from the grid, 1.6 from the battery, 0.2 from solar.
+        (at(23, 18), Flows(grid=0.2, discharge=1.6, solar=0.2)),
+    ]
+    hours = energy_by_hour(rows, color_of, settings, prices)
+    days = energy_by_day(hours)
+    meters = {"sensor.oven": [(at(23, 18), 1.0)]}
+    used = devices_by_day(
+        [Device("sensor.oven", "Oven")], meters, days, settings, prices, hours=hours
+    )
+    oven, rest = used[date(2026, 11, 23)]
+    # As the house: 10 % grid, 80 % battery, 10 % solar.
+    assert oven.peak_kwh == pytest.approx(0.1)
+    assert oven.peak_eur == pytest.approx(0.07)
+    assert oven.peak_battery_kwh == pytest.approx(0.8)
+    # The battery holds 2 kWh paid 0.20 € and 1 kWh of solar, paid nothing.
+    assert oven.peak_battery_eur == pytest.approx(0.8 * 0.2 / 3)
+    assert oven.peak_solar_kwh == pytest.approx(0.1)
+    assert oven.kwh == pytest.approx(1.0)
+    assert oven.eur == pytest.approx(0.07 + 0.8 * 0.2 / 3)
+    # Sale given up: the battery's solar share, and solar used as produced.
+    assert oven.lost_eur == pytest.approx(0.8 * 0.04 / 3 + 0.1 * 0.04)
+    data = oven.to_dict()
+    assert data["peak_battery_kwh"] == 0.8
+    assert data["peak_solar_kwh"] == 0.1
+    # The rest of the house, split the same way.
+    assert rest.id == UNIDENTIFIED
+    assert rest.peak_kwh == pytest.approx(0.1)
+    assert rest.peak_battery_kwh == pytest.approx(0.8)
+    assert rest.peak_solar_kwh == pytest.approx(0.1)
