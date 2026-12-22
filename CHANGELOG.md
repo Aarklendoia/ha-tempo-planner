@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.43.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.42.1...v0.43.0) (2026-12-22)
+
+
+### Features
+
+* a read-only panel for users who are not administrators ([#218](https://github.com/Aarklendoia/ha-tempo-planner/issues/218)) ([c38612e](https://github.com/Aarklendoia/ha-tempo-planner/commit/c38612e24f0278ab46bee3e69bce3f05121d7d85)), closes [#217](https://github.com/Aarklendoia/ha-tempo-planner/issues/217)
+* power shedding on the meter's apparent power (VA) ([#221](https://github.com/Aarklendoia/ha-tempo-planner/issues/221)) ([38570e5](https://github.com/Aarklendoia/ha-tempo-planner/commit/38570e5a223da54fb9f8e2c61263e4cf0d1b9c8c)), closes [#220](https://github.com/Aarklendoia/ha-tempo-planner/issues/220)
+
+
+### Bug Fixes
+
+* remove every stored file when the integration is removed ([#216](https://github.com/Aarklendoia/ha-tempo-planner/issues/216)) ([86b6a10](https://github.com/Aarklendoia/ha-tempo-planner/commit/86b6a10eea5908911ed610875c6eac5d6e79b16a)), closes [#215](https://github.com/Aarklendoia/ha-tempo-planner/issues/215)
+
 ## [0.42.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.42.0...v0.42.1) (2026-12-22)
 
 
