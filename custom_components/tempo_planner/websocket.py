@@ -50,6 +50,8 @@ _APPLIANCE = vol.Schema(
         vol.Optional("hard_only", default=False): cv.boolean,
         vol.Optional("keep_entity"): vol.Any(None, cv.entity_id),
         vol.Optional("keep_at"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("early_return", default=False): cv.boolean,
+        vol.Optional("early_kw"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0))),
     }
 )
 
@@ -74,6 +76,19 @@ _POWER = vol.Schema(
         vol.Optional("soft_delay_s", default=120): _DELAY,
         vol.Optional("hard_delay_s", default=5): _DELAY,
         vol.Optional("restore_delay_s", default=300): _DELAY,
+        vol.Optional("early_enabled", default=False): cv.boolean,
+        vol.Optional("early_act", default=False): cv.boolean,
+        vol.Optional("early_from", default="17:00"): vol.All(
+            cv.time, lambda t: t.strftime("%H:%M")
+        ),
+        vol.Optional("early_margin_kwh", default=1.0): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=50)
+        ),
+        vol.Optional("early_grid_kw", default=0.5): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
+        vol.Optional("early_grid_delay_s", default=300): _DELAY,
+        vol.Optional("early_confirm_s", default=600): _DELAY,
     }
 )
 
@@ -222,6 +237,7 @@ def snapshot(coordinator: TempoPlannerCoordinator, admin: bool = True) -> dict[s
             "level": str(coordinator.shedder.level),
             "soft_limit_now": soft,
             "hard_limit_now": hard,
+            "early": coordinator.shedder.early,
         },
         **({"announcements": coordinator.announcer.settings.to_dict()} if admin else {}),
         "house": coordinator.house(),

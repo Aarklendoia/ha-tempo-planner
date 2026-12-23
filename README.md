@@ -279,6 +279,24 @@ fois au lieu de s'arrêter à chaque palier. Un capteur indisponible ne rend rie
 Exemple : une pompe à chaleur d'eau chaude en mode `Off` les heures pleines
 rouges, sauf si son ballon tombe à 25 %.
 
+**Reprise anticipée sur batterie** (facultatif, pour un délestage en heures
+pleines) : le soir d'un délestage, l'appareil revient avant 22 h dès que la
+batterie peut le couvrir jusqu'aux heures creuses. Chaque minute, à partir de
+17 h (réglable), Tempo Planner compare ce que la batterie peut encore donner
+au-dessus de sa réserve avec ce que demandent, jusqu'à la fin des heures
+pleines, le fond de la maison (sa consommation actuelle, moins les appareils
+déjà repris) et l'appareil (la puissance *une fois relancé*, par exemple
+2,2 kW pour une pompe à chaleur qui remonte de 19 à 21 °C), plus une marge
+(1 kWh). Couvert pendant 10 min, l'appareil est relancé, s'il passe aussi par
+l'onduleur. Il est délesté à nouveau si la batterie ne le couvre plus (marge
+consommée) ou si la maison tire du réseau au-delà de 0,5 kW, pendant 5 min ; il
+ne revient alors plus de la soirée. Les appareils reviennent un par un, le plus
+prioritaire d'abord. Il faut le niveau de la batterie (carte *Batterie*) et la
+*puissance de la maison* (délestage en puissance). Par défaut, la reprise
+**observe** seulement : sous ses réglages, l'onglet *Réglages* dit à quelle heure
+elle aurait relancé chaque appareil ; cochez *Piloter les appareils* une fois
+rassuré.
+
 **Plannings par couleur** (facultatif, pas pour les alertes) : une entité
 `schedule` par couleur. Un jour de cette couleur, l'appareil est allumé (ou mis
 dans son mode normal, comme `Confort`) quand le planning s'active, et éteint (ou

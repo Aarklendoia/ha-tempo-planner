@@ -103,6 +103,10 @@ class Appliance:
     # tank nearly empty): handed back until the end of that shedding.
     keep_entity: str | None = None
     keep_at: float | None = None
+    # Brought back before the end of its peak-hour shedding while the battery
+    # covers it until then, with what it draws once back (its power otherwise).
+    early_return: bool = False
+    early_kw: float | None = None
 
     @property
     def domain(self) -> str:
@@ -161,6 +165,8 @@ class Appliance:
             hard_only=bool(data.get("hard_only", False)),
             keep_entity=data.get("keep_entity"),
             keep_at=_float(data.get("keep_at")),
+            early_return=bool(data.get("early_return", False)),
+            early_kw=_float(data.get("early_kw")),
         )
 
 
@@ -187,6 +193,13 @@ def problems(appliance: Appliance) -> list[str]:
         found.append("no_color")
     if bool(appliance.keep_entity) != (appliance.keep_at is not None):
         found.append("keep_incomplete")
+    if appliance.early_return:
+        if appliance.hours is not Hours.PEAK:
+            found.append("early_return_not_peak")
+        if appliance.behaviour is Behaviour.ALERT:
+            found.append("early_return_alert")
+        if appliance.early_kw is None and appliance.power_kw is None:
+            found.append("early_return_no_power")
     return found
 
 
@@ -288,6 +301,20 @@ class PowerSettings:
     soft_delay_s: int = 120
     hard_delay_s: int = 5
     restore_delay_s: int = 300
+    # Early return on the battery: appliances shed in the peak hours come back
+    # once the battery covers them until the off-peak hours.
+    early_enabled: bool = False
+    # Off: it only tells what it would do (observation).
+    early_act: bool = False
+    # Not before this time, "HH:MM".
+    early_from: str = "17:00"
+    # Kept in the battery on top of what the house and the appliances need.
+    early_margin_kwh: float = 1.0
+    # Shed again when the house draws more than this from the grid for this long.
+    early_grid_kw: float = 0.5
+    early_grid_delay_s: int = 300
+    # How long the battery must cover an appliance before it comes back.
+    early_confirm_s: int = 600
 
     def soft_for(self, color: Color, offpeak: bool) -> float | None:
         override = self.soft_limits.get(price_key(color, offpeak))
@@ -313,7 +340,22 @@ class PowerSettings:
             soft_delay_s=int(data.get("soft_delay_s", default.soft_delay_s)),
             hard_delay_s=int(data.get("hard_delay_s", default.hard_delay_s)),
             restore_delay_s=int(data.get("restore_delay_s", default.restore_delay_s)),
+            early_enabled=bool(data.get("early_enabled", default.early_enabled)),
+            early_act=bool(data.get("early_act", default.early_act)),
+            early_from=str(data.get("early_from") or default.early_from)[:5],
+            early_margin_kwh=float(data.get("early_margin_kwh", default.early_margin_kwh)),
+            early_grid_kw=float(data.get("early_grid_kw", default.early_grid_kw)),
+            early_grid_delay_s=int(data.get("early_grid_delay_s", default.early_grid_delay_s)),
+            early_confirm_s=int(data.get("early_confirm_s", default.early_confirm_s)),
         )
+
+    @property
+    def early_start(self) -> time:
+        """The time from which an appliance may come back early."""
+        try:
+            return time.fromisoformat(self.early_from)
+        except ValueError:
+            return time(17, 0)
 
 
 def _float(value: Any) -> float | None:
@@ -430,6 +472,112 @@ def power_step(
         return PowerDecision()
     timers.below = now
     return PowerDecision(restore=(last.appliance_id,))
+
+
+# --- Early return on the battery -----------------------------------------
+
+
+@dataclass
+class EarlyTimers:
+    """Since when a condition holds for one appliance, this evening."""
+
+    # The battery covers it until the end of the peak hours.
+    covered: datetime | None = None
+    # Brought back: the battery no longer covers it.
+    short: datetime | None = None
+    # Brought back: the house draws from the grid.
+    grid: datetime | None = None
+
+
+@dataclass(frozen=True)
+class EarlyCandidate:
+    """An appliance shed in the peak hours that may come back early."""
+
+    appliance_id: str
+    # What it draws once back, in kW.
+    kw: float
+    # Brought back early, now.
+    back: bool = False
+    # Shed again this evening: it stays shed until the end.
+    done: bool = False
+
+
+@dataclass(frozen=True)
+class EarlyDecision:
+    release: tuple[str, ...] = ()
+    shed: tuple[str, ...] = ()
+    # What the battery has left at the end of the peak hours, margin taken,
+    # with the next appliance back too (or with those back, if none is left).
+    surplus_kwh: float | None = None
+    # The appliance that surplus counts in, not back yet.
+    next_id: str | None = None
+
+
+def usable_kwh(soc_pct: float, capacity_kwh: float, reserve_pct: float) -> float:
+    """What the battery can still give, above its reserve."""
+    return max(0.0, (soc_pct - reserve_pct) / 100 * capacity_kwh)
+
+
+def early_return_step(
+    now: datetime,
+    until: datetime,
+    usable: float,
+    base_kw: float,
+    house_kw: float,
+    grid_kw: float | None,
+    inverter_kw: float,
+    settings: PowerSettings,
+    candidates: list[EarlyCandidate],
+    timers: dict[str, EarlyTimers],
+) -> EarlyDecision:
+    """What to bring back early, or shed again, now.
+
+    `candidates` comes in the order to bring them back (the most wanted first);
+    `base_kw` is what the house draws without the appliances brought back, and
+    `house_kw` with them. One appliance moves at a time. `timers` is updated in
+    place.
+    """
+    hours = max(0.0, (until - now).total_seconds() / 3600)
+    back = [c for c in candidates if c.back]
+    back_kw = sum(c.kw for c in back)
+    for c in candidates:
+        timers.setdefault(c.appliance_id, EarlyTimers())
+
+    # Those back first: the battery must still cover them, without the margin
+    # (it is the leeway that keeps them from coming and going).
+    if back:
+        last = timers[back[-1].appliance_id]
+        short = usable - (base_kw + back_kw) * hours < 0
+        last.short = (last.short or now) if short else None
+        over = grid_kw is not None and grid_kw > settings.early_grid_kw
+        last.grid = (last.grid or now) if over else None
+        if (last.short and _since(now, last.short) >= settings.early_grid_delay_s) or (
+            last.grid and _since(now, last.grid) >= settings.early_grid_delay_s
+        ):
+            last.short = last.grid = None
+            return EarlyDecision(shed=(back[-1].appliance_id,))
+
+    waiting = [c for c in candidates if not c.back and not c.done]
+    if not waiting:
+        surplus = usable - (base_kw + back_kw) * hours - settings.early_margin_kwh
+        return EarlyDecision(surplus_kwh=round(surplus, 2) if back else None)
+    nxt = waiting[0]
+    for c in waiting[1:]:
+        timers[c.appliance_id].covered = None
+    surplus = usable - (base_kw + back_kw + nxt.kw) * hours - settings.early_margin_kwh
+    # Through the inverter, with what the house draws already.
+    fits = house_kw + nxt.kw <= inverter_kw
+    timer = timers[nxt.appliance_id]
+    if surplus < 0 or not fits:
+        timer.covered = None
+        return EarlyDecision(surplus_kwh=round(surplus, 2), next_id=nxt.appliance_id)
+    timer.covered = timer.covered or now
+    if _since(now, timer.covered) < settings.early_confirm_s:
+        return EarlyDecision(surplus_kwh=round(surplus, 2), next_id=nxt.appliance_id)
+    timer.covered = None
+    return EarlyDecision(
+        release=(nxt.appliance_id,), surplus_kwh=round(surplus, 2), next_id=nxt.appliance_id
+    )
 
 
 def _since(now: datetime, then: datetime) -> float:
