@@ -97,6 +97,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         coordinator.settings,
         coordinator.shedder,
         coordinator.forecast_temperature,
+        lambda: coordinator.announcer.settings.notify_targets,
     )
     await coordinator.heating.async_load()
     coordinator.setup = SetupWizard(hass, entry.entry_id)

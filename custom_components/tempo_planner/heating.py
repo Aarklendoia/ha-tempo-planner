@@ -14,6 +14,10 @@ the hot water tank's heating, say); their setpoints are put back then. The
 target keeps the house above its floor until the end of the peak hours, as it
 cools, up to the highest setpoint allowed. In observation, it only says when it
 would have started.
+
+Proposals: once the house is learnt enough for the preheat or the early return
+observed, driving them is proposed once, in the day, to the notification
+targets; a button on the phone's notification, or in the panel, does it.
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ import math
 from typing import Any
 
 from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
@@ -52,6 +56,7 @@ from .house_model import (
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Settings, next_night
 from .shedding import Appliance
+from .suggestions import Observed, Suggestion, compose, compose_done, ready, texts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +68,11 @@ PROCESSED_KEPT = 30
 # Read each night, once the day before is complete.
 LEARN_AT = time(0, 15)
 TICK = timedelta(minutes=1)
+# Proposals are notified in the day only.
+SUGGEST_FROM = time(9, 0)
+SUGGEST_UNTIL = time(21, 0)
+# What the companion app sends when a notification's button is pressed.
+ACTION_EVENT = "mobile_app_notification_action"
 
 
 def _time(value: Any) -> str | None:
@@ -153,12 +163,15 @@ class Heating:
         settings: Settings,
         shedder: LoadShedder,
         forecast: Callable[[date], float | None] = lambda _: None,
+        targets: Callable[[], list[str]] = list,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
         self._settings = settings
         self._shedder = shedder
         self._forecast = forecast
+        # The notify services proposals go to.
+        self._targets = targets
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, const.store_key(entry_id, const.STORE_HEATING)
         )
@@ -171,6 +184,9 @@ class Heating:
         self.learnt_power: str | None = None
         # Tonight's preheat: its day, target, start, and the setpoints to put back.
         self.preheat: dict[str, Any] = {}
+        # Proposals notified already, and those turned down: never again.
+        self.suggested: set[Suggestion] = set()
+        self.declined: set[Suggestion] = set()
         self._unsubs: list[Callable[[], None]] = []
         self._learning = False
 
@@ -191,6 +207,12 @@ class Heating:
                 continue
         self.preheat = stored.get("preheat") or {}
         self.learnt_power = stored.get("power_entity")
+        for key, target in (("suggested", self.suggested), ("declined", self.declined)):
+            for value in stored.get(key) or []:
+                try:
+                    target.add(Suggestion(value))
+                except ValueError:
+                    continue
 
     async def async_start(self) -> None:
         self._shedder.learned = self.learned
@@ -211,6 +233,7 @@ class Heating:
             )
         )
         self._unsubs.append(async_at_started(self.hass, self._on_started))
+        self._unsubs.append(self.hass.bus.async_listen(ACTION_EVENT, self._on_action))
 
     async def async_stop(self) -> None:
         for unsub in self._unsubs:
@@ -251,6 +274,7 @@ class Heating:
     @callback
     def _on_tick(self, _: datetime) -> None:
         self.hass.async_create_task(self.async_preheat_step())
+        self.hass.async_create_task(self.async_suggest())
 
     # --- What the shedder reads ------------------------------------------
 
@@ -557,6 +581,119 @@ class Heating:
             return False
         return True
 
+    # --- Proposals to drive -----------------------------------------------
+
+    def _observed(self) -> Observed:
+        settings, power = self.settings, self._shedder.power
+        heating = self.appliance
+        return Observed(
+            learning=settings.enabled,
+            preheat_observed=(
+                settings.preheat_enabled
+                and not settings.preheat_act
+                and bool(settings.preheat_entities)
+            ),
+            early_observed=(
+                power.early_enabled
+                and not power.early_act
+                and any(a.enabled and a.early_return for a in self._shedder.appliances.values())
+            ),
+            heating_early=heating is not None and heating.enabled and heating.early_return,
+        )
+
+    def suggestions(self) -> list[Suggestion]:
+        """What may now drive, and was not turned down."""
+        return [s for s in ready(self._observed(), self.model) if s not in self.declined]
+
+    def _action(self, suggestion: Suggestion, accept: bool) -> str:
+        verb = "ACCEPT" if accept else "DECLINE"
+        return f"TEMPO_PLANNER_{verb}_{suggestion.upper()}_{self.entry_id}"
+
+    async def async_suggest(self, now: datetime | None = None) -> list[Suggestion]:
+        """Notify, once and in the day, what may now drive; what was notified."""
+        now = now or dt_util.now()
+        if not SUGGEST_FROM <= now.time() < SUGGEST_UNTIL or not self._targets():
+            return []
+        due = [s for s in self.suggestions() if s not in self.suggested]
+        if not due:
+            return []
+        # Marked before sending: the next tick does not send it again.
+        self.suggested.update(due)
+        self._save()
+        language = self.hass.config.language
+        words = texts(language)
+        for suggestion in due:
+            draw = None
+            if suggestion is Suggestion.EARLY and self._observed().heating_early:
+                draw = self.model.draw_at(self._outdoor_now())
+            title, message = compose(suggestion, self.model, language, draw)
+            await self._notify(
+                suggestion,
+                title,
+                message,
+                actions=[
+                    {"action": self._action(suggestion, True), "title": words["accept"]},
+                    {"action": self._action(suggestion, False), "title": words["decline"]},
+                ],
+                panel=words["panel"],
+            )
+        return due
+
+    async def _notify(
+        self,
+        suggestion: Suggestion,
+        title: str,
+        message: str,
+        actions: list[dict[str, str]] | None = None,
+        panel: str = "",
+    ) -> None:
+        """To each target: the phones with their buttons, the others told where to go."""
+        for target in self._targets():
+            domain, service = target.split(".", 1)
+            data: dict[str, Any] = {"title": title, "message": message}
+            if service.startswith("mobile_app_"):
+                # The same tag: the answer replaces the proposal on the phone.
+                data["data"] = {"tag": f"{const.DOMAIN}_{suggestion}_{self.entry_id}"}
+                if actions:
+                    data["data"]["actions"] = actions
+            elif actions:
+                data["message"] = message + panel
+            try:
+                await self.hass.services.async_call(domain, service, data, blocking=True)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Proposal: %s failed: %s", target, err)
+
+    @callback
+    def _on_action(self, event: Event) -> None:
+        action = event.data.get("action")
+        for suggestion in Suggestion:
+            for accept in (True, False):
+                if action == self._action(suggestion, accept):
+                    self.hass.async_create_task(self.async_answer(suggestion, accept))
+                    return
+
+    async def async_answer(self, suggestion: Suggestion, accept: bool) -> bool:
+        """Drive it, or never propose it again; whether it now drives."""
+        if not accept:
+            self.declined.add(suggestion)
+            self.suggested.add(suggestion)
+            self._updated()
+            return False
+        if suggestion not in ready(self._observed(), self.model):
+            # Changed meanwhile (driving already, or turned off): left as it is.
+            return False
+        self.suggested.add(suggestion)
+        if suggestion is Suggestion.PREHEAT:
+            await self.async_save({**self.settings.to_dict(), "preheat_act": True})
+        else:
+            await self._shedder.async_save_power(
+                {**self._shedder.power.to_dict(), "early_act": True}
+            )
+        _LOGGER.info("%s now drives, as proposed", suggestion)
+        if self._targets():
+            await self._notify(suggestion, *compose_done(suggestion, self.hass.config.language))
+        return True
+
     # --- Store and panel --------------------------------------------------
 
     def _updated(self) -> None:
@@ -573,6 +710,8 @@ class Heating:
             "processed": [d.isoformat() for d in sorted(self.processed)],
             "preheat": self.preheat,
             "power_entity": self.learnt_power,
+            "suggested": sorted(self.suggested),
+            "declined": sorted(self.declined),
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -584,4 +723,5 @@ class Heating:
             "last_day": last.isoformat() if last else None,
             "draw_now": self.model.draw_at(self._outdoor_now()),
             "preheat_status": self.preheat,
+            "suggestions": [str(s) for s in self.suggestions()],
         }

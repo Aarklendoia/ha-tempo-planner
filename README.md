@@ -338,6 +338,15 @@ main entre-temps). Inutile un jour doux, elle ne démarre pas. Elle aussi
 que ses relances servent à l'apprentissage, montez les thermostats de toutes
 les pièces suivies.
 
+Dès que l'apprentissage suffit (5 mesures de refroidissement et de relance pour
+la préchauffe ; 5 soirs, et la puissance du chauffage s'il revient en avance,
+pour la reprise anticipée), Tempo Planner **propose de passer au pilotage**
+celle qui observe encore : une fois, en journée (9 h-21 h), aux destinataires
+des notifications. Sur un téléphone (`notify.mobile_app_…`), la notification
+porte les boutons *Activer* et *Non merci* ; ailleurs, elle renvoie au panneau,
+où un bandeau de l'onglet *Maintenant* offre les mêmes boutons. *Non merci* ne
+la propose plus.
+
 **Plannings par couleur** (facultatif, pas pour les alertes) : une entité
 `schedule` par couleur. Un jour de cette couleur, l'appareil est allumé (ou mis
 dans son mode normal, comme `Confort`) quand le planning s'active, et éteint (ou

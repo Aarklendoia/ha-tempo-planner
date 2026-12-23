@@ -379,3 +379,113 @@ async def test_learnt_again_once_the_heating_has_a_power_sensor(
     assert HEAT in read.await_args.args[0]
     assert heating.model.cooling_k.usable == pytest.approx(0.025, rel=0.1)
     assert heating.learnt_power == HEAT
+
+
+PHONE = "notify.mobile_app_phone"
+FAMILY = "notify.famille"
+READY = HouseModel(
+    cooling_k=Learnt(0.02, 6),
+    rate=Learnt(1.5, 6),
+    draw=Learnt(2.5, 6),
+    evening={h: 0.4 for h in range(17, 22)},
+    evenings=6,
+)
+
+
+async def notify_to(hass: HomeAssistant, client) -> dict[str, list]:
+    sent = {
+        PHONE: async_mock_service(hass, "notify", "mobile_app_phone"),
+        FAMILY: async_mock_service(hass, "notify", "famille"),
+    }
+    await client.send_json_auto_id(
+        {
+            "type": "tempo_planner/announcements/save",
+            "announcements": {"notify_targets": [PHONE, FAMILY]},
+        }
+    )
+    assert (await client.receive_json())["success"]
+    return sent
+
+
+async def test_preheat_proposed_then_driven_from_the_phone(
+    hass: HomeAssistant, planner, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    sent = await notify_to(hass, client)
+    await move_to(hass, freezer, datetime(2026, 11, 24, 8, 0, tzinfo=PARIS))
+    await preheat_house(hass, client, act=False)
+    heating = heating_of(planner)
+    heating.model = READY
+
+    # Not in the night: from 09:00.
+    await move_to(hass, freezer, datetime(2026, 11, 24, 8, 59, tzinfo=PARIS))
+    assert sent[PHONE] == []
+    await move_to(hass, freezer, datetime(2026, 11, 24, 9, 0, tzinfo=PARIS))
+    [phone] = sent[PHONE]
+    actions = phone.data["data"]["actions"]
+    assert [a["title"] for a in actions] == ["Turn on", "No thanks"]
+    assert phone.data["title"] == "🌡️ The preheat can drive"
+    # Elsewhere, no button: told where to turn it on.
+    [family] = sent[FAMILY]
+    assert family.data["message"].endswith("Turn it on in the Tempo Planner panel.")
+    assert "data" not in family.data
+    assert heating.to_dict()["suggestions"] == ["preheat"]
+
+    # Once only.
+    await move_to(hass, freezer, datetime(2026, 11, 24, 9, 5, tzinfo=PARIS))
+    assert len(sent[PHONE]) == 1
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": actions[0]["action"]})
+    await hass.async_block_till_done()
+    assert heating.settings.preheat_act is True
+    assert heating.suggestions() == []
+    # The answer replaces the proposal on the phone.
+    done = sent[PHONE][-1].data
+    assert done["title"] == "🌡️ Preheat on"
+    assert done["data"] == {"tag": phone.data["data"]["tag"]}
+
+
+async def test_early_return_proposed_once_its_power_is_learnt(
+    hass: HomeAssistant, planner, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    sent = await notify_to(hass, client)
+    appliance = await early_house(hass, client, act=False)
+    with patch.object(Heating, "_async_series", AsyncMock(return_value={})):
+        await save_heating(client, enabled=True, indoor_entities=[LIVING], appliance_id=appliance)
+        await hass.async_block_till_done()
+    heating = heating_of(planner)
+    # The evenings learnt, not yet the heating's power.
+    heating.model = HouseModel(evening={h: 0.4 for h in range(17, 22)}, evenings=6)
+    assert await heating.async_suggest(datetime(2026, 11, 24, 10, 0, tzinfo=PARIS)) == []
+
+    heating.model = READY
+    assert await heating.async_suggest(datetime(2026, 11, 24, 10, 0, tzinfo=PARIS)) == ["early"]
+    assert "2.5 kW" in sent[PHONE][0].data["message"]
+
+    await client.send_json_auto_id(
+        {"type": "tempo_planner/heating/suggestion", "suggestion": "early", "accept": True}
+    )
+    reply = await client.receive_json()
+    assert reply["result"] == {"drives": True}
+    assert planner.runtime_data.shedder.power.early_act is True
+    assert heating.suggestions() == []
+
+
+async def test_proposal_turned_down_in_the_panel(
+    hass: HomeAssistant, planner, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    sent = await notify_to(hass, client)
+    await preheat_house(hass, client, act=False)
+    heating = heating_of(planner)
+    heating.model = READY
+    await client.send_json_auto_id(
+        {"type": "tempo_planner/heating/suggestion", "suggestion": "preheat", "accept": False}
+    )
+    assert (await client.receive_json())["result"] == {"drives": False}
+    assert heating.settings.preheat_act is False
+    assert heating.suggestions() == []
+    # Never notified, then.
+    assert await heating.async_suggest(datetime(2026, 11, 24, 10, 0, tzinfo=PARIS)) == []
+    assert sent[PHONE] == []
