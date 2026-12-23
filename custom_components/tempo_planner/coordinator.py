@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from .battery_charge import BatteryCharge
     from .conso import ConsoReader
     from .dishwasher import DishwasherStart
+    from .heating import Heating
     from .load_shedding import LoadShedder
     from .pp import PpCoordinator
     from .rte import RteCoordinator
@@ -185,6 +186,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self.shedder: LoadShedder
         self.announcer: Announcer
         self.dishwasher: DishwasherStart
+        self.heating: Heating
         self.battery_charge: BatteryCharge
         # The Linky's index from Enedis, with a Conso API token.
         self.conso: ConsoReader | None = None
@@ -755,6 +757,10 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
             if (when := dt_util.parse_datetime(start)) is not None:
                 hours[dt_util.as_local(when)] = wh / 1000
         return hours
+
+    def forecast_temperature(self, day: date) -> float | None:
+        """The mean temperature the weather entity forecast for a day, if read."""
+        return self._temperatures.get(day)
 
     async def _async_temperatures(self) -> dict[date, float]:
         """The daily mean temperatures of the weather entity's forecast."""

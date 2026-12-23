@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from . import const, issues
 from .colors import dated_color, meter_color, read_colors
+from .house_model import Learned
 from .planner import Color, Settings, tempo_day
 from .shedding import (
     Appliance,
@@ -206,6 +207,9 @@ class LoadShedder:
         self.early_done: dict[str, datetime] = {}
         # What it weighed last, for the panel; in observation, what it would have done.
         self.early: dict[str, Any] = {}
+        # What the house taught (heating.py): the model, the heating appliance and
+        # the outdoor temperature now; None while nothing is learnt.
+        self.learned: Callable[[], Learned | None] = lambda: None
 
     # --- Life cycle -------------------------------------------------------
 
@@ -813,9 +817,19 @@ class LoadShedder:
                 return
             candidates: list[EarlyCandidate] = []
             drawn = 0.0
+            learned = self.learned()
+            taught: list[str] = []
             ordered = sorted(self.appliances.values(), key=lambda a: (-a.priority, a.name))
             for appliance in ordered:
                 kw = appliance.early_kw if appliance.early_kw is not None else appliance.power_kw
+                if (
+                    learned is not None
+                    and appliance.id == learned.appliance_id
+                    and (draw := learned.model.draw_at(learned.outdoor_c)) is not None
+                ):
+                    # What it drew once relaunched, the evenings before.
+                    kw = draw
+                    taught.append(appliance.id)
                 if (
                     not appliance.enabled
                     or not appliance.early_return
@@ -845,6 +859,11 @@ class LoadShedder:
             soc = self._read_number(self._battery_entity)
             house = self._read_kw(self.power.house_entity)
             self.early.update(at=now.isoformat(), observing=not self.power.early_act)
+            base_kwh = learned.model.base_kwh(now, until) if learned is not None else None
+            self.early["learned"] = {
+                "base": base_kwh is not None,
+                "appliances": taught,
+            }
             if not candidates:
                 self.early.update(surplus_kwh=None, next=None, missing=None)
                 return
@@ -869,6 +888,7 @@ class LoadShedder:
                 self.power,
                 candidates,
                 self._early_timers,
+                base_kwh,
             )
             self.early.update(surplus_kwh=decision.surplus_kwh, next=decision.next_id, missing=None)
             for appliance_id in decision.shed:

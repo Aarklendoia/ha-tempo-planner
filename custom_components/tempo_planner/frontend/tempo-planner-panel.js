@@ -122,6 +122,38 @@ const TEXTS = {
     settings_car: "Car",
     settings_solar: "Solar",
     settings_dishwasher: "Dishwasher",
+    settings_heating: "Heating: learning and preheat",
+    heating_help:
+      "Each night, the day before is read from the recorder (its 5-minute statistics, kept ten days): how fast the house cools with the heating off, how fast it heats up again and what the heating draws then, what the house uses in the evening. A value is used once 5 samples back it; until then the declared ones stand.",
+    field_heating_enabled: "Learn the house",
+    field_heating_indoor_entities: "Room temperatures (their mean)",
+    field_heating_outdoor_entity: "Outdoor temperature",
+    field_heating_appliance_id: "The heating, among the appliances (its power sensor)",
+    field_heating_floor_c: "Floor while shed (°C, the reduced setpoint)",
+    field_heating_preheat: "Preheat the night before a shed day",
+    field_heating_preheat_enabled: "Preheat the night before",
+    field_heating_preheat_act: "Drive the thermostats (otherwise it only tells what it would do)",
+    field_heating_preheat_entities: "Thermostats to raise",
+    field_heating_preheat_max_c: "Highest setpoint (°C)",
+    field_heating_preheat_not_before: "Not before (after the hot water tank's heating, say)",
+    heating_learnt: "What the house taught",
+    heating_none: "Nothing learnt yet: the first night reads the days the recorder kept.",
+    heating_days: "{days} days read, the last one {day}.",
+    heating_cooling: "Cools by {value} °C an hour (20 °C inside, 5 °C outside)",
+    heating_rate: "Heats up by {value} °C an hour",
+    heating_kwh_per_c: "{value} kWh per °C gained",
+    heating_draw: "Draws {value} kW once relaunched",
+    heating_draw_now: "{value} kW at today's temperature",
+    heating_evening: "Evening base load: {value} kWh from {from} to {to}",
+    heating_used: "{n} samples",
+    heating_not_yet: "{n} of 5 samples: not used yet",
+    preheat_status_color: "Tonight: no preheat, the next day is not shed.",
+    preheat_status_mild: "Tonight: no preheat needed, the house keeps above {floor} °C until the end of the peak hours.",
+    preheat_status_setpoint: "Preheat: no thermostat's setpoint can be read.",
+    preheat_status_planned: "Tonight: preheat to {target} °C from {start}.",
+    preheat_status_started: "Preheat to {target} °C since {start}.",
+    preheat_status_would: "Observation: the preheat to {target} °C would have started at {start}.",
+    preheat_status_restored: "Preheat over: the setpoints were put back at {time}.",
     settings_billed: "Billed meters",
     settings_billed_registers: "Or the Linky's Tempo registers",
     settings_error_same_meter: "The charger's meter cannot be the house's.",
@@ -167,6 +199,9 @@ const TEXTS = {
     early_status_surplus: "Early return: {surplus} kWh left at the end of the peak hours with {name}.",
     early_status_would: "Observation: {name} would have come back at {time}.",
     early_status_missing: "Early return: the battery level or the house power can't be read.",
+    early_status_learnt: "Learnt from the evenings before: {what}.",
+    early_learnt_base: "the base load until 22:00",
+    early_learnt_draw: "what the heating draws",
     saved: "Saved.",
     chart_title: "Power",
     chart_hours: "{hours} h",
@@ -481,6 +516,38 @@ const TEXTS = {
     settings_car: "Voiture",
     settings_solar: "Solaire",
     settings_dishwasher: "Lave-vaisselle",
+    settings_heating: "Chauffage : apprentissage et préchauffe",
+    heating_help:
+      "Chaque nuit, la veille est relue dans l'enregistreur (ses statistiques à 5 minutes, gardées dix jours) : à quelle vitesse la maison refroidit chauffage coupé, à quelle vitesse elle remonte et ce que tire alors le chauffage, ce que la maison consomme le soir. Une valeur sert dès que 5 mesures l'appuient ; d'ici là, les valeurs déclarées restent.",
+    field_heating_enabled: "Apprendre la maison",
+    field_heating_indoor_entities: "Températures des pièces (leur moyenne)",
+    field_heating_outdoor_entity: "Température extérieure",
+    field_heating_appliance_id: "Le chauffage, parmi les appareils (son capteur de puissance)",
+    field_heating_floor_c: "Plancher pendant le délestage (°C, la consigne réduite)",
+    field_heating_preheat: "Préchauffe la veille d'un jour délesté",
+    field_heating_preheat_enabled: "Préchauffer la veille",
+    field_heating_preheat_act: "Piloter les thermostats (sinon, elle dit seulement ce qu'elle ferait)",
+    field_heating_preheat_entities: "Thermostats à monter",
+    field_heating_preheat_max_c: "Consigne la plus haute (°C)",
+    field_heating_preheat_not_before: "Pas avant (après la chauffe du ballon, par exemple)",
+    heating_learnt: "Ce que la maison a appris",
+    heating_none: "Rien d'appris encore : la première nuit relit les jours que l'enregistreur a gardés.",
+    heating_days: "{days} jours lus, le dernier le {day}.",
+    heating_cooling: "Perd {value} °C par heure (20 °C dedans, 5 °C dehors)",
+    heating_rate: "Remonte de {value} °C par heure",
+    heating_kwh_per_c: "{value} kWh par °C gagné",
+    heating_draw: "Tire {value} kW une fois relancé",
+    heating_draw_now: "{value} kW à la température du jour",
+    heating_evening: "Consommation de fond du soir : {value} kWh de {from} à {to}",
+    heating_used: "{n} mesures",
+    heating_not_yet: "{n} mesures sur 5 : pas encore utilisé",
+    preheat_status_color: "Cette nuit : pas de préchauffe, le jour suivant n'est pas délesté.",
+    preheat_status_mild: "Cette nuit : pas besoin de préchauffer, la maison reste au-dessus de {floor} °C jusqu'à la fin des heures pleines.",
+    preheat_status_setpoint: "Préchauffe : aucune consigne de thermostat lisible.",
+    preheat_status_planned: "Cette nuit : préchauffe à {target} °C à partir de {start}.",
+    preheat_status_started: "Préchauffe à {target} °C depuis {start}.",
+    preheat_status_would: "Observation : la préchauffe à {target} °C aurait démarré à {start}.",
+    preheat_status_restored: "Préchauffe terminée : consignes remises à {time}.",
     settings_billed: "Compteurs facturés",
     settings_billed_registers: "Ou les registres Tempo du Linky",
     settings_error_same_meter: "Le compteur de la borne ne peut pas être celui de la maison.",
@@ -527,6 +594,9 @@ const TEXTS = {
     early_status_surplus: "Reprise anticipée : {surplus} kWh restants à la fin des heures pleines avec {name}.",
     early_status_would: "Observation : {name} aurait été relancé à {time}.",
     early_status_missing: "Reprise anticipée : niveau de la batterie ou puissance de la maison illisible.",
+    early_status_learnt: "Appris des soirs précédents : {what}.",
+    early_learnt_base: "la consommation de fond jusqu'à 22 h",
+    early_learnt_draw: "ce que tire le chauffage",
     saved: "Enregistré.",
     chart_title: "Consommation",
     chart_hours: "{hours} h",
@@ -952,6 +1022,12 @@ const SETTINGS_CARDS = [
     extra: "power",
   },
   {
+    id: "heating",
+    icon: "mdi:home-thermometer",
+    keys: [],
+    extra: "heating",
+  },
+  {
     id: "battery",
     icon: "mdi:home-battery",
     keys: [
@@ -1218,6 +1294,16 @@ const SETTING_TEXTS = {
     }
   }
 };
+
+// The heating's settings as the backend takes them: empty fields cleared.
+function cleanHeating(heating) {
+  const clean = { ...heating };
+  for (const key of ["outdoor_entity", "appliance_id", "preheat_not_before"]) {
+    if (!clean[key]) clean[key] = null;
+  }
+  for (const key of ["indoor_entities", "preheat_entities"]) clean[key] = (clean[key] || []).filter(Boolean);
+  return clean;
+}
 
 // Power settings as the backend takes them: empty fields cleared.
 function cleanPower(power) {
@@ -4655,6 +4741,11 @@ class TempoPlannerPanel extends LitElement {
     const lines = Object.entries(early.would || {}).map(([id, at]) =>
       this._t("early_status_would", { name: name(id), time: this._time(at) }),
     );
+    const learnt = [
+      ...(early.learned?.base ? [this._t("early_learnt_base")] : []),
+      ...(early.learned?.appliances?.length ? [this._t("early_learnt_draw")] : []),
+    ];
+    if (learnt.length) lines.push(this._t("early_status_learnt", { what: learnt.join(", ") }));
     if (early.missing) lines.push(this._t("early_status_missing"));
     else if (early.surplus_kwh !== null && early.surplus_kwh !== undefined && early.next) {
       lines.push(
@@ -4746,6 +4837,7 @@ class TempoPlannerPanel extends LitElement {
       ></ha-form>
       ${card.extra === "power" ? this._renderPowerSettings(draft, change) : nothing}
       ${card.extra === "dishwasher" ? this._renderDishwasherSettings(draft, change) : nothing}
+      ${card.extra === "heating" ? this._renderHeatingSettings(draft, change) : nothing}
       ${error
         ? html`<div class="banner error">${this._t("error", { message: this._settingsError(error) })}</div>`
         : nothing}
@@ -4861,6 +4953,127 @@ class TempoPlannerPanel extends LitElement {
     `;
   }
 
+  // The heating's settings, as saved: without what was learnt.
+  _heatingSettings() {
+    const { model, days, last_day, draw_now, preheat_status, ...saved } = this._snapshot.heating || {};
+    return saved;
+  }
+
+  _heatingSchema() {
+    const celsius = { number: { min: 5, max: 30, step: 0.5, mode: "box", unit_of_measurement: "°C" } };
+    const temperature = { entity: { domain: "sensor", device_class: "temperature" } };
+    const appliances = (this._snapshot.appliances || []).map((a) => ({ value: a.id, label: a.name }));
+    return [
+      { name: "enabled", selector: { boolean: {} } },
+      { name: "indoor_entities", selector: { entity: { ...temperature.entity, multiple: true } } },
+      { name: "outdoor_entity", selector: temperature },
+      { name: "appliance_id", selector: { select: { options: appliances, mode: "dropdown" } } },
+      { name: "floor_c", selector: celsius },
+      {
+        name: "preheat",
+        type: "expandable",
+        flatten: true,
+        title: this._t("field_heating_preheat"),
+        schema: [
+          { name: "preheat_enabled", selector: { boolean: {} } },
+          { name: "preheat_act", selector: { boolean: {} } },
+          { name: "preheat_entities", selector: { entity: { domain: "climate", multiple: true } } },
+          { name: "preheat_max_c", selector: celsius },
+          { name: "preheat_not_before", selector: { time: {} } },
+        ],
+      },
+    ];
+  }
+
+  // What the house is learnt from, what it taught, and tonight's preheat.
+  _renderHeatingSettings(draft, change) {
+    return html`
+      <p class="muted">${this._t("heating_help")}</p>
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ ...this._heatingSettings(), ...draft.extra }}
+        .schema=${this._heatingSchema()}
+        .computeLabel=${(field) => this._t(`field_heating_${field.name}`)}
+        @value-changed=${(ev) => change("extra", ev.detail.value)}
+      ></ha-form>
+      ${this._renderHeatingModel()} ${this._renderPreheatStatus()}
+    `;
+  }
+
+  _renderHeatingModel() {
+    const heating = this._snapshot.heating;
+    if (!heating?.enabled) return nothing;
+    const m = heating.model || {};
+    const number = (value, digits) =>
+      value.toLocaleString(this.hass.locale?.language, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+    const pad = (h) => `${String(h).padStart(2, "0")}:00`;
+    const hours = Object.keys(m.evening || {}).map(Number);
+    const evening = Object.values(m.evening || {}).reduce((sum, kw) => sum + kw, 0);
+    // Each value with the samples it stands on.
+    const rows = [
+      ["heating_cooling", m.cooling_k, (v) => number(v * 15, 2)],
+      ["heating_rate", m.rate, (v) => number(v, 1)],
+      ["heating_kwh_per_c", m.kwh_per_c, (v) => number(v, 1)],
+      ["heating_draw", m.draw, (v) => number(v, 1)],
+    ]
+      .filter(([, learnt]) => learnt?.samples && learnt.value !== null)
+      .map(([key, learnt, shown]) => [this._t(key, { value: shown(learnt.value) }), learnt.samples, learnt.usable]);
+    if (hours.length) {
+      rows.push([
+        this._t("heating_evening", {
+          value: number(evening, 1),
+          from: pad(Math.min(...hours)),
+          to: pad(Math.max(...hours) + 1),
+        }),
+        m.evenings,
+        m.usable_evening,
+      ]);
+    }
+    return html`
+      <h3>${this._t("heating_learnt")}</h3>
+      ${heating.days
+        ? html`<p class="muted">
+            ${this._t("heating_days", { days: heating.days, day: this._date(heating.last_day) })}
+          </p>`
+        : nothing}
+      ${rows.length
+        ? html`<ul class="learnt">
+            ${rows.map(
+              ([text, n, usable]) => html`<li>
+                ${text}
+                <span class="muted">— ${this._t(usable ? "heating_used" : "heating_not_yet", { n })}</span>
+              </li>`,
+            )}
+          </ul>`
+        : html`<p class="muted">${this._t("heating_none")}</p>`}
+      ${heating.draw_now != null && m.draw?.usable
+        ? html`<p class="muted">${this._t("heating_draw_now", { value: number(heating.draw_now, 1) })}</p>`
+        : nothing}
+    `;
+  }
+
+  _renderPreheatStatus() {
+    const heating = this._snapshot.heating;
+    const status = heating?.preheat_status;
+    if (!heating?.preheat_enabled || !status?.date) return nothing;
+    const target = status.target != null ? status.target : status.set_to;
+    let line = null;
+    if (status.restored) line = this._t("preheat_status_restored", { time: this._time(status.restored) });
+    else if (status.started)
+      line = this._t(status.observing ? "preheat_status_would" : "preheat_status_started", {
+        target,
+        start: this._time(status.started),
+      });
+    else if (status.reason === "color") line = this._t("preheat_status_color");
+    else if (status.reason === "mild") line = this._t("preheat_status_mild", { floor: status.floor ?? heating.floor_c });
+    else if (status.reason === "setpoint") line = this._t("preheat_status_setpoint");
+    else if (status.start) line = this._t("preheat_status_planned", { target, start: this._time(status.start) });
+    return line ? html`<p class="muted">${line}</p>` : nothing;
+  }
+
   // The dishwasher's delayed start, set to the planned time when it is prepared.
   _renderDishwasherSettings(draft, change) {
     const { last, ...saved } = this._snapshot.dishwasher || {};
@@ -4906,6 +5119,12 @@ class TempoPlannerPanel extends LitElement {
           if (!dishwasher[key]) dishwasher[key] = null;
         }
         await this.hass.callWS({ type: "tempo_planner/dishwasher/save", dishwasher });
+      }
+      if (draft.extra && card.extra === "heating") {
+        await this.hass.callWS({
+          type: "tempo_planner/heating/save",
+          heating: cleanHeating({ ...this._heatingSettings(), ...draft.extra }),
+        });
       }
       if (draft.options) {
         const keys = [...card.keys, ...(card.group?.keys || [])];
@@ -5553,6 +5772,13 @@ class TempoPlannerPanel extends LitElement {
     }
     svg.drill {
       cursor: pointer;
+    }
+    ul.learnt {
+      margin: 4px 0 8px;
+      padding-left: 20px;
+    }
+    ul.learnt li {
+      margin: 2px 0;
     }
     .card.dishwasher {
       margin-top: 16px;

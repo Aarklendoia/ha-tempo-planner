@@ -455,3 +455,24 @@ def test_not_over_the_inverter():
     early(at(22, 21), 100, 4.5, timers=timers)
     # 4.5 kW drawn already: 2.2 more would go over the 6 kW inverter.
     assert early(at(22, 21, 10), 100, 4.5, timers=timers).release == ()
+
+
+def test_the_evenings_learnt_instead_of_the_power_now():
+    # 21:00, 47 %: 4.2 kWh. Cooking now (1.5 kW), but the evenings before used
+    # 0.4 kWh from 21:00 to 22:00: covered, the margin kept.
+    learnt = early_return_step(
+        at(22, 21),
+        at(22, 22),
+        usable_kwh(47, 10, 5),
+        1.5,
+        1.5,
+        0.0,
+        6.0,
+        EARLY,
+        [HEATING],
+        {},
+        base_kwh=0.4,
+    )
+    assert learnt.surplus_kwh == 0.6
+    # The power now all along: short.
+    assert early(at(22, 21), 47, 1.5).surplus_kwh == -0.5
