@@ -5055,7 +5055,7 @@ class TempoPlannerPanel extends LitElement {
     };
     return html`<div class="card settings-card">
       <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(card.title || `settings_${card.id}`)}</h2>
-      ${card.help ? html`<p class="muted">${this._t(card.help)}</p>` : nothing}
+      ${card.help ? html`<p class="muted card-help">${this._t(card.help)}</p>` : nothing}
       ${schema.length
         ? html`<ha-form
             .hass=${this.hass}
@@ -6999,6 +6999,10 @@ class TempoPlannerPanel extends LitElement {
     }
     .entity.picked {
       margin: 4px 0 16px;
+    }
+    /* A settings card's help, apart from its first field's label. */
+    .muted.card-help {
+      margin-bottom: 16px;
     }
     /* Two forms in a row, no entity picked yet between them. */
     .editor ha-form + ha-form {
