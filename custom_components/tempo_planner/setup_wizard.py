@@ -146,7 +146,7 @@ def _prices(entities: list[Candidate]) -> dict[str, str]:
     return {const.CONF_PRICES[key]: entity_id for key, entity_id in prices.items()}
 
 
-def _max_power(entities: list[Candidate]) -> float | None:
+def _subscribed(entities: list[Candidate]) -> float | None:
     """The subscribed power, in kVA, as Tarif EDF or the Linky gives it."""
     for c in entities:
         tarif = c.platform == "tarif_edf" and "Puissance souscrite" in c.unique_id
@@ -239,8 +239,10 @@ def suggestions(
         _OUTDOOR,
     )
     found |= {key: c.entity_id for key, c in picks.items() if c is not None}
-    if (kva := _max_power(entities)) is not None:
-        found[const.CONF_MAX_POWER] = kva
+    if (kva := _subscribed(entities)) is not None:
+        # The subscription is shedding's hard limit; the night's planned loads
+        # get it less what the house draws then, which is not known yet.
+        found["hard_limit_kw"] = kva
     return found
 
 

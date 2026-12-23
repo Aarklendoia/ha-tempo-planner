@@ -203,7 +203,7 @@ const TEXTS = {
       "The early return and the preheat start in observation: the panel tells what they would do, without doing it. Let them do it in the Settings tab once a red day has shown them right. The shedding of the appliances acts from the next day of their colours.",
     summary_colors_rte: "Read from RTE",
     summary_colors_entity: "From {name}",
-    summary_contract: "Off-peak {start}–{end}, {kva} kVA",
+    summary_contract: "Off-peak {start}–{end}, {kw} kW for the night's planned loads",
     summary_appliances: "{count} appliance(s)",
     summary_none: "None",
     summary_on: "On",
@@ -653,7 +653,7 @@ const TEXTS = {
       "La reprise anticipée et la préchauffe démarrent en observation : le panneau dit ce qu'elles feraient, sans le faire. Laissez-les agir dans l'onglet Réglages une fois qu'un jour rouge leur a donné raison. Le délestage des équipements agit dès le prochain jour de leurs couleurs.",
     summary_colors_rte: "Lues chez RTE",
     summary_colors_entity: "Depuis {name}",
-    summary_contract: "Heures creuses {start}–{end}, {kva} kVA",
+    summary_contract: "Heures creuses {start}–{end}, {kw} kW pour les charges de la nuit",
     summary_appliances: "{count} équipement(s)",
     summary_none: "Aucune",
     summary_on: "Activé",
@@ -1481,7 +1481,7 @@ const WIZARD_STEPS = [
 // The shedding's settings the wizard asks: the delays keep their defaults.
 const WIZARD_POWER = ["enabled", "power_entity", "house_entity", "soft_limit_kw", "hard_limit_kw", "early_enabled"];
 // The suggestions that go to a step's extra settings, not to the integration's.
-const WIZARD_EXTRAS = { power: ["power_entity", "house_entity"], heating: ["outdoor_entity"] };
+const WIZARD_EXTRAS = { power: ["power_entity", "house_entity", "hard_limit_kw"], heating: ["outdoor_entity"] };
 
 // The appliances the wizard offers to start from: what to do, and the modes
 // it would rather force, the first one the entity offers.
@@ -5607,7 +5607,7 @@ class TempoPlannerPanel extends LitElement {
         this._t("summary_contract", {
           start: hhmm(values.offpeak_start),
           end: hhmm(values.offpeak_end),
-          kva: this._kw(values.max_power_kw),
+          kw: this._kw(values.max_power_kw),
         }),
       ],
       ["mdi:power-plug", "wizard_appliances", this._t("summary_appliances", { count: appliances.length })],
