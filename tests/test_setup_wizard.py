@@ -87,7 +87,7 @@ def test_what_a_house_suggests() -> None:
             for color, name in (("blue", "bleu"), ("white", "blanc"), ("red", "rouge"))
             for period, hours in (("offpeak", "creuses"), ("peak", "pleines"))
         },
-        const.CONF_MAX_POWER: 12.0,
+        "hard_limit_kw": 12.0,
         # The Energy dashboard's battery, not the pack nor the phone.
         const.CONF_BATTERY_SOC: "sensor.home_battery_soc",
         # Drawn from the grid says it best; the house's own power apart.
@@ -124,7 +124,8 @@ def test_rte_tempo_without_jour_tempo() -> None:
 )
 def test_the_subscribed_power_from_the_meter(unique_id: str, state: str, kva) -> None:
     found = suggestions([Candidate("sensor.linky", "teleinfo", unique_id, state=state)])
-    assert found.get(const.CONF_MAX_POWER) == kva
+    assert found.get("hard_limit_kw") == kva
+    assert const.CONF_MAX_POWER not in found
 
 
 def test_set_up_already() -> None:
