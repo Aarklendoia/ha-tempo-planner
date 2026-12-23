@@ -155,6 +155,11 @@ const TEXTS = {
     preheat_status_started: "Preheat to {target} °C since {start}.",
     preheat_status_would: "Observation: the preheat to {target} °C would have started at {start}.",
     preheat_status_restored: "Preheat over: the setpoints were put back at {time}.",
+    suggest_preheat:
+      "Learning is enough: the preheat can now set the thermostats itself the night before a shed day.",
+    suggest_early: "Learning is enough: the early return can now bring the appliances back on the battery itself.",
+    suggest_accept: "Turn on",
+    suggest_decline: "No thanks",
     settings_billed: "Billed meters",
     settings_billed_registers: "Or the Linky's Tempo registers",
     settings_error_same_meter: "The charger's meter cannot be the house's.",
@@ -608,6 +613,12 @@ const TEXTS = {
     preheat_status_started: "Préchauffe à {target} °C depuis {start}.",
     preheat_status_would: "Observation : la préchauffe à {target} °C aurait démarré à {start}.",
     preheat_status_restored: "Préchauffe terminée : consignes remises à {time}.",
+    suggest_preheat:
+      "L'apprentissage suffit : la préchauffe peut maintenant régler les thermostats elle-même la veille d'un jour délesté.",
+    suggest_early:
+      "L'apprentissage suffit : la reprise anticipée peut maintenant rallumer elle-même les appareils sur la batterie.",
+    suggest_accept: "Activer",
+    suggest_decline: "Non merci",
     settings_billed: "Compteurs facturés",
     settings_billed_registers: "Ou les registres Tempo du Linky",
     settings_error_same_meter: "Le compteur de la borne ne peut pas être celui de la maison.",
@@ -2306,6 +2317,7 @@ class TempoPlannerPanel extends LitElement {
       ${!s.today_color_entity
         ? html`<div class="banner warning">${this._t("no_today_color")}</div>`
         : nothing}
+      ${this._renderSuggestions()}
       ${s.power?.power_entity ? this._renderChartCard() : nothing}
       <div class="masonry">
       <div class="card">
@@ -5209,7 +5221,8 @@ class TempoPlannerPanel extends LitElement {
 
   // The heating's settings, as saved: without what was learnt.
   _heatingSettings() {
-    const { model, days, last_day, draw_now, preheat_status, ...saved } = this._snapshot.heating || {};
+    const { model, days, last_day, draw_now, preheat_status, suggestions, ...saved } =
+      this._snapshot.heating || {};
     return saved;
   }
 
@@ -5315,6 +5328,30 @@ class TempoPlannerPanel extends LitElement {
         ? html`<p class="muted">${this._t("heating_draw_now", { value: number(heating.draw_now, 1) })}</p>`
         : nothing}
     `;
+  }
+
+  // Learnt enough to drive what was only observed: proposed, with a button.
+  _renderSuggestions() {
+    const suggestions = this._admin ? this._snapshot.heating?.suggestions || [] : [];
+    return suggestions.map(
+      (suggestion) => html`<div class="banner info suggestion">
+        <span>${this._t(`suggest_${suggestion}`)}</span>
+        <span class="suggestion-actions">
+          <button @click=${() => this._answerSuggestion(suggestion, false)}>${this._t("suggest_decline")}</button>
+          <button class="primary" @click=${() => this._answerSuggestion(suggestion, true)}>
+            ${this._t("suggest_accept")}
+          </button>
+        </span>
+      </div>`,
+    );
+  }
+
+  async _answerSuggestion(suggestion, accept) {
+    try {
+      await this.hass.callWS({ type: "tempo_planner/heating/suggestion", suggestion, accept });
+    } catch (err) {
+      this._error = err.message || String(err);
+    }
   }
 
   _renderPreheatStatus() {
@@ -7135,6 +7172,17 @@ class TempoPlannerPanel extends LitElement {
     .banner.info {
       background: rgba(3, 169, 244, 0.12);
       color: var(--primary-text-color);
+    }
+    .banner.suggestion {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .suggestion-actions {
+      display: flex;
+      gap: 8px;
     }
     .settings-head {
       display: flex;

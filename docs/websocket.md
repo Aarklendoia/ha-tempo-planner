@@ -23,8 +23,11 @@ aussi ailleurs :
   `outdoor_entity`, `appliance_id`, `floor_c`, `preheat_enabled`,
   `preheat_act`, `preheat_entities`, `preheat_max_c`, `preheat_not_before`) :
   l'apprentissage de la maison et la préchauffe ; l'instantané donne sous
-  `heating` ces réglages, le modèle appris (`model`) et la préchauffe de la
-  nuit (`preheat_status`) ;
+  `heating` ces réglages, le modèle appris (`model`), la préchauffe de la
+  nuit (`preheat_status`) et ce qui peut passer au pilotage (`suggestions` :
+  `preheat`, `early`) ;
+- `tempo_planner/heating/suggestion` avec `suggestion` (`preheat` ou `early`)
+  et `accept` : passe au pilotage ce qui était proposé, ou ne le propose plus ;
 - `tempo_planner/setup/get` : l'assistant de configuration, s'il reste à
   faire (`pending`, aussi dans l'instantané sous `setup_pending`), s'il a été
   terminé ou mis de côté (`done`), les réglages encore à leur valeur par défaut

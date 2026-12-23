@@ -24,6 +24,7 @@ from .planner import Color, Plan
 from .power_history import async_power_history
 from .setup_wizard import async_suggestions, configured
 from .shedding import Appliance, Behaviour, Hours, problems
+from .suggestions import Suggestion
 from .usages import Family, to_keep
 
 _APPLIANCE = vol.Schema(
@@ -162,6 +163,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_announcements_test)
     websocket_api.async_register_command(hass, ws_dishwasher_save)
     websocket_api.async_register_command(hass, ws_heating_save)
+    websocket_api.async_register_command(hass, ws_heating_suggestion)
     websocket_api.async_register_command(hass, ws_settings_get)
     websocket_api.async_register_command(hass, ws_settings_save)
     websocket_api.async_register_command(hass, ws_families_get)
@@ -638,6 +640,26 @@ async def ws_heating_save(
         return
     settings = await coordinator.heating.async_save(data)
     connection.send_result(msg["id"], {"heating": settings.to_dict()})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "tempo_planner/heating/suggestion",
+        vol.Required("suggestion"): vol.In([str(s) for s in Suggestion]),
+        vol.Required("accept"): cv.boolean,
+    }
+)
+@websocket_api.async_response
+async def ws_heating_suggestion(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Drive what was only observed, as proposed, or never propose it again."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    drives = await coordinator.heating.async_answer(Suggestion(msg["suggestion"]), msg["accept"])
+    connection.send_result(msg["id"], {"drives": drives})
 
 
 @websocket_api.require_admin
