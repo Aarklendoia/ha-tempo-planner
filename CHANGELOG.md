@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.48.1...v0.49.0) (2026-12-23)
+
+
+### Features
+
+* propose driving the preheat and the early return once learnt ([#236](https://github.com/Aarklendoia/ha-tempo-planner/issues/236)) ([cfe08fb](https://github.com/Aarklendoia/ha-tempo-planner/commit/cfe08fbaee7911b86eb6c6fbc32c104b45be829b))
+
 ## [0.48.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.48.0...v0.48.1) (2026-12-23)
 
 
