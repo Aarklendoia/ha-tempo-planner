@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.44.0...v0.45.0) (2026-12-23)
+
+
+### Features
+
+* bring shed appliances back early on the battery ([#225](https://github.com/Aarklendoia/ha-tempo-planner/issues/225)) ([cbd31b6](https://github.com/Aarklendoia/ha-tempo-planner/commit/cbd31b6041bcbd1da38d970fd3602950dfbd5fe0))
+
 ## [0.44.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.43.0...v0.44.0) (2026-12-22)
 
 
