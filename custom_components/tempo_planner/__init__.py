@@ -39,6 +39,7 @@ from .planner import Color
 from .pp import PpCoordinator
 from .rte import RteCoordinator, own_color_entities, remove_own_sensors
 from .rte_forecast import RteForecastCoordinator
+from .setup_wizard import SetupWizard
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
 
@@ -98,6 +99,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         coordinator.forecast_temperature,
     )
     await coordinator.heating.async_load()
+    coordinator.setup = SetupWizard(hass, entry.entry_id)
+    await coordinator.setup.async_load()
     coordinator.battery_charge = BatteryCharge(
         hass,
         coordinator.settings,

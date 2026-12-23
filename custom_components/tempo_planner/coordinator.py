@@ -72,6 +72,7 @@ if TYPE_CHECKING:
     from .pp import PpCoordinator
     from .rte import RteCoordinator
     from .rte_forecast import RteForecastCoordinator
+    from .setup_wizard import SetupWizard
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -187,6 +188,7 @@ class TempoPlannerCoordinator(DataUpdateCoordinator[Plan]):
         self.announcer: Announcer
         self.dishwasher: DishwasherStart
         self.heating: Heating
+        self.setup: SetupWizard
         self.battery_charge: BatteryCharge
         # The Linky's index from Enedis, with a Conso API token.
         self.conso: ConsoReader | None = None

@@ -166,6 +166,62 @@ const TEXTS = {
     settings_error_conso_token_invalid: "Conso API token: this is not a token for a meter (PRM).",
     settings_delayed: "Delayed start",
     settings_reload: "Saving reloads the integration: a few seconds.",
+    wizard_open: "Setup wizard",
+    wizard_title: "Setting up Tempo Planner",
+    wizard_step: "Step {n} of {total}",
+    wizard_quit: "Leave the wizard",
+    wizard_back: "Back",
+    wizard_skip: "Skip",
+    wizard_next: "Next",
+    wizard_start: "Start",
+    wizard_later: "Later",
+    wizard_finish: "Finish",
+    wizard_suggested: "Found in your integrations: check it.",
+    wizard_prefilled: "{count} field(s) filled in from your integrations. Check them before going on.",
+    wizard_welcome: "Welcome",
+    wizard_welcome_help:
+      "A few steps to set the planner up for your house. Each one saves when you go on, and can be skipped: everything stays in the Settings tab, and the wizard there too.",
+    wizard_welcome_skip: "Later: the wizard no longer opens by itself, the Settings tab offers it again.",
+    wizard_tempo: "Tempo colours",
+    wizard_tempo_help:
+      "Where the day's and tomorrow's colours come from. Left empty, the planner reads them from RTE itself.",
+    wizard_contract: "Contract",
+    wizard_contract_help: "Your off-peak hours, the power subscribed, and the price entities if you have them.",
+    wizard_appliances: "Appliances",
+    wizard_appliances_help:
+      "What may be shed on red days. Start from a model: the editor opens filled in, choose the entity and save. Add as many as you like.",
+    wizard_battery: "Home battery",
+    wizard_battery_help: "Its charge and capacity. Without a battery, skip this step.",
+    wizard_shedding: "House and shedding",
+    wizard_shedding_help:
+      "The power drawn from the grid, so as not to go over the subscribed power, and the house's meter for its history. The early return brings shed appliances back on the battery, first only telling what it would do.",
+    wizard_heating: "Heating",
+    wizard_heating_help:
+      "What the house learns from each night, and the preheat before a shed day. Choose the heating among the appliances of the earlier step.",
+    wizard_summary: "Summary",
+    wizard_summary_help:
+      "The early return and the preheat start in observation: the panel tells what they would do, without doing it. Let them do it in the Settings tab once a red day has shown them right. The shedding of the appliances acts from the next day of their colours.",
+    summary_colors_rte: "Read from RTE",
+    summary_colors_entity: "From {name}",
+    summary_contract: "Off-peak {start}–{end}, {kva} kVA",
+    summary_appliances: "{count} appliance(s)",
+    summary_none: "None",
+    summary_on: "On",
+    summary_off: "Off",
+    summary_observe: "Observation",
+    summary_act: "Acts",
+    summary_shedding: "Shedding by power",
+    summary_early: "Early return",
+    summary_learning: "Learning the house",
+    summary_preheat: "Preheat",
+    template_heating: "Heating",
+    template_heating_help: "A thermostat or heat pump set to an eco or away mode.",
+    template_water: "Hot water",
+    template_water_help: "A water heater or its mode, stopped in the peak hours.",
+    template_plug: "Plug or switch",
+    template_plug_help: "Turned off, and back on afterwards.",
+    template_alert: "Anything else",
+    template_alert_help: "Nothing to drive: a notification when it runs while shed.",
     power_help:
       "Over the soft limit, appliances are shed one at a time by priority, after a delay; a reduced mode first. Over the hard limit, as many as needed, fast. They come back one at a time, the last first, once there is room for them. The meter's apparent power (VA, from a TIC module) is what its breaker compares with the subscription: with it, the limits are in kVA.",
     power_order: "Shedding order",
@@ -560,6 +616,62 @@ const TEXTS = {
     settings_error_conso_token_invalid: "Jeton Conso API : ce n'est pas un jeton pour un compteur (PRM).",
     settings_delayed: "Départ différé",
     settings_reload: "Enregistrer recharge l'intégration : quelques secondes.",
+    wizard_open: "Assistant de configuration",
+    wizard_title: "Configurer Tempo Planner",
+    wizard_step: "Étape {n} sur {total}",
+    wizard_quit: "Quitter l'assistant",
+    wizard_back: "Précédent",
+    wizard_skip: "Passer",
+    wizard_next: "Suivant",
+    wizard_start: "Commencer",
+    wizard_later: "Plus tard",
+    wizard_finish: "Terminer",
+    wizard_suggested: "Trouvé dans vos intégrations : à vérifier.",
+    wizard_prefilled: "{count} champ(s) pré-rempli(s) d'après vos intégrations. Vérifiez-les avant de continuer.",
+    wizard_welcome: "Bienvenue",
+    wizard_welcome_help:
+      "Quelques étapes pour régler le planificateur sur votre maison. Chacune s'enregistre quand vous passez à la suivante, et chacune peut être passée : tout se retrouve dans l'onglet Réglages, l'assistant aussi.",
+    wizard_welcome_skip: "Plus tard : l'assistant ne s'ouvrira plus tout seul, l'onglet Réglages le propose à nouveau.",
+    wizard_tempo: "Couleurs Tempo",
+    wizard_tempo_help:
+      "D'où viennent les couleurs du jour et du lendemain. Laissées vides, le planificateur les lit lui-même chez RTE.",
+    wizard_contract: "Contrat",
+    wizard_contract_help: "Vos heures creuses, la puissance souscrite, et les entités de prix si vous en avez.",
+    wizard_appliances: "Équipements",
+    wizard_appliances_help:
+      "Ce qui peut être délesté les jours rouges. Partez d'un modèle : l'éditeur s'ouvre pré-rempli, choisissez l'entité et enregistrez. Ajoutez-en autant que vous voulez.",
+    wizard_battery: "Batterie domestique",
+    wizard_battery_help: "Sa charge et sa capacité. Sans batterie, passez cette étape.",
+    wizard_shedding: "Maison et délestage",
+    wizard_shedding_help:
+      "La puissance soutirée au réseau, pour ne pas dépasser la puissance souscrite, et le compteur de la maison pour son historique. La reprise anticipée rallume les équipements délestés sur la batterie, et commence par dire seulement ce qu'elle ferait.",
+    wizard_heating: "Chauffage",
+    wizard_heating_help:
+      "Ce que la maison apprend chaque nuit, et la préchauffe avant un jour délesté. Choisissez le chauffage parmi les équipements de l'étape précédente.",
+    wizard_summary: "Résumé",
+    wizard_summary_help:
+      "La reprise anticipée et la préchauffe démarrent en observation : le panneau dit ce qu'elles feraient, sans le faire. Laissez-les agir dans l'onglet Réglages une fois qu'un jour rouge leur a donné raison. Le délestage des équipements agit dès le prochain jour de leurs couleurs.",
+    summary_colors_rte: "Lues chez RTE",
+    summary_colors_entity: "Depuis {name}",
+    summary_contract: "Heures creuses {start}–{end}, {kva} kVA",
+    summary_appliances: "{count} équipement(s)",
+    summary_none: "Aucune",
+    summary_on: "Activé",
+    summary_off: "Désactivé",
+    summary_observe: "Observation",
+    summary_act: "Pilote",
+    summary_shedding: "Délestage en puissance",
+    summary_early: "Reprise anticipée",
+    summary_learning: "Apprentissage de la maison",
+    summary_preheat: "Préchauffe",
+    template_heating: "Chauffage",
+    template_heating_help: "Un thermostat ou une pompe à chaleur mis en mode éco ou absence.",
+    template_water: "Eau chaude",
+    template_water_help: "Un chauffe-eau ou son mode, arrêté en heures pleines.",
+    template_plug: "Prise ou interrupteur",
+    template_plug_help: "Coupé, puis rallumé ensuite.",
+    template_alert: "Autre chose",
+    template_alert_help: "Rien à piloter : une notification s'il tourne pendant le délestage.",
     power_help:
       "Au-dessus du seuil souple, les appareils sont délestés un par un par priorité, après une temporisation ; le mode réduit d'abord. Au-dessus du seuil dur, autant qu'il faut, vite. Ils reviennent un par un, le dernier d'abord, quand il y a la place. La puissance apparente du compteur (VA, par un module TIC) est celle que son disjoncteur compare à l'abonnement : avec elle, les seuils se lisent en kVA.",
     power_order: "Ordre de délestage",
@@ -1317,6 +1429,88 @@ function cleanPower(power) {
   return clean;
 }
 
+// The setup wizard: its steps, each a settings card of its own, between a
+// welcome and a summary. Each step saves as its card would, or is skipped.
+const PRICE_KEYS = ["blue", "white", "red"].flatMap((c) =>
+  ["offpeak", "peak"].map((p) => `price_${c}_${p}_entity`),
+);
+const WIZARD_STEPS = [
+  { id: "welcome", icon: "mdi:hand-wave", title: "wizard_welcome", help: "wizard_welcome_help" },
+  {
+    id: "wizard_tempo",
+    icon: "mdi:calendar-star",
+    title: "wizard_tempo",
+    help: "wizard_tempo_help",
+    keys: ["tomorrow_color_entity", "today_color_entity", "tariff_period_entity", "weather_entity"],
+  },
+  {
+    id: "wizard_contract",
+    icon: "mdi:file-sign",
+    title: "wizard_contract",
+    help: "wizard_contract_help",
+    keys: ["offpeak_start", "offpeak_end", "max_power_kw"],
+    group: { title: "settings_prices", keys: PRICE_KEYS },
+  },
+  { id: "wizard_appliances", icon: "mdi:power-plug", title: "wizard_appliances", help: "wizard_appliances_help", appliances: true },
+  {
+    id: "wizard_battery",
+    icon: "mdi:home-battery",
+    title: "wizard_battery",
+    help: "wizard_battery_help",
+    keys: [
+      "battery_soc_entity",
+      "battery_capacity_kwh",
+      "battery_reserve_pct",
+      "battery_charge_kw",
+      "inverter_kw",
+      "battery_charge_entity",
+    ],
+  },
+  {
+    id: "wizard_shedding",
+    icon: "mdi:home-lightning-bolt",
+    title: "wizard_shedding",
+    help: "wizard_shedding_help",
+    keys: ["house_energy_entity"],
+    extra: "power",
+    simple: true,
+  },
+  { id: "wizard_heating", icon: "mdi:home-thermometer", title: "wizard_heating", help: "wizard_heating_help", keys: [], extra: "heating" },
+  { id: "summary", icon: "mdi:check-circle-outline", title: "wizard_summary", help: "wizard_summary_help" },
+];
+// The shedding's settings the wizard asks: the delays keep their defaults.
+const WIZARD_POWER = ["enabled", "power_entity", "house_entity", "soft_limit_kw", "hard_limit_kw", "early_enabled"];
+// The suggestions that go to a step's extra settings, not to the integration's.
+const WIZARD_EXTRAS = { power: ["power_entity", "house_entity"], heating: ["outdoor_entity"] };
+
+// The appliances the wizard offers to start from: what to do, and the modes
+// it would rather force, the first one the entity offers.
+const TEMPLATES = [
+  {
+    id: "heating",
+    icon: "mdi:radiator",
+    draft: { behaviour: "reduced", colors: ["red"], hours: "peak" },
+    prefer: ["eco", "away", "absent", "hors_gel", "frost_protection", "off"],
+  },
+  {
+    id: "water",
+    icon: "mdi:water-boiler",
+    draft: { behaviour: "reduced", colors: ["red"], hours: "peak" },
+    prefer: ["off", "eco", "eco_plus", "vacation", "away"],
+  },
+  { id: "plug", icon: "mdi:power-socket-eu", draft: { behaviour: "off", colors: ["red"], hours: "peak" } },
+  { id: "alert", icon: "mdi:bell-ring-outline", draft: { behaviour: "alert", colors: ["red"], hours: "peak" } },
+];
+
+// The first of the modes wanted that an entity offers, whatever its case.
+function preferred(modes, wanted) {
+  for (const want of wanted) {
+    const found = modes.find((mode) => String(mode).toLowerCase() === want);
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
 const EMPTY = {
   name: "",
   entity_id: "",
@@ -1554,6 +1748,12 @@ class TempoPlannerPanel extends LitElement {
     // How a day is counted, on the Now card and in the Energy and Uses tabs:
     // "tempo" or "calendar".
     _dayMode: { state: true },
+    // The setup wizard: the step shown (null: closed), what it read, what it suggested.
+    _wizStep: { state: true },
+    _wizBusy: { state: true },
+    _setup: { state: true },
+    _wizMarks: { state: true },
+    _template: { state: true },
   };
 
   constructor() {
@@ -1581,6 +1781,7 @@ class TempoPlannerPanel extends LitElement {
     this._usageOpen = null;
     this._usageActive = null;
     this._usageHidden = storedHidden();
+    this._wizStep = null;
   }
 
   connectedCallback() {
@@ -1603,6 +1804,11 @@ class TempoPlannerPanel extends LitElement {
 
   updated(changed) {
     if (changed.has("hass") && this.hass && !this._unsub) this._subscribe();
+    // A house left to set up: the wizard opens by itself, once.
+    if (changed.has("_snapshot") && this._snapshot?.setup_pending && this._admin && !this._wizAsked) {
+      this._wizAsked = true;
+      this._openWizard();
+    }
     // The chart refreshes every minute while the Now tab shows it.
     const wanted = this._tab === "now" && !!this._snapshot?.power?.power_entity;
     if (wanted && !this._chartTimer) {
@@ -1891,7 +2097,9 @@ class TempoPlannerPanel extends LitElement {
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <div class="title">Tempo Planner</div>
       </div>
-      <div class="tabs" role="tablist">
+      ${this._wizStep !== null
+        ? nothing
+        : html`<div class="tabs" role="tablist">
         ${this._tabs().map(
           (tab) => html`
             <button
@@ -1904,13 +2112,15 @@ class TempoPlannerPanel extends LitElement {
             </button>
           `,
         )}
-      </div>
+      </div>`}
       <div class="content">
         ${this._error
           ? html`<div class="banner error">${this._t("error", { message: this._error })}</div>`
           : nothing}
         ${!this._snapshot
           ? html`<div class="loading">…</div>`
+          : this._wizStep !== null
+          ? this._renderWizard()
           : this._tab === "now"
             ? this._renderNow()
             : this._tab === "energy"
@@ -4496,6 +4706,11 @@ class TempoPlannerPanel extends LitElement {
         value.reduced_option = null;
       }
     }
+    // A model of the wizard: the mode it prefers, once the entity is chosen.
+    const template = this._template;
+    if (template?.prefer && value.behaviour === "reduced" && value.entity_id && !value.reduced_option) {
+      value.reduced_option = preferred(this._modes(value.entity_id), template.prefer);
+    }
     // Named after its entity until a name is typed.
     if (!value.name && value.entity_id) value.name = this._entityName(value.entity_id);
     this._draft = value;
@@ -4503,6 +4718,7 @@ class TempoPlannerPanel extends LitElement {
 
   _cancel() {
     this._draft = null;
+    this._template = null;
     this._formError = null;
   }
 
@@ -4534,6 +4750,7 @@ class TempoPlannerPanel extends LitElement {
         appliance: this._payload(this._draft),
       });
       this._draft = null;
+      this._template = null;
     } catch (err) {
       this._formError = err.message || String(err);
     } finally {
@@ -4792,14 +5009,20 @@ class TempoPlannerPanel extends LitElement {
   _renderSettings() {
     if (!this._formsReady || !this._settings) return html`<div class="loading">…</div>`;
     return html`
-      <p class="muted note">${this._t("settings_reload")}</p>
+      <div class="settings-head">
+        <p class="muted note">${this._t("settings_reload")}</p>
+        <button @click=${() => this._openWizard()}>
+          <ha-icon icon="mdi:auto-fix"></ha-icon> ${this._t("wizard_open")}
+        </button>
+      </div>
       <div class="masonry">${SETTINGS_CARDS.map((card) =>
         this._renderSettingsCard(card),
       )}${this._renderUsageSettings()}</div>
     `;
   }
 
-  _renderSettingsCard(card) {
+  // A card of the Settings tab, or a step of the wizard: then `nav` replaces its buttons.
+  _renderSettingsCard(card, nav = null) {
     const fields = Object.fromEntries(this._settings.schema.map((f) => [f.name, f]));
     const pick = (names) => names.filter((name) => fields[name]).map((name) => fields[name]);
     const drafts = this._setDrafts || {};
@@ -4825,23 +5048,32 @@ class TempoPlannerPanel extends LitElement {
     const error = this._setErrors?.[card.id];
     const note = this._setNotes?.[card.id];
     const saving = this._setSaving === card.id;
+    const suggested = (nav && this._wizMarks?.[card.id]) || new Set();
+    const helper = (name) => {
+      const help = this._settingText("help", name);
+      return suggested.has(name) ? `${this._t("wizard_suggested")} ${help}` : help;
+    };
     return html`<div class="card settings-card">
-      <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(`settings_${card.id}`)}</h2>
-      <ha-form
-        .hass=${this.hass}
-        .data=${{ ...this._settings.values, ...draft.options }}
-        .schema=${schema}
-        .computeLabel=${(field) => this._settingLabel(field)}
-        .computeHelper=${(field) => this._settingText("help", field.name)}
-        @value-changed=${(ev) => change("options", ev.detail.value)}
-      ></ha-form>
-      ${card.extra === "power" ? this._renderPowerSettings(draft, change) : nothing}
+      <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(card.title || `settings_${card.id}`)}</h2>
+      ${card.help ? html`<p class="muted">${this._t(card.help)}</p>` : nothing}
+      ${schema.length
+        ? html`<ha-form
+            .hass=${this.hass}
+            .data=${{ ...this._settings.values, ...draft.options }}
+            .schema=${schema}
+            .computeLabel=${(field) => this._settingLabel(field)}
+            .computeHelper=${(field) => helper(field.name)}
+            @value-changed=${(ev) => change("options", ev.detail.value)}
+          ></ha-form>`
+        : nothing}
+      ${card.extra === "power" ? this._renderPowerSettings(draft, change, card.simple) : nothing}
       ${card.extra === "dishwasher" ? this._renderDishwasherSettings(draft, change) : nothing}
       ${card.extra === "heating" ? this._renderHeatingSettings(draft, change) : nothing}
       ${error
         ? html`<div class="banner error">${this._t("error", { message: this._settingsError(error) })}</div>`
         : nothing}
-      <div class="actions">
+      ${nav ||
+      html`<div class="actions">
         ${note ? html`<span class="muted">${this._t(note)}</span>` : nothing}
         <button
           ?disabled=${!drafts[card.id] || saving}
@@ -4860,7 +5092,7 @@ class TempoPlannerPanel extends LitElement {
         >
           ${saving ? "…" : this._t("save")}
         </button>
-      </div>
+      </div>`}
     </div>`;
   }
 
@@ -4938,18 +5170,24 @@ class TempoPlannerPanel extends LitElement {
     }
   }
 
-  _renderPowerSettings(draft, change) {
+  // `simple`, for the wizard: only what a first setup needs, the delays left as they are.
+  _renderPowerSettings(draft, change, simple = false) {
+    let schema = this._powerSchema();
+    if (simple) {
+      const flat = schema.flatMap((field) => (field.flatten ? field.schema : [field]));
+      schema = WIZARD_POWER.map((name) => flat.find((field) => field.name === name)).filter(Boolean);
+    }
     return html`
       <h3>${this._t("settings_shedding")}</h3>
       <p class="muted">${this._t("power_help")}</p>
       <ha-form
         .hass=${this.hass}
         .data=${{ ...this._powerSettings(), ...draft.extra }}
-        .schema=${this._powerSchema()}
+        .schema=${schema}
         .computeLabel=${(field) => this._t(POWER_LABELS[field.name] || `field_${field.name}`)}
         @value-changed=${(ev) => change("extra", ev.detail.value)}
       ></ha-form>
-      ${this._renderEarlyStatus()}
+      ${simple ? nothing : this._renderEarlyStatus()}
     `;
   }
 
@@ -5102,7 +5340,7 @@ class TempoPlannerPanel extends LitElement {
   // The shedding's or the dishwasher's part first: saving the rest reloads the integration.
   async _saveSettingsCard(card) {
     const draft = (this._setDrafts || {})[card.id];
-    if (!draft) return;
+    if (!draft) return true;
     this._setSaving = card.id;
     this._setErrors = { ...this._setErrors, [card.id]: null };
     try {
@@ -5140,11 +5378,267 @@ class TempoPlannerPanel extends LitElement {
       const { [card.id]: _, ...rest } = this._setDrafts || {};
       this._setDrafts = rest;
       this._setNotes = { ...this._setNotes, [card.id]: "saved" };
+      return true;
     } catch (err) {
       this._setErrors = { ...this._setErrors, [card.id]: err.message || String(err) };
+      return false;
     } finally {
       this._setSaving = null;
     }
+  }
+
+
+  // --- Setup wizard ----------------------------------------------------------
+
+  async _openWizard() {
+    this._wizStep = 0;
+    this._wizBusy = true;
+    this._wizMarks = {};
+    try {
+      if (!this._formsReady) {
+        await loadForms();
+        this._formsReady = true;
+      }
+      [this._setup] = await Promise.all([
+        this.hass.callWS({ type: "tempo_planner/setup/get" }),
+        this._loadSettings(),
+      ]);
+    } catch (err) {
+      this._error = err.message || String(err);
+      this._wizStep = null;
+    } finally {
+      this._wizBusy = false;
+    }
+  }
+
+  // Put aside or gone through: either way it no longer opens by itself.
+  async _closeWizard() {
+    const ids = new Set(WIZARD_STEPS.map((step) => step.id));
+    this._setDrafts = Object.fromEntries(Object.entries(this._setDrafts || {}).filter(([id]) => !ids.has(id)));
+    this._setErrors = Object.fromEntries(Object.entries(this._setErrors || {}).filter(([id]) => !ids.has(id)));
+    this._wizStep = null;
+    this._draft = null;
+    this._template = null;
+    try {
+      await this.hass.callWS({ type: "tempo_planner/setup/finish" });
+    } catch (err) {
+      this._error = err.message || String(err);
+    }
+  }
+
+  _wizardGo(index) {
+    this._draft = null;
+    this._template = null;
+    this._wizStep = index;
+    const card = WIZARD_STEPS[index];
+    if (!(card.id in (this._wizMarks || {}))) this._wizardPrefill(card);
+    this.shadowRoot.querySelector(".content")?.scrollIntoView({ block: "start" });
+  }
+
+  // The step's draft, filled in with what the integrations suggest for what is still unset.
+  _wizardPrefill(card) {
+    const suggestions = this._setup?.suggestions || {};
+    const unset = new Set(this._setup?.unset || []);
+    const keys = [...(card.keys || []), ...(card.group?.keys || [])];
+    const marks = new Set();
+    const options = Object.fromEntries(keys.map((key) => [key, this._settings.values[key]]));
+    for (const key of keys) {
+      if (key in suggestions && unset.has(key)) {
+        options[key] = suggestions[key];
+        marks.add(key);
+      }
+    }
+    const current =
+      card.extra === "power" ? this._powerSettings() : card.extra === "heating" ? this._heatingSettings() : {};
+    const extra = {};
+    for (const key of WIZARD_EXTRAS[card.extra] || []) {
+      if (key in suggestions && !current[key]) {
+        extra[key] = suggestions[key];
+        marks.add(key);
+      }
+    }
+    this._wizMarks = { ...this._wizMarks, [card.id]: marks };
+    if (!marks.size) return;
+    const draft = {};
+    if (keys.some((key) => marks.has(key))) draft.options = options;
+    if (Object.keys(extra).length) draft.extra = extra;
+    this._setDrafts = { ...this._setDrafts, [card.id]: draft };
+  }
+
+  _wizardSkip(card) {
+    const { [card.id]: _, ...rest } = this._setDrafts || {};
+    this._setDrafts = rest;
+    this._setErrors = { ...this._setErrors, [card.id]: null };
+    this._wizardGo(this._wizStep + 1);
+  }
+
+  // Saved as its card would be: a choice refused keeps the step open, with why.
+  async _wizardNext(card) {
+    if (await this._saveSettingsCard(card)) this._wizardGo(this._wizStep + 1);
+  }
+
+  _wizardNav(card) {
+    const index = this._wizStep;
+    const last = WIZARD_STEPS.length - 1;
+    const busy = this._setSaving === card.id || this._wizBusy;
+    // An appliance being edited is saved or cancelled first.
+    const held = busy || !!this._draft;
+    let forward;
+    if (index === 0) {
+      forward = html`<button @click=${() => this._closeWizard()}>${this._t("wizard_later")}</button>
+        <button class="primary" @click=${() => this._wizardGo(1)}>${this._t("wizard_start")}</button>`;
+    } else if (index === last) {
+      forward = html`<button class="primary" @click=${() => this._closeWizard()}>${this._t("wizard_finish")}</button>`;
+    } else {
+      forward = html`<button ?disabled=${held} @click=${() => this._wizardSkip(card)}>${this._t("wizard_skip")}</button>
+        <button class="primary" ?disabled=${held} @click=${() => this._wizardNext(card)}>
+          ${busy ? "…" : this._t("wizard_next")}
+        </button>`;
+    }
+    return html`<div class="actions wizard-nav">
+      ${index > 0
+        ? html`<button ?disabled=${held} @click=${() => this._wizardGo(index - 1)}>${this._t("wizard_back")}</button>`
+        : nothing}
+      <span class="spacer"></span>
+      ${forward}
+    </div>`;
+  }
+
+  _renderWizard() {
+    if (this._wizBusy || !this._settings || !this._formsReady) return html`<div class="loading">…</div>`;
+    const index = this._wizStep;
+    const card = WIZARD_STEPS[index];
+    const nav = this._wizardNav(card);
+    const marks = this._wizMarks?.[card.id]?.size || 0;
+    let body;
+    if (card.id === "welcome") body = this._renderWizardWelcome(card, nav);
+    else if (card.id === "summary") body = this._renderWizardSummary(card, nav);
+    else if (card.appliances) body = this._renderWizardAppliances(card, nav);
+    else body = this._renderSettingsCard(card, nav);
+    return html`<div class="wizard">
+      <div class="wizard-head">
+        <h1>${this._t("wizard_title")}</h1>
+        <span class="muted">${this._t("wizard_step", { n: index + 1, total: WIZARD_STEPS.length })}</span>
+        <button class="link" @click=${() => this._closeWizard()}>${this._t("wizard_quit")}</button>
+      </div>
+      <ol class="wizard-steps">
+        ${WIZARD_STEPS.map(
+          (step, i) => html`<li class=${i === index ? "active" : i < index ? "done" : ""} title=${this._t(step.title)}>
+            <ha-icon icon=${step.icon}></ha-icon>
+          </li>`,
+        )}
+      </ol>
+      ${marks ? html`<div class="banner info">${this._t("wizard_prefilled", { count: marks })}</div>` : nothing}
+      ${body}
+    </div>`;
+  }
+
+  _renderWizardWelcome(card, nav) {
+    return html`<div class="card settings-card">
+      <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(card.title)}</h2>
+      <p>${this._t(card.help)}</p>
+      <ul class="wizard-list">
+        ${WIZARD_STEPS.slice(1, -1).map(
+          (step) => html`<li><ha-icon icon=${step.icon}></ha-icon> ${this._t(step.title)}</li>`,
+        )}
+      </ul>
+      <p class="muted">${this._t("wizard_welcome_skip")}</p>
+      ${nav}
+    </div>`;
+  }
+
+  // The appliances so far, and a model to start the next one from.
+  _renderWizardAppliances(card, nav) {
+    const appliances = this._snapshot.appliances;
+    return html`<div class="card settings-card">
+      <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(card.title)}</h2>
+      <p class="muted">${this._t(card.help)}</p>
+      ${appliances.length
+        ? html`<ul class="wizard-list">
+            ${appliances.map(
+              (a) => html`<li>
+                <ha-icon icon="mdi:check"></ha-icon> ${a.name}
+                <span class="muted">${this._t(`behaviour_${a.behaviour}`)}</span>
+              </li>`,
+            )}
+          </ul>`
+        : nothing}
+      ${this._draft
+        ? this._renderEditor()
+        : html`<div class="templates">
+            ${TEMPLATES.map(
+              (template) => html`<button class="template" @click=${() => this._fromTemplate(template)}>
+                <ha-icon icon=${template.icon}></ha-icon>
+                <span>
+                  <strong>${this._t(`template_${template.id}`)}</strong>
+                  <span class="muted">${this._t(`template_${template.id}_help`)}</span>
+                </span>
+              </button>`,
+            )}
+          </div>`}
+      ${nav}
+    </div>`;
+  }
+
+  async _fromTemplate(template) {
+    // Heating and hot water are named so; anything else after its entity.
+    const name = template.prefer ? this._t(`template_${template.id}`) : "";
+    await this._edit({ ...template.draft, name });
+    this._template = template;
+  }
+
+  // Where the house stands now, and what only says what it would do.
+  _renderWizardSummary(card, nav) {
+    const values = this._settings.values;
+    const { appliances, power, heating } = this._snapshot;
+    const hhmm = (value) => String(value || "").slice(0, 5);
+    const mode = (enabled, act) => this._t(!enabled ? "summary_off" : act ? "summary_act" : "summary_observe");
+    const rows = [
+      [
+        "mdi:calendar-star",
+        "wizard_tempo",
+        values.tomorrow_color_entity
+          ? this._t("summary_colors_entity", { name: this._entityName(values.tomorrow_color_entity) })
+          : this._t("summary_colors_rte"),
+      ],
+      [
+        "mdi:file-sign",
+        "wizard_contract",
+        this._t("summary_contract", {
+          start: hhmm(values.offpeak_start),
+          end: hhmm(values.offpeak_end),
+          kva: this._kw(values.max_power_kw),
+        }),
+      ],
+      ["mdi:power-plug", "wizard_appliances", this._t("summary_appliances", { count: appliances.length })],
+      [
+        "mdi:home-battery",
+        "wizard_battery",
+        values.battery_soc_entity ? this._entityName(values.battery_soc_entity) : this._t("summary_none"),
+      ],
+      ["mdi:home-lightning-bolt", "summary_shedding", this._t(power.enabled ? "summary_on" : "summary_off")],
+      ["mdi:battery-arrow-up", "summary_early", mode(power.early_enabled, power.early_act)],
+      ["mdi:school-outline", "summary_learning", this._t(heating?.enabled ? "summary_on" : "summary_off")],
+      [
+        "mdi:radiator",
+        "summary_preheat",
+        mode(heating?.enabled && heating?.preheat_enabled, heating?.preheat_act),
+      ],
+    ];
+    return html`<div class="card settings-card">
+      <h2><ha-icon icon=${card.icon}></ha-icon> ${this._t(card.title)}</h2>
+      <table class="wizard-summary">
+        ${rows.map(
+          ([icon, title, value]) => html`<tr>
+            <td><ha-icon icon=${icon}></ha-icon></td>
+            <th>${this._t(title)}</th>
+            <td>${value}</td>
+          </tr>`,
+        )}
+      </table>
+      <p class="muted">${this._t(card.help)}</p>
+      ${nav}
+    </div>`;
   }
 
   // --- Announcements -----------------------------------------------------
@@ -6604,6 +7098,111 @@ class TempoPlannerPanel extends LitElement {
     .banner.error {
       background: rgba(219, 68, 55, 0.12);
       color: var(--error-color, #db4437);
+    }
+    .banner.info {
+      background: rgba(3, 169, 244, 0.12);
+      color: var(--primary-text-color);
+    }
+    .settings-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .settings-head button,
+    .template {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .wizard {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .wizard-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .wizard-head h1 {
+      margin: 0;
+      font-size: 1.4em;
+      flex: 1;
+    }
+    .wizard-steps {
+      display: flex;
+      gap: 6px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .wizard-steps li {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      padding: 6px 0;
+      border-bottom: 3px solid var(--divider-color);
+      color: var(--secondary-text-color);
+    }
+    .wizard-steps li.done {
+      border-color: var(--primary-color);
+    }
+    .wizard-steps li.active {
+      border-color: var(--primary-color);
+      color: var(--primary-color);
+    }
+    .wizard-list {
+      list-style: none;
+      padding: 0;
+      margin: 8px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wizard-list li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .wizard-nav .spacer {
+      flex: 1;
+    }
+    .templates {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .template {
+      text-align: start;
+      padding: 12px;
+    }
+    .template > span {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .wizard .editor {
+      box-shadow: none;
+      border: 1px solid var(--divider-color);
+    }
+    .wizard-summary {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    .wizard-summary th,
+    .wizard-summary td {
+      text-align: start;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--divider-color);
+    }
+    .wizard-summary th {
+      font-weight: 500;
     }
     .banner.warning {
       background: rgba(255, 166, 0, 0.14);
