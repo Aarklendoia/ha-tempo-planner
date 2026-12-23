@@ -7000,6 +7000,11 @@ class TempoPlannerPanel extends LitElement {
     .entity.picked {
       margin: 4px 0 16px;
     }
+    /* Two forms in a row, no entity picked yet between them. */
+    .editor ha-form + ha-form {
+      display: block;
+      margin-top: 16px;
+    }
     .appliance.disabled .grow {
       opacity: 0.6;
     }
