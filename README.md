@@ -42,6 +42,16 @@ Les [annonces](#annonces) de la couleur de demain se règlent dès maintenant.
 
 ### 2. Donner vos entités : un plan précis, qui observe
 
+À la première ouverture du panneau, un **assistant de configuration** vous
+guide : couleurs Tempo, contrat, équipements à délester (à partir de modèles :
+chauffage, eau chaude, prise, autre), batterie, délestage, chauffage, puis un
+résumé. Il pré-remplit ce qu'il reconnaît dans vos intégrations (Jour Tempo,
+RTE Tempo, Tarif EDF, Teleinfo, la batterie du tableau de bord Énergie, la
+météo, Forecast.Solar…), à vérifier. Chaque étape s'enregistre comme la carte
+correspondante des réglages, refuse les choix incohérents de la même façon, et
+peut être passée. La reprise anticipée et la préchauffe y démarrent en
+observation. L'onglet *Réglages* le relance à tout moment.
+
 Dans l'onglet *Réglages* du panneau, indiquez ce que vous avez, tout est
 facultatif : niveaux de la batterie et de la voiture, prévision solaire,
 compteur d'énergie de la maison, tarifs, prévision météo. Le planificateur en
@@ -757,7 +767,9 @@ tête de son journal des modifications, comme changement incompatible.
 **Quick start**: install it (below), add the integration and leave the colours
 empty: they are read from RTE without any account, and the panel shows them
 with the days left and a calendar. Then give the *Settings* tab what you have
-(battery and car levels, solar forecast, house meter, prices, weather): the plan
+(battery and car levels, solar forecast, house meter, prices, weather), or let
+the setup wizard that opens with the panel the first time walk you through it,
+filled in with what it recognises in your integrations: the plan
 is exposed as sensors and only observes, and the *Plan reliability* card of the
 *Now* tab tells after a week or two how right it was. Only then hand it
 appliances to shed, the battery's grid charge or the dishwasher's delayed start.

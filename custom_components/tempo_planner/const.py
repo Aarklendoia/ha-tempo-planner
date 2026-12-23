@@ -12,6 +12,7 @@ STORE_DISHWASHER = "dishwasher"
 STORE_RTE = "rte"
 STORE_APPLIANCES = "appliances"
 STORE_HEATING = "heating"
+STORE_SETUP = "setup"
 STORES = (
     STORE_COORDINATOR,
     STORE_ANNOUNCEMENTS,
@@ -20,6 +21,7 @@ STORES = (
     STORE_RTE,
     STORE_APPLIANCES,
     STORE_HEATING,
+    STORE_SETUP,
 )
 
 

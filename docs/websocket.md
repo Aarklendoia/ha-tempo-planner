@@ -25,6 +25,12 @@ aussi ailleurs :
   l'apprentissage de la maison et la préchauffe ; l'instantané donne sous
   `heating` ces réglages, le modèle appris (`model`) et la préchauffe de la
   nuit (`preheat_status`) ;
+- `tempo_planner/setup/get` : l'assistant de configuration, s'il reste à
+  faire (`pending`, aussi dans l'instantané sous `setup_pending`), s'il a été
+  terminé ou mis de côté (`done`), les réglages encore à leur valeur par défaut
+  (`unset`) et ce que les intégrations suggèrent (`suggestions`, par clé des
+  réglages, plus `power_entity`, `house_entity` et `outdoor_entity`), et
+  `tempo_planner/setup/finish` : il ne s'ouvre plus de lui-même ;
 - `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,
   `notify_colors`, `notify_targets`, `voice_enabled`, `voice_colors`,
   `voice_time`, `tts_entity`, `media_players`, `voice_only_home`,

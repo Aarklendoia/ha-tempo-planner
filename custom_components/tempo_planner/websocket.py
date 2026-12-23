@@ -22,6 +22,7 @@ from .heating import HeatingSettings
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Plan
 from .power_history import async_power_history
+from .setup_wizard import async_suggestions, configured
 from .shedding import Appliance, Behaviour, Hours, problems
 from .usages import Family, to_keep
 
@@ -165,6 +166,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_settings_save)
     websocket_api.async_register_command(hass, ws_families_get)
     websocket_api.async_register_command(hass, ws_families_save)
+    websocket_api.async_register_command(hass, ws_setup_get)
+    websocket_api.async_register_command(hass, ws_setup_finish)
 
 
 def _coordinator(hass: HomeAssistant) -> TempoPlannerCoordinator | None:
@@ -274,7 +277,19 @@ def snapshot(coordinator: TempoPlannerCoordinator, admin: bool = True) -> dict[s
         "heating": coordinator.heating.to_dict(),
         # How the plan did: the colours forecast, the peak hours, the last night.
         "reliability": reliability(plan),
+        # The wizard opens by itself on a house left to set up.
+        **({"setup_pending": setup_pending(coordinator)} if admin else {}),
     }
+
+
+def setup_pending(coordinator: TempoPlannerCoordinator) -> bool:
+    return coordinator.setup.pending(
+        lambda: configured(
+            entry_config(coordinator.config_entry),
+            len(coordinator.shedder.appliances),
+            coordinator.shedder.power.power_entity,
+        )
+    )
 
 
 def _not_loaded(connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -666,3 +681,43 @@ async def ws_families_save(
         entry, options={**entry.options, const.CONF_FAMILIES: kept}
     )
     connection.send_result(msg["id"], {"devices": await async_device_families(hass, coordinator)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "tempo_planner/setup/get"})
+@websocket_api.async_response
+async def ws_setup_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Whether the wizard is still to do, and the entities it recognises."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "pending": setup_pending(coordinator),
+            "done": coordinator.setup.done,
+            "suggestions": await async_suggestions(hass),
+            # The settings left to their default: a suggestion may fill them.
+            "unset": [
+                str(key)
+                for key in config_schema().schema
+                if entry_config(coordinator.config_entry).get(str(key)) in (None, "")
+            ],
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "tempo_planner/setup/finish"})
+@websocket_api.async_response
+async def ws_setup_finish(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The wizard gone through, or put aside: it opens only on demand from now on."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    await coordinator.setup.async_finish()
+    connection.send_result(msg["id"], {"done": True})
