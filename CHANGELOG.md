@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.45.0...v0.46.0) (2026-12-23)
+
+
+### Features
+
+* learn the house each night, and preheat before a shed day ([#227](https://github.com/Aarklendoia/ha-tempo-planner/issues/227)) ([0ce19b7](https://github.com/Aarklendoia/ha-tempo-planner/commit/0ce19b79f73904e4c9af902ee23182b0ff65a3a3))
+
 ## [0.45.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.44.0...v0.45.0) (2026-12-23)
 
 
