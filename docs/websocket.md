@@ -19,6 +19,12 @@ aussi ailleurs :
 - `tempo_planner/power/save` avec `power` : le délestage en puissance, et la reprise anticipée sur batterie (`early_*`) ;
 - `tempo_planner/dishwasher/save` avec `dishwasher` (`enabled`,
   `trigger_entity`, `delay_entity`) : le départ différé du lave-vaisselle ;
+- `tempo_planner/heating/save` avec `heating` (`enabled`, `indoor_entities`,
+  `outdoor_entity`, `appliance_id`, `floor_c`, `preheat_enabled`,
+  `preheat_act`, `preheat_entities`, `preheat_max_c`, `preheat_not_before`) :
+  l'apprentissage de la maison et la préchauffe ; l'instantané donne sous
+  `heating` ces réglages, le modèle appris (`model`) et la préchauffe de la
+  nuit (`preheat_status`) ;
 - `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,
   `notify_colors`, `notify_targets`, `voice_enabled`, `voice_colors`,
   `voice_time`, `tts_entity`, `media_players`, `voice_only_home`,

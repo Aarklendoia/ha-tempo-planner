@@ -33,6 +33,7 @@ from .coordinator import (
 )
 from .dishwasher import DishwasherStart
 from .energy_history import async_day_summary
+from .heating import Heating
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color
 from .pp import PpCoordinator
@@ -89,6 +90,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         hass, entry.entry_id, coordinator.settings, lambda: coordinator.data
     )
     await coordinator.dishwasher.async_load()
+    coordinator.heating = Heating(
+        hass,
+        entry.entry_id,
+        coordinator.settings,
+        coordinator.shedder,
+        coordinator.forecast_temperature,
+    )
+    await coordinator.heating.async_load()
     coordinator.battery_charge = BatteryCharge(
         hass,
         coordinator.settings,
@@ -138,6 +147,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TempoPlannerConfigEntry)
         issues.resolve(hass, issues.RTE_FORECAST)
     await coordinator.dishwasher.async_start()
     entry.async_on_unload(coordinator.dishwasher.async_stop)
+    # The house learnt each night; the heating preheated before a shed day.
+    await coordinator.heating.async_start()
+    entry.async_on_unload(coordinator.heating.async_stop)
     # The battery's grid charge, driven when an entity is set for it.
     coordinator.battery_charge.async_start()
     entry.async_on_unload(coordinator.battery_charge.async_stop)

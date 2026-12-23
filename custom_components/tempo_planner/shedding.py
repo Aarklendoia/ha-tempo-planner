@@ -529,15 +529,19 @@ def early_return_step(
     settings: PowerSettings,
     candidates: list[EarlyCandidate],
     timers: dict[str, EarlyTimers],
+    base_kwh: float | None = None,
 ) -> EarlyDecision:
     """What to bring back early, or shed again, now.
 
     `candidates` comes in the order to bring them back (the most wanted first);
     `base_kw` is what the house draws without the appliances brought back, and
-    `house_kw` with them. One appliance moves at a time. `timers` is updated in
+    `house_kw` with them. `base_kwh`, when known (learnt from the evenings
+    before), is what the house will use until then without them, instead of
+    `base_kw` all along. One appliance moves at a time. `timers` is updated in
     place.
     """
     hours = max(0.0, (until - now).total_seconds() / 3600)
+    base = base_kwh if base_kwh is not None else base_kw * hours
     back = [c for c in candidates if c.back]
     back_kw = sum(c.kw for c in back)
     for c in candidates:
@@ -547,7 +551,7 @@ def early_return_step(
     # (it is the leeway that keeps them from coming and going).
     if back:
         last = timers[back[-1].appliance_id]
-        short = usable - (base_kw + back_kw) * hours < 0
+        short = usable - base - back_kw * hours < 0
         last.short = (last.short or now) if short else None
         over = grid_kw is not None and grid_kw > settings.early_grid_kw
         last.grid = (last.grid or now) if over else None
@@ -559,12 +563,12 @@ def early_return_step(
 
     waiting = [c for c in candidates if not c.back and not c.done]
     if not waiting:
-        surplus = usable - (base_kw + back_kw) * hours - settings.early_margin_kwh
+        surplus = usable - base - back_kw * hours - settings.early_margin_kwh
         return EarlyDecision(surplus_kwh=round(surplus, 2) if back else None)
     nxt = waiting[0]
     for c in waiting[1:]:
         timers[c.appliance_id].covered = None
-    surplus = usable - (base_kw + back_kw + nxt.kw) * hours - settings.early_margin_kwh
+    surplus = usable - base - (back_kw + nxt.kw) * hours - settings.early_margin_kwh
     # Through the inverter, with what the house draws already.
     fits = house_kw + nxt.kw <= inverter_kw
     timer = timers[nxt.appliance_id]

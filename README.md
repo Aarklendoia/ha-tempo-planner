@@ -297,6 +297,37 @@ prioritaire d'abord. Il faut le niveau de la batterie (carte *Batterie*) et la
 elle aurait relancé chaque appareil ; cochez *Piloter les appareils* une fois
 rassuré.
 
+**Apprentissage de la maison et préchauffe** (facultatif, carte *Chauffage* de
+l'onglet *Réglages*) : chaque nuit, Tempo Planner relit la veille dans les
+statistiques à 5 minutes de l'enregistreur (gardées dix jours ; la première
+nuit, il relit tous ces jours). Il lui faut les capteurs de température des
+pièces (leur moyenne), la température extérieure, le chauffage parmi les
+appareils avec son capteur de puissance, et la *puissance de la maison*. Il en
+tire, sans modèle des murs, des moyennes glissantes des dernières mesures :
+
+- à quelle vitesse la maison refroidit, chauffage à l'arrêt deux heures au
+  moins, pour chaque degré d'écart avec l'extérieur (la première demi-heure et
+  les moments où elle se réchauffe seule, au soleil, sont écartés) ;
+- à quelle vitesse elle remonte quand le chauffage relance (+1 °C au moins en
+  90 min), ce que le chauffage tire alors (selon la température extérieure) et
+  les kWh par °C gagné ;
+- la consommation de fond du soir, heure par heure, de 17 h à 22 h (la maison
+  moins les appareils qui ont un capteur).
+
+Les mesures atypiques (un soir de fête, un après-midi de soleil) sont écartées,
+et une valeur ne sert qu'à partir de 5 mesures. La **reprise anticipée** s'en
+sert alors à la place de la puissance déclarée du chauffage et de la
+consommation du moment (qui grimpe quand on cuisine). La **préchauffe** monte,
+la nuit d'avant un jour où le chauffage est délesté, les thermostats choisis à
+la consigne qui garde la maison au-dessus de son plancher (19 °C) jusqu'à 22 h,
+sans dépasser la consigne la plus haute (22 °C) ; elle démarre juste assez tôt
+pour l'atteindre à 6 h, jamais avant l'heure réglée (après la chauffe du
+ballon, par exemple), et remet les consignes à 6 h (sauf celles changées à la
+main entre-temps). Inutile un jour doux, elle ne démarre pas. Elle aussi
+**observe** d'abord : cochez *Piloter les thermostats* une fois rassuré. Pour
+que ses relances servent à l'apprentissage, montez les thermostats de toutes
+les pièces suivies.
+
 **Plannings par couleur** (facultatif, pas pour les alertes) : une entité
 `schedule` par couleur. Un jour de cette couleur, l'appareil est allumé (ou mis
 dans son mode normal, comme `Confort`) quand le planning s'active, et éteint (ou

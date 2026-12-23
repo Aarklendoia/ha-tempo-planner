@@ -18,6 +18,7 @@ from .config_flow import config_errors, config_schema, config_values, keep_secre
 from .coordinator import TempoPlannerCoordinator, entry_config
 from .dishwasher import DishwasherSettings
 from .energy_history import async_device_families, async_devices, async_energy_history
+from .heating import HeatingSettings
 from .load_shedding import LoadShedder, signal_update
 from .planner import Color, Plan
 from .power_history import async_power_history
@@ -93,6 +94,32 @@ _POWER = vol.Schema(
 )
 
 
+_CELSIUS = vol.All(vol.Coerce(float), vol.Range(min=5, max=30))
+
+_HEATING = vol.Schema(
+    {
+        vol.Optional("enabled", default=False): cv.boolean,
+        vol.Optional("indoor_entities", default=[]): [
+            vol.All(cv.entity_id, cv.entity_domain("sensor"))
+        ],
+        vol.Optional("outdoor_entity"): vol.Any(
+            None, vol.All(cv.entity_id, cv.entity_domain("sensor"))
+        ),
+        vol.Optional("appliance_id"): vol.Any(None, cv.string),
+        vol.Optional("floor_c", default=19.0): _CELSIUS,
+        vol.Optional("preheat_enabled", default=False): cv.boolean,
+        vol.Optional("preheat_act", default=False): cv.boolean,
+        vol.Optional("preheat_entities", default=[]): [
+            vol.All(cv.entity_id, cv.entity_domain("climate"))
+        ],
+        vol.Optional("preheat_max_c", default=22.0): _CELSIUS,
+        vol.Optional("preheat_not_before"): vol.Any(
+            None, vol.All(cv.time, lambda t: t.strftime("%H:%M"))
+        ),
+    }
+)
+
+
 # The test of the end-of-day notification, besides the announcement channels.
 SUMMARY = "summary"
 
@@ -133,6 +160,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_announcements_save)
     websocket_api.async_register_command(hass, ws_announcements_test)
     websocket_api.async_register_command(hass, ws_dishwasher_save)
+    websocket_api.async_register_command(hass, ws_heating_save)
     websocket_api.async_register_command(hass, ws_settings_get)
     websocket_api.async_register_command(hass, ws_settings_save)
     websocket_api.async_register_command(hass, ws_families_get)
@@ -242,6 +270,8 @@ def snapshot(coordinator: TempoPlannerCoordinator, admin: bool = True) -> dict[s
         **({"announcements": coordinator.announcer.settings.to_dict()} if admin else {}),
         "house": coordinator.house(),
         "dishwasher": coordinator.dishwasher.to_dict(),
+        # What the house taught, and tonight's preheat.
+        "heating": coordinator.heating.to_dict(),
         # How the plan did: the colours forecast, the peak hours, the last night.
         "reliability": reliability(plan),
     }
@@ -566,6 +596,33 @@ async def ws_dishwasher_save(
         return
     settings = await coordinator.dishwasher.async_save(data)
     connection.send_result(msg["id"], {"dishwasher": settings.to_dict()})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "tempo_planner/heating/save", vol.Required("heating"): dict}
+)
+@websocket_api.async_response
+async def ws_heating_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """What the house is learnt from, and the preheat before a shed day."""
+    if (coordinator := _coordinator(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    try:
+        data = _HEATING(msg["heating"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    found = HeatingSettings.from_dict(data).problems()
+    if (appliance := data.get("appliance_id")) and appliance not in coordinator.shedder.appliances:
+        found.append("unknown_appliance")
+    if found:
+        connection.send_error(msg["id"], "invalid_heating", ", ".join(found))
+        return
+    settings = await coordinator.heating.async_save(data)
+    connection.send_result(msg["id"], {"heating": settings.to_dict()})
 
 
 @websocket_api.require_admin
