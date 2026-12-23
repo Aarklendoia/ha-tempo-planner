@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.48.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.47.0...v0.48.0) (2026-12-23)
+
+
+### Features
+
+* say what the early return does in the wizard ([#233](https://github.com/Aarklendoia/ha-tempo-planner/issues/233)) ([3db60a7](https://github.com/Aarklendoia/ha-tempo-planner/commit/3db60a7b03285566fc3dff8378934d137296f78d))
+
+
+### Bug Fixes
+
+* the wizard's subscribed power, and the appliance editor's spacing ([#231](https://github.com/Aarklendoia/ha-tempo-planner/issues/231)) ([3ff8d74](https://github.com/Aarklendoia/ha-tempo-planner/commit/3ff8d7427037197bbb000f3f313385b768cb6255))
+
 ## [0.47.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.46.0...v0.47.0) (2026-12-23)
 
 
