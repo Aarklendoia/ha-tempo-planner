@@ -16,7 +16,7 @@ aussi ailleurs :
   `colors`, `hours` : `peak`/`day`, `notify` comme `notify.mobile_app_phone`,
   `priority`, `power_entity`, `power_kw`, `enabled` ; avec son `id` pour le
   modifier) et `tempo_planner/appliances/delete` avec un `appliance_id` ;
-- `tempo_planner/power/save` avec `power` : le délestage en puissance ;
+- `tempo_planner/power/save` avec `power` : le délestage en puissance, et la reprise anticipée sur batterie (`early_*`) ;
 - `tempo_planner/dishwasher/save` avec `dishwasher` (`enabled`,
   `trigger_entity`, `delay_entity`) : le départ différé du lave-vaisselle ;
 - `tempo_planner/announcements/save` avec `announcements` (`notify_enabled`,

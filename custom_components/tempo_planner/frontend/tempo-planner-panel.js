@@ -99,6 +99,11 @@ const TEXTS = {
     field_keep_at: "Low at or under",
     keep: "not shed at {entity} ≤ {value}",
     kept: "Handed back (low)",
+    field_early_return: "Early return on the battery: back before the end of the peak hours once the battery covers it",
+    field_early_kw: "What it draws once back (kW; its power otherwise)",
+    early_detail: "early return",
+    early_back: "Back on the battery",
+    early_done: "battery too low",
     power_now: "Drawn from the grid",
     power_off: "Load shedding by power is off.",
     power_no_reading: "No reading from the power sensor.",
@@ -151,6 +156,17 @@ const TEXTS = {
     field_white_offpeak: "White, off-peak hours (kW)",
     field_red_peak: "Red, peak hours (kW)",
     field_red_offpeak: "Red, off-peak hours (kW)",
+    field_early: "Early return on the battery (red evenings)",
+    field_early_enabled: "Early return on the battery",
+    field_early_act: "Drive the appliances (otherwise it only tells what it would do)",
+    field_early_from: "Not before",
+    field_early_margin_kwh: "Margin kept in the battery (kWh)",
+    field_early_grid_kw: "Shed again above this grid draw (kW)",
+    field_early_grid_delay_s: "…or when the battery no longer covers it, for (s)",
+    field_early_confirm_s: "Covered for this long before bringing one back (s)",
+    early_status_surplus: "Early return: {surplus} kWh left at the end of the peak hours with {name}.",
+    early_status_would: "Observation: {name} would have come back at {time}.",
+    early_status_missing: "Early return: the battery level or the house power can't be read.",
     saved: "Saved.",
     chart_title: "Power",
     chart_hours: "{hours} h",
@@ -442,6 +458,11 @@ const TEXTS = {
     field_keep_at: "Bas à partir de (inclus)",
     keep: "pas délesté à {entity} ≤ {value}",
     kept: "Rendu (réserve basse)",
+    field_early_return: "Reprise anticipée sur batterie : relancé avant la fin des heures pleines quand la batterie le couvre",
+    field_early_kw: "Ce qu'il tire une fois relancé (kW ; sa puissance sinon)",
+    early_detail: "reprise anticipée",
+    early_back: "Repris sur batterie",
+    early_done: "batterie trop basse",
     power_now: "Tiré du réseau",
     power_off: "Le délestage en puissance est désactivé.",
     power_no_reading: "Aucune mesure du capteur de puissance.",
@@ -495,6 +516,17 @@ const TEXTS = {
     field_white_offpeak: "Blanc, heures creuses (kW)",
     field_red_peak: "Rouge, heures pleines (kW)",
     field_red_offpeak: "Rouge, heures creuses (kW)",
+    field_early: "Reprise anticipée sur batterie (soirs rouges)",
+    field_early_enabled: "Reprise anticipée sur batterie",
+    field_early_act: "Piloter les appareils (sinon, elle dit seulement ce qu'elle ferait)",
+    field_early_from: "Pas avant",
+    field_early_margin_kwh: "Marge gardée dans la batterie (kWh)",
+    field_early_grid_kw: "Redélester au-delà de ce soutirage réseau (kW)",
+    field_early_grid_delay_s: "…ou quand la batterie ne le couvre plus, pendant (s)",
+    field_early_confirm_s: "Couvert pendant cette durée avant de relancer (s)",
+    early_status_surplus: "Reprise anticipée : {surplus} kWh restants à la fin des heures pleines avec {name}.",
+    early_status_would: "Observation : {name} aurait été relancé à {time}.",
+    early_status_missing: "Reprise anticipée : niveau de la batterie ou puissance de la maison illisible.",
     saved: "Enregistré.",
     chart_title: "Consommation",
     chart_hours: "{hours} h",
@@ -1217,6 +1249,8 @@ const EMPTY = {
   hard_only: false,
   keep_entity: null,
   keep_at: null,
+  early_return: false,
+  early_kw: null,
   schedule_blue: null,
   schedule_white: null,
   schedule_red: null,
@@ -4107,6 +4141,7 @@ class TempoPlannerPanel extends LitElement {
     ];
     const scheduled = COLORS.filter((c) => a[`schedule_${c}`]);
     if (a.hard_only) details.push(this._t("hard_only"));
+    if (a.early_return) details.push(this._t("early_detail"));
     if (a.keep_entity) {
       details.push(
         this._t("keep", { entity: this._entityName(a.keep_entity), value: a.keep_at }),
@@ -4125,11 +4160,12 @@ class TempoPlannerPanel extends LitElement {
               ${a.name}
               ${a.status.shed
                 ? html`<span class="badge"
-                    >${this._t("shed")} · ${this._t("until", { time: this._time(a.status.until) })}</span
+                    >${this._t("shed")}${a.status.early_done ? ` · ${this._t("early_done")}` : ""} ·
+                    ${this._t("until", { time: this._time(a.status.until) })}</span
                   >`
                 : a.status.kept_until
                   ? html`<span class="badge quiet"
-                      >${this._t("kept")} ·
+                      >${this._t(a.status.early_back ? "early_back" : "kept")} ·
                       ${this._t("until", { time: this._time(a.status.kept_until) })}</span
                     >`
                   : a.status.watched
@@ -4303,6 +4339,11 @@ class TempoPlannerPanel extends LitElement {
       { name: "hard_only", selector: { boolean: {} } },
       { name: "keep_entity", selector: { entity: { domain: ["sensor", "number", "input_number"] } } },
       { name: "keep_at", selector: { number: { step: "any", mode: "box" } } },
+      { name: "early_return", selector: { boolean: {} } },
+      {
+        name: "early_kw",
+        selector: { number: { min: 0, max: 50, step: 0.1, mode: "box", unit_of_measurement: "kW" } },
+      },
       { name: "enabled", selector: { boolean: {} } },
     );
     return schema;
@@ -4450,7 +4491,7 @@ class TempoPlannerPanel extends LitElement {
   }
 
   _powerSettings() {
-    const { power_kw, level, soft_limit_now, hard_limit_now, ...settings } = this._snapshot.power;
+    const { power_kw, level, soft_limit_now, hard_limit_now, early, ...settings } = this._snapshot.power;
     return settings;
   }
 
@@ -4585,7 +4626,42 @@ class TempoPlannerPanel extends LitElement {
       { name: "soft_delay_s", selector: seconds },
       { name: "hard_delay_s", selector: seconds },
       { name: "restore_delay_s", selector: seconds },
+      {
+        name: "early",
+        type: "expandable",
+        flatten: true,
+        title: this._t("field_early"),
+        schema: [
+          { name: "early_enabled", selector: { boolean: {} } },
+          { name: "early_act", selector: { boolean: {} } },
+          { name: "early_from", selector: { time: {} } },
+          {
+            name: "early_margin_kwh",
+            selector: { number: { min: 0, max: 50, step: 0.1, mode: "box", unit_of_measurement: "kWh" } },
+          },
+          { name: "early_grid_kw", selector: kw },
+          { name: "early_grid_delay_s", selector: seconds },
+          { name: "early_confirm_s", selector: seconds },
+        ],
+      },
     ];
+  }
+
+  // What the early return weighed last, or would have done while observing.
+  _renderEarlyStatus() {
+    const early = this._snapshot.power?.early;
+    if (!early || !early.at) return nothing;
+    const name = (id) => this._snapshot.appliances.find((a) => a.id === id)?.name || id;
+    const lines = Object.entries(early.would || {}).map(([id, at]) =>
+      this._t("early_status_would", { name: name(id), time: this._time(at) }),
+    );
+    if (early.missing) lines.push(this._t("early_status_missing"));
+    else if (early.surplus_kwh !== null && early.surplus_kwh !== undefined && early.next) {
+      lines.push(
+        this._t("early_status_surplus", { surplus: early.surplus_kwh.toFixed(1), name: name(early.next) }),
+      );
+    }
+    return lines.length ? html`${lines.map((l) => html`<p class="muted">${l}</p>`)}` : nothing;
   }
 
   // --- Settings -------------------------------------------------------------
@@ -4781,6 +4857,7 @@ class TempoPlannerPanel extends LitElement {
         .computeLabel=${(field) => this._t(POWER_LABELS[field.name] || `field_${field.name}`)}
         @value-changed=${(ev) => change("extra", ev.detail.value)}
       ></ha-form>
+      ${this._renderEarlyStatus()}
     `;
   }
 

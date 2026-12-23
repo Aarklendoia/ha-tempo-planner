@@ -7,11 +7,15 @@ from custom_components.tempo_planner.planner import Color
 from custom_components.tempo_planner.shedding import (
     Appliance,
     Behaviour,
+    EarlyCandidate,
     Hours,
+    PowerSettings,
+    early_return_step,
     is_running,
     needs_keeping,
     problems,
     tariff_until,
+    usable_kwh,
 )
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -358,3 +362,96 @@ def test_keep_needs_both_fields():
     half = Appliance.from_dict({**WATER.to_dict(), "keep_at": None})
     assert problems(half) == ["keep_incomplete"]
     assert Appliance.from_dict(WATER.to_dict()) == WATER
+
+
+# --- Early return on the battery ---------------------------------------------
+
+EARLY = PowerSettings(early_enabled=True, early_act=True)
+HEATING = EarlyCandidate("heating", 2.2)
+
+
+def early(now, soc, base, *candidates, house=None, grid=0.0, timers=None, settings=EARLY):
+    return early_return_step(
+        now,
+        at(22, 22),
+        usable_kwh(soc, 10, 5),
+        base,
+        base if house is None else house,
+        grid,
+        6.0,
+        settings,
+        list(candidates) or [HEATING],
+        {} if timers is None else timers,
+    )
+
+
+def test_usable_above_the_reserve():
+    assert usable_kwh(54, 10, 5) == 4.9
+    assert usable_kwh(3, 10, 5) == 0
+
+
+def test_the_evening_of_22_december_replayed():
+    """Heating at 2.2 kW on top of 0.6 kW, 1 kWh of margin: what the battery held."""
+    # 18:00, 75 %: 7 kWh, but 4 hours at 2.8 kW need 11.2.
+    assert early(at(22, 18), 75, 0.6).surplus_kwh == -5.2
+    # 20:30, 54 %: 4.9 kWh against 4.2, short of the margin.
+    assert early(at(22, 20, 30), 54, 0.6).release == ()
+    # 21:00, 47 %: 4.2 kWh against 2.8, the margin kept: covered.
+    timers: dict = {}
+    covered = early(at(22, 21), 47, 0.6, timers=timers)
+    assert covered.surplus_kwh == 0.4
+    assert covered.release == ()
+    # Back once covered for ten minutes.
+    assert early(at(22, 21, 10), 46, 0.6, timers=timers).release == ("heating",)
+
+
+def test_back_only_once_covered_long_enough():
+    timers: dict = {}
+    assert early(at(22, 21), 60, 0.6, timers=timers).release == ()
+    # Short for a moment: the ten minutes start again.
+    assert early(at(22, 21, 5), 20, 0.6, timers=timers).release == ()
+    assert early(at(22, 21, 12), 60, 0.6, timers=timers).release == ()
+    assert early(at(22, 21, 22), 60, 0.6, timers=timers).release == ("heating",)
+
+
+def test_shed_again_when_the_battery_no_longer_covers_it():
+    back = EarlyCandidate("heating", 2.2, back=True)
+    timers: dict = {}
+    # 1 hour left: 2.8 kWh needed, 3.0 left. The margin is gone but it still holds.
+    assert early(at(22, 21), 35, 0.6, back, timers=timers).shed == ()
+    # Short now, but for five minutes before it is shed again.
+    assert early(at(22, 21, 1), 30, 0.6, back, timers=timers).shed == ()
+    assert early(at(22, 21, 6), 29, 0.6, back, timers=timers).shed == ("heating",)
+
+
+def test_shed_again_when_the_house_draws_from_the_grid():
+    back = EarlyCandidate("heating", 2.2, back=True)
+    timers: dict = {}
+    assert early(at(22, 21), 80, 0.6, back, grid=1.2, timers=timers).shed == ()
+    assert early(at(22, 21, 5), 80, 0.6, back, grid=1.2, timers=timers).shed == ("heating",)
+
+
+def test_never_back_twice_in_an_evening():
+    done = EarlyCandidate("heating", 2.2, done=True)
+    assert early(at(22, 21), 100, 0.6, done).release == ()
+
+
+def test_the_most_wanted_first_one_at_a_time():
+    heating = EarlyCandidate("heating", 2.2)
+    towel = EarlyCandidate("towel", 0.5)
+    timers: dict = {}
+    first = early(at(22, 20), 100, 0.6, heating, towel, timers=timers)
+    assert first.next_id == "heating"
+    assert early(at(22, 20, 10), 100, 0.6, heating, towel, timers=timers).release == ("heating",)
+    # The heating back counts in what the towel rail needs.
+    heating = EarlyCandidate("heating", 2.2, back=True)
+    nxt = early(at(22, 20, 11), 100, 0.6, heating, towel, house=2.8, timers=timers)
+    assert nxt.next_id == "towel"
+    assert nxt.surplus_kwh == round(9.5 - (0.6 + 2.2 + 0.5) * (109 / 60) - 1, 2)
+
+
+def test_not_over_the_inverter():
+    timers: dict = {}
+    early(at(22, 21), 100, 4.5, timers=timers)
+    # 4.5 kW drawn already: 2.2 more would go over the 6 kW inverter.
+    assert early(at(22, 21, 10), 100, 4.5, timers=timers).release == ()

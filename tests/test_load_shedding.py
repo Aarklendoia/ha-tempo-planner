@@ -739,3 +739,132 @@ async def test_kept_when_its_tank_runs_low(
     await move_to(hass, freezer, datetime(2026, 11, 23, 22, 0, tzinfo=PARIS))
     assert shedder.kept == {}
     assert len(calls["select"]) == 2
+
+
+HOUSE = "sensor.house_power"
+
+
+async def early_house(hass: HomeAssistant, client, act: bool = True) -> str:
+    """A heating shed on red peak hours, brought back early on the battery."""
+    hass.states.async_set("input_select.heating", "Confort")
+    hass.states.async_set(GRID, "0", {"unit_of_measurement": "W"})
+    hass.states.async_set(HOUSE, "500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.battery_soc", "90")
+    reply = await save(
+        client,
+        name="Heating",
+        entity_id="input_select.heating",
+        behaviour="reduced",
+        reduced_option="Eco",
+        early_return=True,
+        early_kw=2.0,
+    )
+    assert reply["success"], reply
+    await client.send_json_auto_id(
+        {
+            "type": "tempo_planner/power/save",
+            "power": {
+                "power_entity": GRID,
+                "house_entity": HOUSE,
+                "early_enabled": True,
+                "early_act": act,
+                "early_from": "17:00",
+            },
+        }
+    )
+    assert (await client.receive_json())["success"]
+    return reply["result"]["appliance"]["id"]
+
+
+async def test_early_return_on_the_battery(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    heating = await early_house(hass, client)
+    shedder = planner.runtime_data.shedder
+    await red_day(hass)
+    assert calls["select"][-1].data == {"entity_id": "input_select.heating", "option": "Eco"}
+    hass.states.async_set("input_select.heating", "Eco")
+    # A full battery, but not before 17:00.
+    await tick(hass, freezer, 600)
+    assert len(calls["select"]) == 1
+
+    # 20:00, 55 %: 5 kWh, while 1.75 to 2 hours at 2.5 kW need 4.4 to 5, short of the margin.
+    await move_to(hass, freezer, datetime(2026, 11, 23, 20, 0, tzinfo=PARIS))
+    hass.states.async_set("sensor.battery_soc", "55")
+    await tick(hass, freezer, 900)
+    assert len(calls["select"]) == 1
+    assert shedder.early["surplus_kwh"] < 0
+
+    # 80 %: covered, back after ten minutes, until the off-peak hours.
+    hass.states.async_set("sensor.battery_soc", "80")
+    await tick(hass, freezer, 300)
+    assert len(calls["select"]) == 1
+    await tick(hass, freezer, 420)
+    assert calls["select"][-1].data == {"entity_id": "input_select.heating", "option": "Confort"}
+    hass.states.async_set("input_select.heating", "Confort")
+    hass.states.async_set(HOUSE, "2500", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    until = datetime(2026, 11, 23, 22, 0, tzinfo=PARIS)
+    assert not shedder.is_shed(heating)
+    assert shedder.early_back == {heating: until}
+    # What the panel lists (the connection has timed out over the half hour gone by).
+    assert shedder.as_list()[0]["status"]["early_back"] is True
+
+    # The battery runs low: shed again after five minutes, and not back this evening.
+    hass.states.async_set("sensor.battery_soc", "30")
+    await tick(hass, freezer, 240)
+    assert calls["select"][-1].data["option"] == "Confort"
+    await tick(hass, freezer, 120)
+    assert calls["select"][-1].data == {"entity_id": "input_select.heating", "option": "Eco"}
+    hass.states.async_set("input_select.heating", "Eco")
+    hass.states.async_set(HOUSE, "500", {"unit_of_measurement": "W"})
+    assert shedder.is_shed(heating)
+    assert shedder.early_done == {heating: until}
+    hass.states.async_set("sensor.battery_soc", "100")
+    await tick(hass, freezer, 900)
+    assert calls["select"][-1].data["option"] == "Eco"
+
+    # The off-peak hours: back as usual, the evening forgotten.
+    await move_to(hass, freezer, until)
+    assert calls["select"][-1].data["option"] == "Confort"
+    assert shedder.early_back == shedder.early_done == {}
+
+
+async def test_early_return_observed_only(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    heating = await early_house(hass, client, act=False)
+    shedder = planner.runtime_data.shedder
+    await red_day(hass)
+    hass.states.async_set("input_select.heating", "Eco")
+    await move_to(hass, freezer, datetime(2026, 11, 23, 20, 0, tzinfo=PARIS))
+    await tick(hass, freezer, 900)
+    # It tells when it would have brought the heating back, and drives nothing.
+    assert len(calls["select"]) == 1
+    assert shedder.is_shed(heating)
+    assert shedder.early["observing"] is True
+    assert list(shedder.early["would"]) == [heating]
+
+
+async def test_early_return_turned_off_sheds_again(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    heating = await early_house(hass, client)
+    shedder = planner.runtime_data.shedder
+    await red_day(hass)
+    hass.states.async_set("input_select.heating", "Eco")
+    await move_to(hass, freezer, datetime(2026, 11, 23, 21, 0, tzinfo=PARIS))
+    await tick(hass, freezer, 660)
+    assert calls["select"][-1].data["option"] == "Confort"
+    hass.states.async_set("input_select.heating", "Confort")
+    await hass.async_block_till_done()
+
+    # Saved as the panel does (its connection has timed out over the evening).
+    await shedder.async_save_power({**shedder.power.to_dict(), "early_enabled": False})
+    await hass.async_block_till_done()
+    assert calls["select"][-1].data == {"entity_id": "input_select.heating", "option": "Eco"}
+    assert shedder.is_shed(heating)
+    assert shedder.early_back == {}

@@ -30,12 +30,16 @@ from .shedding import (
     Appliance,
     Behaviour,
     Candidate,
+    EarlyCandidate,
+    EarlyTimers,
+    Hours,
     PowerLevel,
     PowerSettings,
     PowerShed,
     PowerTimers,
     ShedReason,
     current_color,
+    early_return_step,
     is_running,
     needs_keeping,
     power_level,
@@ -43,6 +47,7 @@ from .shedding import (
     scheduled_state,
     tariff_until,
     to_kw,
+    usable_kwh,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +58,8 @@ _MISSING = (None, STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 # The power delays are counted on this tick, between readings.
 POWER_TICK = timedelta(seconds=5)
+# How often the early return on the battery is weighed.
+EARLY_TICK = timedelta(minutes=1)
 # Finished sheddings kept, to estimate what they saved.
 SHEDS_KEPT = timedelta(days=400)
 # Below this, an appliance draws nothing worth shedding.
@@ -191,6 +198,14 @@ class LoadShedder:
         self.level = PowerLevel.NONE
         self._timers = PowerTimers()
         self._unsub_power: list[Callable[[], None]] = []
+        # Early return on the battery.
+        self._battery_entity: str | None = config.get(const.CONF_BATTERY_SOC)
+        self._early_timers: dict[str, EarlyTimers] = {}
+        # Brought back early, and shed again since: until the end of the peak hours.
+        self.early_back: dict[str, datetime] = {}
+        self.early_done: dict[str, datetime] = {}
+        # What it weighed last, for the panel; in observation, what it would have done.
+        self.early: dict[str, Any] = {}
 
     # --- Life cycle -------------------------------------------------------
 
@@ -221,6 +236,10 @@ class LoadShedder:
         for appliance_id, until in stored.get("kept", {}).items():
             if appliance_id in self.appliances and (end := dt_util.parse_datetime(until)):
                 self.kept[appliance_id] = end
+        for key, target in (("early_back", self.early_back), ("early_done", self.early_done)):
+            for appliance_id, until in stored.get(key, {}).items():
+                if appliance_id in self.appliances and (end := dt_util.parse_datetime(until)):
+                    target[appliance_id] = end
         for day, color in stored.get("announced", {}).items():
             try:
                 self._announced[date.fromisoformat(day)] = Color(color)
@@ -258,6 +277,7 @@ class LoadShedder:
         self._schedule_color = self.color()
         await self.async_evaluate()
         self._start_power()
+        self._unsubs.append(async_track_time_interval(self.hass, self._on_early_tick, EARLY_TICK))
 
     async def async_stop(self, release: bool = False) -> None:
         """Stop acting.
@@ -458,6 +478,8 @@ class LoadShedder:
             changed = False
             kept = len(self.kept)
             self.kept = {k: end for k, end in self.kept.items() if end > now}
+            self.early_back = {k: end for k, end in self.early_back.items() if end > now}
+            self.early_done = {k: end for k, end in self.early_done.items() if end > now}
             # Released by this pass: already put where their schedule wants them.
             released: set[str] = set()
             for appliance in list(self.appliances.values()):
@@ -748,12 +770,130 @@ class LoadShedder:
                     await self._release(appliance, state)
             self.power = settings
             self.level, self.power_kw = PowerLevel.NONE, None
+            if not (settings.early_enabled and settings.early_act):
+                # No longer driven: what came back early is shed again.
+                for appliance_id in self.early_back:
+                    self.kept.pop(appliance_id, None)
+                self.early_back.clear()
             self._save()
         issues.resolve(self.hass, issues.UNREADABLE_POWER)
         self._start_power()
+        await self.async_evaluate()
         await self.async_power_step()
         async_dispatcher_send(self.hass, signal_update(self.entry_id))
         return settings
+
+    # --- Early return on the battery ---------------------------------------
+
+    @callback
+    def _on_early_tick(self, _: datetime) -> None:
+        self.hass.async_create_task(self.async_early_step())
+
+    def _read_number(self, entity_id: str | None) -> float | None:
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if _missing(state):
+            return None
+        try:
+            return float(state.state)
+        except ValueError:
+            return None
+
+    async def async_early_step(self) -> None:
+        """Bring back early, or shed again, what the battery covers or no longer does."""
+        if not self.power.early_enabled:
+            self.early = {}
+            return
+        now = dt_util.now()
+        end = self._settings.offpeak_start
+        until = datetime.combine(now.date(), end, now.tzinfo)
+        changed = False
+        async with self._lock:
+            if not self.power.early_start <= now.time() < end:
+                self._early_timers.clear()
+                return
+            candidates: list[EarlyCandidate] = []
+            drawn = 0.0
+            ordered = sorted(self.appliances.values(), key=lambda a: (-a.priority, a.name))
+            for appliance in ordered:
+                kw = appliance.early_kw if appliance.early_kw is not None else appliance.power_kw
+                if (
+                    not appliance.enabled
+                    or not appliance.early_return
+                    or appliance.hours is not Hours.PEAK
+                    or appliance.behaviour is Behaviour.ALERT
+                    or kw is None
+                ):
+                    continue
+                state = self._state(appliance.id)
+                back = self.early_back.get(appliance.id) == until
+                shed = state.shed and state.reason is ShedReason.TARIFF and state.until == until
+                if not back and not shed:
+                    continue
+                if back:
+                    measured = self._read_kw(appliance.power_entity)
+                    drawn += measured if measured is not None else kw
+                candidates.append(
+                    EarlyCandidate(
+                        appliance.id,
+                        kw,
+                        back=back,
+                        done=self.early_done.get(appliance.id) == until,
+                    )
+                )
+            if self.early.get("date") != now.date().isoformat():
+                self.early = {"date": now.date().isoformat(), "would": {}}
+            soc = self._read_number(self._battery_entity)
+            house = self._read_kw(self.power.house_entity)
+            self.early.update(at=now.isoformat(), observing=not self.power.early_act)
+            if not candidates:
+                self.early.update(surplus_kwh=None, next=None, missing=None)
+                return
+            if soc is None or house is None:
+                # Nothing to weigh: nothing moves.
+                self.early.update(
+                    surplus_kwh=None,
+                    next=None,
+                    missing="battery" if soc is None else "house",
+                )
+                return
+            decision = early_return_step(
+                now,
+                until,
+                usable_kwh(
+                    soc, self._settings.battery_capacity_kwh, self._settings.battery_reserve_pct
+                ),
+                max(0.0, house - drawn),
+                house,
+                self._read_kw(self.power.power_entity),
+                self._settings.inverter_kw,
+                self.power,
+                candidates,
+                self._early_timers,
+            )
+            self.early.update(surplus_kwh=decision.surplus_kwh, next=decision.next_id, missing=None)
+            for appliance_id in decision.shed:
+                self.kept.pop(appliance_id, None)
+                self.early_back.pop(appliance_id, None)
+                self.early_done[appliance_id] = until
+                _LOGGER.info("%s shed again: the battery no longer covers it", appliance_id)
+                changed = True
+            for appliance_id in decision.release:
+                if not self.power.early_act:
+                    # Observation: what it would have done, the first time this evening.
+                    self.early["would"].setdefault(appliance_id, now.isoformat())
+                    continue
+                self.kept[appliance_id] = until
+                self.early_back[appliance_id] = until
+                _LOGGER.info(
+                    "%s brought back early: the battery covers it until %s", appliance_id, until
+                )
+                changed = True
+            if changed:
+                self._save()
+        if changed:
+            await self.async_evaluate()
+        else:
+            async_dispatcher_send(self.hass, signal_update(self.entry_id))
 
     async def async_set_power_enabled(self, enabled: bool) -> None:
         await self.async_save_power({**self.power.to_dict(), "enabled": enabled})
@@ -908,6 +1048,8 @@ class LoadShedder:
             "power": self.power.to_dict(),
             "sheds": [[a, s.isoformat(), e.isoformat()] for a, s, e in self.sheds],
             "kept": {a: end.isoformat() for a, end in self.kept.items()},
+            "early_back": {a: end.isoformat() for a, end in self.early_back.items()},
+            "early_done": {a: end.isoformat() for a, end in self.early_done.items()},
         }
 
     def status(self, appliance_id: str) -> ShedState:
@@ -936,6 +1078,8 @@ class LoadShedder:
                     "shed": self.is_shed(a.id),
                     "watched": self.watched(a.id),
                     "kept_until": k.isoformat() if (k := self.kept.get(a.id)) else None,
+                    "early_back": a.id in self.early_back,
+                    "early_done": a.id in self.early_done,
                 },
             }
             for a in sorted(self.appliances.values(), key=lambda a: (a.priority, a.name))
