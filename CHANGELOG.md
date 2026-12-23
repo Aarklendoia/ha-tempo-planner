@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.46.0...v0.47.0) (2026-12-23)
+
+
+### Features
+
+* a setup wizard in the panel ([#229](https://github.com/Aarklendoia/ha-tempo-planner/issues/229)) ([c5aaf3e](https://github.com/Aarklendoia/ha-tempo-planner/commit/c5aaf3e4c9533df9f4bd28ac2f8d2ee994667934))
+
 ## [0.46.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.45.0...v0.46.0) (2026-12-23)
 
 
