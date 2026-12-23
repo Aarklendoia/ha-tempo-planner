@@ -222,6 +222,8 @@ const TEXTS = {
     template_plug_help: "Turned off, and back on afterwards.",
     template_alert: "Anything else",
     template_alert_help: "Nothing to drive: a notification when it runs while shed.",
+    wizard_early_help:
+      "On a red evening, once the battery holds enough for the house and a shed appliance until the end of the peak hours, with a margin, that appliance comes back on early, on the battery rather than the grid. The early return starts in observation: the panel tells each evening what it would turn back on, without doing it, until you let it drive in the Settings tab.",
     power_help:
       "Over the soft limit, appliances are shed one at a time by priority, after a delay; a reduced mode first. Over the hard limit, as many as needed, fast. They come back one at a time, the last first, once there is room for them. The meter's apparent power (VA, from a TIC module) is what its breaker compares with the subscription: with it, the limits are in kVA.",
     power_order: "Shedding order",
@@ -672,6 +674,8 @@ const TEXTS = {
     template_plug_help: "Coupé, puis rallumé ensuite.",
     template_alert: "Autre chose",
     template_alert_help: "Rien à piloter : une notification s'il tourne pendant le délestage.",
+    wizard_early_help:
+      "Un soir rouge, quand la batterie suffit, avec une marge, pour la maison et un équipement délesté jusqu'à la fin des heures pleines, cet équipement est rallumé plus tôt, sur la batterie plutôt que sur le réseau. La reprise anticipée commence en observation : le panneau dit chaque soir ce qu'elle rallumerait, sans le faire, jusqu'à ce que vous la laissiez piloter dans l'onglet Réglages.",
     power_help:
       "Au-dessus du seuil souple, les appareils sont délestés un par un par priorité, après une temporisation ; le mode réduit d'abord. Au-dessus du seuil dur, autant qu'il faut, vite. Ils reviennent un par un, le dernier d'abord, quand il y a la place. La puissance apparente du compteur (VA, par un module TIC) est celle que son disjoncteur compare à l'abonnement : avec elle, les seuils se lisent en kVA.",
     power_order: "Ordre de délestage",
@@ -5173,20 +5177,30 @@ class TempoPlannerPanel extends LitElement {
   // `simple`, for the wizard: only what a first setup needs, the delays left as they are.
   _renderPowerSettings(draft, change, simple = false) {
     let schema = this._powerSchema();
+    let early = [];
     if (simple) {
       const flat = schema.flatMap((field) => (field.flatten ? field.schema : [field]));
-      schema = WIZARD_POWER.map((name) => flat.find((field) => field.name === name)).filter(Boolean);
+      const pick = (names) => names.map((name) => flat.find((field) => field.name === name)).filter(Boolean);
+      // The early return apart, with what it does: a lone switch under the limits goes unseen.
+      schema = pick(WIZARD_POWER.filter((name) => name !== "early_enabled"));
+      early = pick(["early_enabled"]);
     }
+    const form = (fields) => html`<ha-form
+      .hass=${this.hass}
+      .data=${{ ...this._powerSettings(), ...draft.extra }}
+      .schema=${fields}
+      .computeLabel=${(field) => this._t(POWER_LABELS[field.name] || `field_${field.name}`)}
+      @value-changed=${(ev) => change("extra", ev.detail.value)}
+    ></ha-form>`;
     return html`
       <h3>${this._t("settings_shedding")}</h3>
       <p class="muted">${this._t("power_help")}</p>
-      <ha-form
-        .hass=${this.hass}
-        .data=${{ ...this._powerSettings(), ...draft.extra }}
-        .schema=${schema}
-        .computeLabel=${(field) => this._t(POWER_LABELS[field.name] || `field_${field.name}`)}
-        @value-changed=${(ev) => change("extra", ev.detail.value)}
-      ></ha-form>
+      ${form(schema)}
+      ${early.length
+        ? html`<h3>${this._t("field_early")}</h3>
+            <p class="muted card-help">${this._t("wizard_early_help")}</p>
+            ${form(early)}`
+        : nothing}
       ${simple ? nothing : this._renderEarlyStatus()}
     `;
   }
