@@ -341,3 +341,41 @@ async def test_no_preheat_on_a_mild_day(
     assert climate == []
     assert heating.preheat["needed"] is False
     assert heating.preheat["outdoor"] == 16
+
+
+async def test_learnt_again_once_the_heating_has_a_power_sensor(
+    hass: HomeAssistant, planner, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+    appliance = await learning_house(hass, client)
+    heating = heating_of(planner)
+    series: dict[str, dict] = {}
+    for day in [date(2026, 11, 14) + timedelta(days=i) for i in range(9)]:
+        for entity_id, values in day_series(day).items():
+            series.setdefault(entity_id, {}).update(values)
+    # The heating chosen before its power sensor was given: the days are read
+    # without it, and nothing is learnt but the evenings.
+    without = {**planner.runtime_data.shedder.appliances[appliance].to_dict(), "power_entity": None}
+    assert (await save(client, **without))["success"]
+    read = AsyncMock(return_value=series)
+    with patch.object(Heating, "_async_series", read):
+        reply = await save_heating(
+            client,
+            enabled=True,
+            indoor_entities=[LIVING, BEDROOM],
+            outdoor_entity=OUTSIDE,
+            appliance_id=appliance,
+        )
+        assert reply["success"], reply
+        await hass.async_block_till_done()
+    assert heating.model.cooling_k.samples == 0
+    assert len(heating.processed) == 9
+
+    # Its sensor given on the appliance: the same days are read again, with it.
+    assert (await save(client, **{**without, "power_entity": HEAT}))["success"]
+    with patch.object(Heating, "_async_series", read):
+        await heating.async_learn()
+    assert read.await_count == 2
+    assert HEAT in read.await_args.args[0]
+    assert heating.model.cooling_k.usable == pytest.approx(0.025, rel=0.1)
+    assert heating.learnt_power == HEAT

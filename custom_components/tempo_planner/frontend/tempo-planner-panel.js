@@ -129,6 +129,7 @@ const TEXTS = {
     field_heating_indoor_entities: "Room temperatures (their mean)",
     field_heating_outdoor_entity: "Outdoor temperature",
     field_heating_appliance_id: "The heating, among the appliances (its power sensor)",
+    heating_no_power: "{name}: no power sensor, give it one in the Appliances tab",
     field_heating_floor_c: "Floor while shed (°C, the reduced setpoint)",
     field_heating_preheat: "Preheat the night before a shed day",
     field_heating_preheat_enabled: "Preheat the night before",
@@ -581,6 +582,7 @@ const TEXTS = {
     field_heating_indoor_entities: "Températures des pièces (leur moyenne)",
     field_heating_outdoor_entity: "Température extérieure",
     field_heating_appliance_id: "Le chauffage, parmi les appareils (son capteur de puissance)",
+    heating_no_power: "{name} : sans capteur de puissance, donnez-lui en un dans l'onglet Équipements",
     field_heating_floor_c: "Plancher pendant le délestage (°C, la consigne réduite)",
     field_heating_preheat: "Préchauffe la veille d'un jour délesté",
     field_heating_preheat_enabled: "Préchauffer la veille",
@@ -5214,7 +5216,15 @@ class TempoPlannerPanel extends LitElement {
   _heatingSchema() {
     const celsius = { number: { min: 5, max: 30, step: 0.5, mode: "box", unit_of_measurement: "°C" } };
     const temperature = { entity: { domain: "sensor", device_class: "temperature" } };
-    const appliances = (this._snapshot.appliances || []).map((a) => ({ value: a.id, label: a.name }));
+    // Only an appliance with a power sensor tells when the heating runs: without one,
+    // nothing is learnt but the evenings. One chosen already stays, said so.
+    const chosen = this._heatingSettings().appliance_id;
+    const appliances = (this._snapshot.appliances || [])
+      .filter((a) => a.power_entity || a.id === chosen)
+      .map((a) => ({
+        value: a.id,
+        label: a.power_entity ? a.name : this._t("heating_no_power", { name: a.name }),
+      }));
     return [
       { name: "enabled", selector: { boolean: {} } },
       { name: "indoor_entities", selector: { entity: { ...temperature.entity, multiple: true } } },
