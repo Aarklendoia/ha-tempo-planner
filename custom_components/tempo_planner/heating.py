@@ -167,6 +167,8 @@ class Heating:
         self.model = HouseModel()
         # The days read already.
         self.processed: set[date] = set()
+        # The heating's power sensor the samples were read with.
+        self.learnt_power: str | None = None
         # Tonight's preheat: its day, target, start, and the setpoints to put back.
         self.preheat: dict[str, Any] = {}
         self._unsubs: list[Callable[[], None]] = []
@@ -188,6 +190,7 @@ class Heating:
             except ValueError:
                 continue
         self.preheat = stored.get("preheat") or {}
+        self.learnt_power = stored.get("power_entity")
 
     async def async_start(self) -> None:
         self._shedder.learned = self.learned
@@ -298,6 +301,14 @@ class Heating:
             return
         now = now or dt_util.now()
         today = now.date()
+        heat_entity, parts = self._power_entities()
+        if heat_entity != self.learnt_power:
+            # The heating's power sensor is set on its appliance, not here: another
+            # one, or a first one, and the days read without it are read again.
+            self.samples = Samples()
+            self.model = HouseModel()
+            self.processed = set()
+            self.learnt_power = heat_entity
         days = [
             day
             for offset in range(LOOKBACK_DAYS, 0, -1)
@@ -307,7 +318,6 @@ class Heating:
             return
         self._learning = True
         try:
-            heat_entity, parts = self._power_entities()
             house_entity = self._shedder.power.house_entity
             wanted = {
                 *settings.indoor_entities,
@@ -562,6 +572,7 @@ class Heating:
             "samples": self.samples.to_dict(),
             "processed": [d.isoformat() for d in sorted(self.processed)],
             "preheat": self.preheat,
+            "power_entity": self.learnt_power,
         }
 
     def to_dict(self) -> dict[str, Any]:
