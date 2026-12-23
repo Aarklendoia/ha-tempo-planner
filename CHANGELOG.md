@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.48.0...v0.48.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* learn the heating again once it has a power sensor ([#234](https://github.com/Aarklendoia/ha-tempo-planner/issues/234)) ([9ff3f03](https://github.com/Aarklendoia/ha-tempo-planner/commit/9ff3f033a1840d2053b42f297fbb8d59259ba73f))
+
 ## [0.48.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.47.0...v0.48.0) (2026-12-23)
 
 
