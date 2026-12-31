@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.tempo_planner import const
+from custom_components.tempo_planner.shedding import Appliance
 
 from .conftest import PARIS
 from .test_init import ENTITIES, SETTINGS
@@ -901,3 +902,51 @@ async def test_early_return_turned_off_sheds_again(
     assert calls["select"][-1].data == {"entity_id": "input_select.heating", "option": "Eco"}
     assert shedder.is_shed(heating)
     assert shedder.early_back == {}
+
+
+async def test_shared_meter_and_backup_told(
+    hass: HomeAssistant, planner, calls, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)
+    for name, backup in (("Heating", None), ("Hot water", "sensor.water_backup")):
+        entity = f"input_select.{name.lower().replace(' ', '_')}"
+        hass.states.async_set(entity, "Confort")
+        reply = await save(
+            client,
+            name=name,
+            entity_id=entity,
+            behaviour="reduced",
+            reduced_option="Eco",
+            power_entity="sensor.heat_pump",
+            backup_entity=backup,
+        )
+        assert reply["success"], reply
+    await hass.async_block_till_done()
+
+    shedder = planner.runtime_data.shedder
+    listed = {a["name"]: a for a in shedder.as_list()}
+    assert listed["Heating"]["status"]["power_shared"] == ["Hot water"]
+    assert listed["Hot water"]["status"]["power_shared"] == ["Heating"]
+    assert listed["Hot water"]["backup_entity"] == "sensor.water_backup"
+    # Kept across restarts.
+    kept = [Appliance.from_dict(a) for a in shedder._data()["appliances"]]
+    assert {a.backup_entity for a in kept} == {None, "sensor.water_backup"}
+
+    # What the card reads.
+    shown = [
+        s.attributes
+        for s in hass.states.async_all("binary_sensor")
+        if s.attributes.get("appliance_entity") == "input_select.heating"
+    ]
+    assert shown[0]["power_entity"] == "sensor.heat_pump"
+    assert shown[0]["power_shared"] == ["Hot water"]
+    assert shown[0]["backup_entity"] is None
+    assert shown[0]["running_above"] == 50
+
+    # Another meter of its own: shared no longer.
+    water = listed["Hot water"]
+    status = water.pop("status")
+    assert status["shed"] is False
+    await shedder.async_save_appliance({**water, "power_entity": "sensor.tank"})
+    await hass.async_block_till_done()
+    assert all(a["status"]["power_shared"] == [] for a in shedder.as_list())

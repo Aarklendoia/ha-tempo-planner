@@ -14,7 +14,7 @@ aussi ailleurs :
   `appliance` (`name`, `entity_id`, `behaviour` : `off`/`reduced`/`alert`,
   `reduced_option`, `running_entity`, `running_above`, `running_states`,
   `colors`, `hours` : `peak`/`day`, `notify` comme `notify.mobile_app_phone`,
-  `priority`, `power_entity`, `power_kw`, `enabled` ; avec son `id` pour le
+  `priority`, `power_entity`, `power_kw`, `backup_entity`, `enabled` ; avec son `id` pour le
   modifier) et `tempo_planner/appliances/delete` avec un `appliance_id` ;
 - `tempo_planner/power/save` avec `power` : le délestage en puissance, et la reprise anticipée sur batterie (`early_*`) ;
 - `tempo_planner/dishwasher/save` avec `dishwasher` (`enabled`,

@@ -45,6 +45,13 @@ const TEXTS = {
     cal_forecast: "{label} — forecast {steps}",
     cal_forecast_step: "{color} from {date}",
     shed_now: "Shed now",
+    draws: "drawing {power}",
+    draws_not: "not drawing",
+    draws_shared: "{power} on a meter shared with {names}",
+    draws_backup: "electric backup: {power}",
+    open_card: "Energy card",
+    learnt_title: "What the house has learnt",
+    learnt_moved: "What the house has learnt and tonight's preheat are in the Now tab.",
     nothing_shed: "No appliance is shed.",
     no_today_color:
       "Load shedding needs today's colour: set it in the integration's options.",
@@ -82,6 +89,7 @@ const TEXTS = {
     field_notify: "Notify with",
     field_priority: "Priority (shed first when low)",
     field_power_entity: "Its power sensor",
+    field_backup_entity: "The power sensor of its electric backup (optional, e.g. a heat pump's resistance)",
     field_power_kw: "Or its power (kW)",
     field_enabled: "Load shedding on",
     field_normal_option: "Mode while a schedule is on",
@@ -137,7 +145,6 @@ const TEXTS = {
     field_heating_preheat_entities: "Thermostats to raise",
     field_heating_preheat_max_c: "Highest setpoint (°C)",
     field_heating_preheat_not_before: "Not before (after the hot water tank's heating, say)",
-    heating_learnt: "What the house taught",
     heating_none: "Nothing learnt yet: the first night reads the days the recorder kept.",
     heating_days: "{days} days read, the last one {day}.",
     heating_cooling: "Cools by {value} °C an hour (20 °C inside, 5 °C outside)",
@@ -502,6 +509,13 @@ const TEXTS = {
     cal_forecast: "{label} — prévu {steps}",
     cal_forecast_step: "{color} dès le {date}",
     shed_now: "Délestés en ce moment",
+    draws: "consomme {power}",
+    draws_not: "ne consomme pas",
+    draws_shared: "{power} sur un compteur commun avec {names}",
+    draws_backup: "appoint électrique : {power}",
+    open_card: "Carte Énergie",
+    learnt_title: "Ce que la maison a appris",
+    learnt_moved: "Ce que la maison a appris et la préchauffe de la nuit sont dans l'onglet Maintenant.",
     nothing_shed: "Aucun appareil délesté.",
     no_today_color:
       "Le délestage a besoin de la couleur du jour : renseignez-la dans les options de l'intégration.",
@@ -540,6 +554,7 @@ const TEXTS = {
     field_notify: "Notifier avec",
     field_priority: "Priorité (délesté en premier si basse)",
     field_power_entity: "Son capteur de puissance",
+    field_backup_entity: "Le capteur de puissance de son appoint électrique (facultatif, la résistance d'une pompe à chaleur par exemple)",
     field_power_kw: "Ou sa puissance (kW)",
     field_enabled: "Délestage activé",
     field_normal_option: "Mode quand un planning est actif",
@@ -595,7 +610,6 @@ const TEXTS = {
     field_heating_preheat_entities: "Thermostats à monter",
     field_heating_preheat_max_c: "Consigne la plus haute (°C)",
     field_heating_preheat_not_before: "Pas avant (après la chauffe du ballon, par exemple)",
-    heating_learnt: "Ce que la maison a appris",
     heating_none: "Rien d'appris encore : la première nuit relit les jours que l'enregistreur a gardés.",
     heating_days: "{days} jours lus, le dernier le {day}.",
     heating_cooling: "Perd {value} °C par heure (20 °C dedans, 5 °C dehors)",
@@ -1061,6 +1075,19 @@ const DEVICES_KEY = "tempo_planner.chart_devices";
 
 // How a day is counted: "tempo" or "calendar", kept in the browser.
 const DAY_MODE_KEY = "tempo_planner.day_mode";
+
+// Where the energy card was last shown, noted by the card itself: the way back to it.
+const CARD_KEY = "tempo_planner.card_path";
+
+function storedCardPath() {
+  try {
+    const path = localStorage.getItem(CARD_KEY);
+    // A page of this Home Assistant, nothing else.
+    return path && /^\/[^/\\]/.test(path) ? path : null;
+  } catch {
+    return null;
+  }
+}
 
 function storedDayMode() {
   try {
@@ -1542,6 +1569,7 @@ const EMPTY = {
   priority: 0,
   power_entity: null,
   power_kw: null,
+  backup_entity: null,
   enabled: true,
   hard_only: false,
   keep_entity: null,
@@ -1803,6 +1831,7 @@ class TempoPlannerPanel extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this._cardPath = storedCardPath();
     if (this.hass) this._subscribe();
   }
 
@@ -2095,6 +2124,55 @@ class TempoPlannerPanel extends LitElement {
     return state?.attributes?.friendly_name || entityId;
   }
 
+  // To the dashboard, without reloading the page.
+  _openCard() {
+    history.pushState(null, "", this._cardPath);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  // A sensor's power now, in W; null when it can't be read.
+  _watts(entityId) {
+    const state = entityId ? this.hass?.states?.[entityId] : undefined;
+    const value = state ? parseFloat(state.state) : NaN;
+    if (!Number.isFinite(value)) return null;
+    const unit = (state.attributes?.unit_of_measurement || "").toLowerCase();
+    return unit === "kw" || unit === "kva" ? value * 1000 : value;
+  }
+
+  _power(watts) {
+    const kilo = watts >= 1000;
+    const value = (kilo ? watts / 1000 : watts).toLocaleString(this.hass?.locale?.language, {
+      maximumFractionDigits: kilo ? 2 : 0,
+    });
+    return `${value} ${kilo ? "kW" : "W"}`;
+  }
+
+  // Whether a shed appliance draws all the same: a reduced mode still heats.
+  _renderDraws(a) {
+    const above = a.running_above ?? 50;
+    const watts = this._watts(a.power_entity);
+    const backup = this._watts(a.backup_entity);
+    const shared = a.status.power_shared || [];
+    const lines = [];
+    if (watts !== null) {
+      const on = watts > above;
+      const text = !on
+        ? this._t("draws_not")
+        : shared.length
+          ? this._t("draws_shared", { power: this._power(watts), names: shared.join(", ") })
+          : this._t("draws", { power: this._power(watts) });
+      lines.push(html`<span class="draws ${on ? "on" : ""}">
+        <ha-icon icon=${on ? "mdi:flash" : "mdi:flash-outline"}></ha-icon>${text}
+      </span>`);
+    }
+    if (backup !== null && backup > above) {
+      lines.push(html`<span class="draws backup">
+        <ha-icon icon="mdi:radiator"></ha-icon>${this._t("draws_backup", { power: this._power(backup) })}
+      </span>`);
+    }
+    return lines.length ? html`<div>${lines}</div>` : nothing;
+  }
+
   // --- Rendering -------------------------------------------------------
 
   // An admin changes the settings; anyone else reads the plan, the energy and the uses.
@@ -2113,6 +2191,11 @@ class TempoPlannerPanel extends LitElement {
       <div class="toolbar">
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <div class="title">Tempo Planner</div>
+        ${this._cardPath
+          ? html`<button class="to-card" @click=${this._openCard}>
+              <ha-icon icon="mdi:home-lightning-bolt-outline"></ha-icon><span>${this._t("open_card")}</span>
+            </button>`
+          : nothing}
       </div>
       ${this._wizStep !== null
         ? nothing
@@ -2357,6 +2440,7 @@ class TempoPlannerPanel extends LitElement {
                       ${this._t(`reason_${a.status.reason}`)} ·
                       ${this._t("until", { time: this._time(a.status.until) })}
                     </div>
+                    ${this._renderDraws(a)}
                   </div>
                 </li>`,
               )}
@@ -2384,8 +2468,19 @@ class TempoPlannerPanel extends LitElement {
               </ul>`
           : nothing}
       </div>
+      ${this._renderLearnt()}
       </div>
     `;
+  }
+
+  // What the house has learnt, tonight's preheat and the early return: to read, for everyone.
+  _renderLearnt() {
+    const parts = [this._renderHeatingModel(), this._renderPreheatStatus(), this._renderEarlyStatus()];
+    if (parts.every((part) => part === nothing)) return nothing;
+    return html`<div class="card learnt-card">
+      <h2><ha-icon icon="mdi:school-outline"></ha-icon> ${this._t("learnt_title")}</h2>
+      ${parts}
+    </div>`;
   }
 
   // The battery, the car, the dishwasher and the days left.
@@ -4493,6 +4588,7 @@ class TempoPlannerPanel extends LitElement {
             <div class="muted">
               ${a.colors.map((c) => this._chip(c))} ${details.join(" · ")}
             </div>
+            ${a.status.shed ? this._renderDraws(a) : nothing}
           </div>
           <label class="switch" title=${a.enabled ? this._t("enabled") : this._t("disabled")}>
             <input
@@ -4650,6 +4746,7 @@ class TempoPlannerPanel extends LitElement {
         name: "power_kw",
         selector: { number: { min: 0, max: 50, step: 0.1, mode: "box", unit_of_measurement: "kW" } },
       },
+      { name: "backup_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
       { name: "hard_only", selector: { boolean: {} } },
       { name: "keep_entity", selector: { entity: { domain: ["sensor", "number", "input_number"] } } },
       { name: "keep_at", selector: { number: { step: "any", mode: "box" } } },
@@ -4971,7 +5068,7 @@ class TempoPlannerPanel extends LitElement {
   // What the early return weighed last, or would have done while observing.
   _renderEarlyStatus() {
     const early = this._snapshot.power?.early;
-    if (!early || !early.at) return nothing;
+    if (!this._snapshot.power?.early_enabled || !early?.at) return nothing;
     const name = (id) => this._snapshot.appliances.find((a) => a.id === id)?.name || id;
     const lines = Object.entries(early.would || {}).map(([id, at]) =>
       this._t("early_status_would", { name: name(id), time: this._time(at) }),
@@ -5215,7 +5312,6 @@ class TempoPlannerPanel extends LitElement {
             <p class="muted card-help">${this._t("wizard_early_help")}</p>
             ${form(early)}`
         : nothing}
-      ${simple ? nothing : this._renderEarlyStatus()}
     `;
   }
 
@@ -5271,7 +5367,7 @@ class TempoPlannerPanel extends LitElement {
         .computeLabel=${(field) => this._t(`field_heating_${field.name}`)}
         @value-changed=${(ev) => change("extra", ev.detail.value)}
       ></ha-form>
-      ${this._renderHeatingModel()} ${this._renderPreheatStatus()}
+      ${this._snapshot.heating?.enabled ? html`<p class="muted">${this._t("learnt_moved")}</p>` : nothing}
     `;
   }
 
@@ -5308,7 +5404,6 @@ class TempoPlannerPanel extends LitElement {
       ]);
     }
     return html`
-      <h3>${this._t("heating_learnt")}</h3>
       ${heating.days
         ? html`<p class="muted">
             ${this._t("heating_days", { days: heating.days, day: this._date(heating.last_day) })}
@@ -5910,6 +6005,49 @@ class TempoPlannerPanel extends LitElement {
       color: var(--app-header-text-color, var(--text-primary-color));
       border-bottom: var(--app-header-border-bottom, none);
       box-sizing: border-box;
+    }
+    .to-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px solid currentColor;
+      border-radius: 20px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: 14px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .draws {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin: 4px 12px 0 0;
+      font-size: 13px;
+      color: var(--secondary-text-color);
+      --mdc-icon-size: 16px;
+    }
+    .draws ha-icon {
+      flex: none;
+    }
+    .draws.on,
+    .draws.backup {
+      color: var(--primary-text-color);
+      font-weight: 500;
+    }
+    .draws.on ha-icon {
+      color: var(--warning-color, #ffa600);
+    }
+    .draws.backup ha-icon {
+      color: var(--error-color, #db4437);
+    }
+    .learnt-card h2 ha-icon {
+      vertical-align: -3px;
+      color: var(--secondary-text-color);
     }
     .title {
       margin-left: 12px;

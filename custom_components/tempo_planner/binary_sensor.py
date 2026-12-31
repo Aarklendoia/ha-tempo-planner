@@ -65,4 +65,9 @@ class ShedSensor(ApplianceEntity, BinarySensorEntity):
             "behaviour": str(appliance.behaviour) if appliance else None,
             "reason": str(status.reason) if status.reason else None,
             "until": status.until.isoformat() if status.until else None,
+            # For the card: whether it draws while shed.
+            "power_entity": appliance.power_entity if appliance else None,
+            "power_shared": self._shedder.power_shared(appliance) if appliance else [],
+            "backup_entity": appliance.backup_entity if appliance else None,
+            "running_above": appliance.running_above if appliance else None,
         }
