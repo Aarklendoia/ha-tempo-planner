@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.1](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.50.0...v0.50.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* count a power sensor shared by several appliances once ([#241](https://github.com/Aarklendoia/ha-tempo-planner/issues/241)) ([ad6f70f](https://github.com/Aarklendoia/ha-tempo-planner/commit/ad6f70f7715a6436db3f3978222e6dff33dc1c3e))
+
 ## [0.50.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.49.0...v0.50.0) (2026-12-31)
 
 
