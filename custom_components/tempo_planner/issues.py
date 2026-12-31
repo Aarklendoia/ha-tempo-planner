@@ -214,6 +214,7 @@ def references(
             ("entity_id", appliance.entity_id),
             ("running_entity", appliance.running_entity),
             ("power_entity", appliance.power_entity),
+            ("backup_entity", appliance.backup_entity),
             ("schedule_blue", appliance.schedule_blue),
             ("schedule_white", appliance.schedule_white),
             ("schedule_red", appliance.schedule_red),

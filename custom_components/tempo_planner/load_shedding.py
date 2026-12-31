@@ -1097,6 +1097,16 @@ class LoadShedder:
         """Shed for real: an alert-only appliance never is."""
         return self.status(appliance_id).shed and not self.watched(appliance_id)
 
+    def power_shared(self, appliance: Appliance) -> list[str]:
+        """The other appliances behind the same power sensor: it can't tell which one draws."""
+        if appliance.power_entity is None:
+            return []
+        return sorted(
+            a.name
+            for a in self.appliances.values()
+            if a.id != appliance.id and a.power_entity == appliance.power_entity
+        )
+
     def as_list(self) -> list[dict[str, Any]]:
         """The appliances with where they stand, for the API and the panel."""
         return [
@@ -1109,6 +1119,7 @@ class LoadShedder:
                     "kept_until": k.isoformat() if (k := self.kept.get(a.id)) else None,
                     "early_back": a.id in self.early_back,
                     "early_done": a.id in self.early_done,
+                    "power_shared": self.power_shared(a),
                 },
             }
             for a in sorted(self.appliances.values(), key=lambda a: (a.priority, a.name))

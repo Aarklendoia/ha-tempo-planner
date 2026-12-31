@@ -305,9 +305,9 @@ graphique et la reprise anticipée* si elle est donnée : la puissance apparente
 du Linky reste à plusieurs centaines de VA même quand la batterie couvre la
 maison. Les appareils reviennent un par un, le plus prioritaire d'abord. Il faut
 le niveau de la batterie (carte *Batterie*) et la *puissance de la maison*
-(délestage en puissance). Par défaut, la reprise **observe** seulement : sous
-ses réglages, l'onglet *Réglages* dit à quelle heure elle aurait relancé chaque
-appareil ; cochez *Piloter les appareils* une fois rassuré.
+(délestage en puissance). Par défaut, la reprise **observe** seulement :
+l'onglet *Maintenant* (*Ce que la maison a appris*) dit à quelle heure elle
+aurait relancé chaque appareil ; cochez *Piloter les appareils* une fois rassuré.
 
 **Apprentissage de la maison et préchauffe** (facultatif, carte *Chauffage* de
 l'onglet *Réglages*) : chaque nuit, Tempo Planner relit la veille dans les
@@ -339,6 +339,10 @@ main entre-temps). Inutile un jour doux, elle ne démarre pas. Elle aussi
 **observe** d'abord : cochez *Piloter les thermostats* une fois rassuré. Pour
 que ses relances servent à l'apprentissage, montez les thermostats de toutes
 les pièces suivies.
+
+La carte *Ce que la maison a appris* de l'onglet *Maintenant* montre ces valeurs
+avec leur nombre de mesures, la préchauffe de la nuit et la reprise anticipée ;
+les réglages restent dans l'onglet *Réglages*.
 
 Dès que l'apprentissage suffit (5 mesures de refroidissement et de relance pour
 la préchauffe ; 5 soirs, et la puissance du chauffage s'il revient en avance,
@@ -389,6 +393,18 @@ puissance quand commence un jour rouge passe au délestage tarifaire. Entités :
 *Délestage en puissance* (interrupteur), *Marge de puissance* (kW avant le seuil
 souple) et *Niveau de délestage* (`none`, `soft`, `hard`).
 
+Un appareil délesté peut consommer encore, en mode éco par exemple : le panneau
+et la carte disent s'il *consomme* (au-dessus de son seuil de marche, 50 W par
+défaut) ou non, d'après son capteur de puissance. Si plusieurs appareils ont le
+même capteur (le chauffage et l'eau chaude d'une pompe à chaleur), ils le disent
+aussi : ce compteur ne sait pas lequel des deux tire. Un *appoint électrique*
+mesuré à part (`backup_entity`) est signalé dès qu'il chauffe pendant un
+délestage.
+
+Le bouton *Carte Énergie* du panneau ramène au tableau de bord où la [carte
+Tempo Planner](https://github.com/Aarklendoia/ha-tempo-planner-card) a été
+affichée en dernier dans ce navigateur ; la carte a le bouton inverse.
+
 L'onglet *Appareils* du panneau montre la puissance face aux seuils et l'ordre
 de délestage (monter / descendre), et permet d'ajouter, modifier, supprimer et
 activer ou non le délestage de chaque appareil ; les seuils se règlent dans
@@ -422,7 +438,7 @@ Le délestage en cours est conservé au redémarrage.
 | Entité | Valeur |
 | --- | --- |
 | Délester *appareil* (interrupteur) | si l'appareil peut être délesté |
-| *Appareil* délesté (binaire) | actif pendant le délestage ; pour un appareil en alerte seulement, actif quand il fonctionne alors qu'il ne devrait pas ; attributs : `reason` (`tariff` ou `power`), `until`, `behaviour`, `appliance_entity` |
+| *Appareil* délesté (binaire) | actif pendant le délestage ; pour un appareil en alerte seulement, actif quand il fonctionne alors qu'il ne devrait pas ; attributs : `reason` (`tariff` ou `power`), `until`, `behaviour`, `appliance_entity`, `power_entity`, `power_shared` (les autres appareils du même capteur), `backup_entity`, `running_above` |
 | Appareils délestés | combien d'appareils sont délestés (sans ceux en alerte seulement, juste surveillés) ; attribut : la liste |
 
 ## Énergie

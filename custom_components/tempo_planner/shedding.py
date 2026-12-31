@@ -90,6 +90,8 @@ class Appliance:
     # The appliance's own power: a sensor, or a declared value.
     power_entity: str | None = None
     power_kw: float | None = None
+    # The power of its electric backup, measured apart (a heat pump's resistance).
+    backup_entity: str | None = None
     enabled: bool = True
     # A schedule per colour: on while it is on, off (or reduced) otherwise.
     schedule_blue: str | None = None
@@ -157,6 +159,7 @@ class Appliance:
             priority=int(data.get("priority", default.priority)),
             power_entity=data.get("power_entity"),
             power_kw=data.get("power_kw"),
+            backup_entity=data.get("backup_entity"),
             enabled=bool(data.get("enabled", True)),
             schedule_blue=data.get("schedule_blue"),
             schedule_white=data.get("schedule_white"),
