@@ -291,21 +291,23 @@ rouges, sauf si son ballon tombe à 25 %.
 
 **Reprise anticipée sur batterie** (facultatif, pour un délestage en heures
 pleines) : le soir d'un délestage, l'appareil revient avant 22 h dès que la
-batterie peut le couvrir jusqu'aux heures creuses. Chaque minute, à partir de
-17 h (réglable), Tempo Planner compare ce que la batterie peut encore donner
+batterie peut le couvrir jusqu'aux heures creuses. Chaque minute, à partir de 17
+h (réglable), Tempo Planner compare ce que la batterie peut encore donner
 au-dessus de sa réserve avec ce que demandent, jusqu'à la fin des heures
 pleines, le fond de la maison (sa consommation actuelle, moins les appareils
-déjà repris) et l'appareil (la puissance *une fois relancé*, par exemple
-2,2 kW pour une pompe à chaleur qui remonte de 19 à 21 °C), plus une marge
-(1 kWh). Couvert pendant 10 min, l'appareil est relancé, s'il passe aussi par
-l'onduleur. Il est délesté à nouveau si la batterie ne le couvre plus (marge
-consommée) ou si la maison tire du réseau au-delà de 0,5 kW, pendant 5 min ; il
-ne revient alors plus de la soirée. Les appareils reviennent un par un, le plus
-prioritaire d'abord. Il faut le niveau de la batterie (carte *Batterie*) et la
-*puissance de la maison* (délestage en puissance). Par défaut, la reprise
-**observe** seulement : sous ses réglages, l'onglet *Réglages* dit à quelle heure
-elle aurait relancé chaque appareil ; cochez *Piloter les appareils* une fois
-rassuré.
+déjà repris) et l'appareil (la puissance *une fois relancé*, par exemple 2,2 kW
+pour une pompe à chaleur qui remonte de 19 à 21 °C), plus une marge (1 kWh).
+Couvert pendant 10 min, l'appareil est relancé, s'il passe aussi par l'onduleur.
+Il est délesté à nouveau si la batterie ne le couvre plus (marge consommée) ou
+si la maison tire du réseau au-delà de 0,5 kW, pendant 5 min ; il ne revient
+alors plus de la soirée. Ce soutirage se lit sur la *puissance du réseau pour le
+graphique et la reprise anticipée* si elle est donnée : la puissance apparente
+du Linky reste à plusieurs centaines de VA même quand la batterie couvre la
+maison. Les appareils reviennent un par un, le plus prioritaire d'abord. Il faut
+le niveau de la batterie (carte *Batterie*) et la *puissance de la maison*
+(délestage en puissance). Par défaut, la reprise **observe** seulement : sous
+ses réglages, l'onglet *Réglages* dit à quelle heure elle aurait relancé chaque
+appareil ; cochez *Piloter les appareils* une fois rassuré.
 
 **Apprentissage de la maison et préchauffe** (facultatif, carte *Chauffage* de
 l'onglet *Réglages*) : chaque nuit, Tempo Planner relit la veille dans les
@@ -365,27 +367,27 @@ avant le délestage.
 **Délestage en puissance** (facultatif) : d'après un capteur de la puissance
 tirée du réseau, deux seuils gardent la maison sous son abonnement. Le Linky
 coupe quand sa puissance **apparente** (en VA) dépasse l'abonnement (en kVA) :
-avec un module TIC, sa *puissance apparente* (`sensor.teleinfo_…_puissance_apparente`
-de l'intégration Teleinfo) est la mesure la plus proche de ce qui fait
-disjoncter, et les seuils se lisent alors en kVA. Une pince, en W, convient
-aussi ; elle mesure la puissance active, un peu en dessous de l'apparente. Le
-compteur en mode historique ne voit pas l'énergie revendue : sa courbe ne passe
-jamais sous zéro. Pour le graphique, *Puissance du réseau pour le graphique*
-garde alors une pince, qui la montre, sans changer ce que lit le délestage. Au-dessus du
-**seuil souple** (à ne pas dépasser si possible ; il peut changer selon la
-couleur et la période, par exemple 3 kW en heures pleines rouges), les appareils
-sont délestés un par un par priorité, après une temporisation (2 min par
-défaut), un mode réduit étant une étape à lui seul ; les appareils marqués
-*seuil dur seulement* (la charge d'une voiture) sont laissés tranquilles.
-Au-dessus du **seuil dur** (celui de l'abonnement), autant qu'il faut sont
-délestés en quelques secondes, d'après leur capteur de puissance ou leur
-puissance déclarée. Ils reviennent un par un, le dernier d'abord, quand la
-puissance plus la leur reste un moment sous le seuil souple, avec une marge
-(5 min par défaut). Les appareils en alerte seulement ne peuvent pas être
-délestés en puissance ; un appareil délesté en puissance quand commence un jour
-rouge passe au délestage tarifaire. Entités : *Délestage en puissance*
-(interrupteur), *Marge de puissance* (kW avant le seuil souple) et *Niveau de
-délestage* (`none`, `soft`, `hard`).
+avec un module TIC, sa *puissance apparente*
+(`sensor.teleinfo_…_puissance_apparente` de l'intégration Teleinfo) est la
+mesure la plus proche de ce qui fait disjoncter, et les seuils se lisent alors
+en kVA. Une pince, en W, convient aussi ; elle mesure la puissance active, un
+peu en dessous de l'apparente. Le compteur en mode historique ne voit pas
+l'énergie revendue : sa courbe ne passe jamais sous zéro. *Puissance du réseau
+pour le graphique et la reprise anticipée* garde alors une pince, qui la montre,
+sans changer ce que lit le délestage en puissance. Au-dessus du **seuil souple**
+(à ne pas dépasser si possible ; il peut changer selon la couleur et la période,
+par exemple 3 kW en heures pleines rouges), les appareils sont délestés un par
+un par priorité, après une temporisation (2 min par défaut), un mode réduit
+étant une étape à lui seul ; les appareils marqués *seuil dur seulement* (la
+charge d'une voiture) sont laissés tranquilles. Au-dessus du **seuil dur**
+(celui de l'abonnement), autant qu'il faut sont délestés en quelques secondes,
+d'après leur capteur de puissance ou leur puissance déclarée. Ils reviennent un
+par un, le dernier d'abord, quand la puissance plus la leur reste un moment sous
+le seuil souple, avec une marge (5 min par défaut). Les appareils en alerte
+seulement ne peuvent pas être délestés en puissance ; un appareil délesté en
+puissance quand commence un jour rouge passe au délestage tarifaire. Entités :
+*Délestage en puissance* (interrupteur), *Marge de puissance* (kW avant le seuil
+souple) et *Niveau de délestage* (`none`, `soft`, `hard`).
 
 L'onglet *Appareils* du panneau montre la puissance face aux seuils et l'ordre
 de délestage (monter / descendre), et permet d'ajouter, modifier, supprimer et

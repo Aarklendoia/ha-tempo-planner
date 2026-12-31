@@ -287,8 +287,9 @@ class PowerSettings:
     power_entity: str | None = None
     # What the house uses, for the chart only: the gap with the grid is the battery.
     house_entity: str | None = None
-    # The grid for the chart, when the shedding reads another sensor: the meter's
-    # apparent power never goes below zero, a clamp shows what is exported.
+    # The grid for the chart and the early return, when the shedding reads another
+    # sensor: the meter's apparent power never goes below zero and overstates what is
+    # drawn on the battery, a clamp shows the real power and what is exported.
     chart_entity: str | None = None
     # Not above, if possible: shed gently, one appliance at a time.
     soft_limit_kw: float | None = None
