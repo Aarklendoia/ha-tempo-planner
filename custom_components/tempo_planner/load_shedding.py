@@ -817,6 +817,7 @@ class LoadShedder:
                 return
             candidates: list[EarlyCandidate] = []
             drawn = 0.0
+            meters: set[str] = set()
             learned = self.learned()
             taught: list[str] = []
             ordered = sorted(self.appliances.values(), key=lambda a: (-a.priority, a.name))
@@ -845,7 +846,12 @@ class LoadShedder:
                     continue
                 if back:
                     measured = self._read_kw(appliance.power_entity)
-                    drawn += measured if measured is not None else kw
+                    if measured is None:
+                        drawn += kw
+                    elif appliance.power_entity not in meters:
+                        # A meter shared by several appliances counts once.
+                        meters.add(appliance.power_entity)
+                        drawn += measured
                 candidates.append(
                     EarlyCandidate(
                         appliance.id,
@@ -955,6 +961,16 @@ class LoadShedder:
             return measured > IDLE_KW, measured
         return True, appliance.power_kw
 
+    def _meter_told_apart(self, appliance: Appliance) -> bool:
+        """Whether its power sensor reads it alone: no other appliance on it may draw now."""
+        return self._read_kw(appliance.power_entity) is None or not any(
+            a.id != appliance.id
+            and a.power_entity == appliance.power_entity
+            and not self.is_shed(a.id)
+            and self._draws(a)[0]
+            for a in self.appliances.values()
+        )
+
     async def async_power_step(self) -> None:
         """Shed or bring back one step by the power drawn now."""
         if not self.power.enabled or not self.power.power_entity:
@@ -964,6 +980,7 @@ class LoadShedder:
             power_kw = self._read_kw(self.power.power_entity)
             soft, hard = self.limits()
             candidates = []
+            freed: dict[str, float | None] = {}
             for appliance in sorted(self.appliances.values(), key=lambda a: (a.priority, a.name)):
                 if (
                     not appliance.enabled
@@ -973,7 +990,12 @@ class LoadShedder:
                     continue
                 draws, kw = self._draws(appliance)
                 if draws:
-                    candidates.append(Candidate(appliance, kw))
+                    # On a shared meter, what shedding this one frees is unknown: the
+                    # power is measured again before going on. The whole reading is
+                    # kept as the most its return may add.
+                    alone = self._meter_told_apart(appliance)
+                    candidates.append(Candidate(appliance, kw if alone else None))
+                    freed[appliance.id] = kw
             shed = sorted(
                 (
                     (state.since or now, PowerShed(appliance_id, state.power_kw))
@@ -992,7 +1014,6 @@ class LoadShedder:
                 [p for _, p in shed],
                 candidates,
             )
-            freed = {c.appliance.id: c.power_kw for c in candidates}
             for appliance_id in decision.shed:
                 state = self._state(appliance_id)
                 await self._shed(self.appliances[appliance_id], state, None, ShedReason.POWER)

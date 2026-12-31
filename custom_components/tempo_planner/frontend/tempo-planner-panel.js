@@ -3781,7 +3781,7 @@ class TempoPlannerPanel extends LitElement {
           : nothing}
         ${m.stack.map(
           ({ appliance }) =>
-            html`<span><i class="key" style="background: ${appliance.color}"></i>${appliance.name}</span>`,
+            html`<span><i class="key" style="background: ${appliance.color}"></i>${appliance.power_name || appliance.name}</span>`,
         )}
         ${m.avoided.length
           ? html`<span><i class="key avoided"></i>${this._t("chart_avoided")}</span>`
@@ -3904,7 +3904,7 @@ class TempoPlannerPanel extends LitElement {
       ${m.stack.map(
         ({ appliance }) =>
           html`<div>
-            <i class="key" style="background: ${appliance.color}"></i>${appliance.name}
+            <i class="key" style="background: ${appliance.color}"></i>${appliance.power_name || appliance.name}
             <b>${value(appliance.power[i])}</b>
           </div>`,
       )}

@@ -1,10 +1,12 @@
 """The energy tab, read from the recorder's statistics."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
@@ -15,6 +17,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 
 from custom_components.tempo_planner.energy_history import (
+    _async_avoided,
     async_day_summary,
     async_energy_history,
 )
@@ -376,3 +379,43 @@ async def test_a_grid_meter_of_ones_own(recorder_mock, hass: HomeAssistant, hous
     assert result["solar"] is True
     found = by_day(result)["2026-11-21"]
     assert (found["peak_kwh"], found["peak_solar_kwh"]) == (16, 8)
+
+
+async def test_a_shared_meter_is_spared_once(
+    recorder_mock, hass: HomeAssistant, house, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    """A heating and a hot water behind the one meter of their heat pump."""
+    async_mock_service(hass, "switch", "turn_off")
+    async_mock_service(hass, "switch", "turn_on")
+    entry = await setup_planner(hass)
+    client = await hass_ws_client(hass)
+    for name in ("heating", "water"):
+        hass.states.async_set(f"switch.{name}", "on")
+        await client.send_json_auto_id(
+            {
+                "type": "tempo_planner/appliances/save",
+                "appliance": {
+                    "name": name,
+                    "entity_id": f"switch.{name}",
+                    "power_entity": "sensor.heat_pump",
+                },
+            }
+        )
+        assert (await client.receive_json())["success"]
+    start = dt_util.now()
+    hass.states.async_set("sensor.rte_tempo_couleur_actuelle", "Rouge")
+    await hass.async_block_till_done()
+    at = datetime(2026, 11, 23, 22, 0, tzinfo=PARIS)
+    freezer.move_to(at)
+    async_fire_time_changed(hass, at)
+    await hass.async_block_till_done()
+
+    before = start.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    with patch(
+        "custom_components.tempo_planner.energy_history._async_hourly_means",
+        return_value={"sensor.heat_pump": {before: 2.0}},
+    ):
+        spared = await _async_avoided(hass, entry.runtime_data, start, at)
+    # 2 kW over the hours shed, not 2 kW for each.
+    hours = (at - start).total_seconds() / 3600
+    assert sum(kwh for _, kwh in spared) == pytest.approx(2 * hours, rel=0.01)

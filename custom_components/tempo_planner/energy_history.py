@@ -323,22 +323,26 @@ async def _async_avoided(
         return []
     powers = sorted({a.power_entity for a in appliances.values() if a.power_entity})
     means = await _async_hourly_means(hass, powers, start - timedelta(hours=1), end)
-    return spread_by_hour(
-        [
-            (
-                begin,
-                finish,
-                avoided_kw(
-                    begin,
-                    finish,
-                    means.get(appliances[appliance_id].power_entity or "", {}),
-                    appliances[appliance_id].behaviour is Behaviour.OFF,
-                    appliances[appliance_id].power_kw,
-                ),
-            )
-            for appliance_id, begin, finish in spells
-        ]
-    )
+
+    def hour_of(at: datetime) -> datetime:
+        return at.replace(minute=0, second=0, microsecond=0)
+
+    # Shed in the same hour on a shared meter: they split what it read before.
+    together: dict[tuple[str | None, datetime], set[str]] = {}
+    for appliance_id, begin, _ in spells:
+        key = (appliances[appliance_id].power_entity, hour_of(begin))
+        together.setdefault(key, set()).add(appliance_id)
+    spared = []
+    for appliance_id, begin, finish in spells:
+        appliance = appliances[appliance_id]
+        read = means.get(appliance.power_entity or "", {})
+        kw = avoided_kw(
+            begin, finish, read, appliance.behaviour is Behaviour.OFF, appliance.power_kw
+        )
+        if hour_of(begin) - timedelta(hours=1) in read:
+            kw /= len(together[appliance.power_entity, hour_of(begin)])
+        spared.append((begin, finish, kw))
+    return spread_by_hour(spared)
 
 
 async def _async_recorded_sheds(

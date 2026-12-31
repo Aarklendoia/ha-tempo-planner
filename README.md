@@ -397,7 +397,9 @@ Un appareil délesté peut consommer encore, en mode éco par exemple : le panne
 et la carte disent s'il *consomme* (au-dessus de son seuil de marche, 50 W par
 défaut) ou non, d'après son capteur de puissance. Si plusieurs appareils ont le
 même capteur (le chauffage et l'eau chaude d'une pompe à chaleur), ils le disent
-aussi : ce compteur ne sait pas lequel des deux tire. Un *appoint électrique*
+aussi : ce compteur ne sait pas lequel des deux tire. Sa puissance n'est alors
+comptée qu'une fois dans les calculs et le graphique, et au-dessus du seuil dur
+Tempo Planner en déleste un, puis mesure de nouveau avant de continuer. Un *appoint électrique*
 mesuré à part (`backup_entity`) est signalé dès qu'il chauffe pendant un
 délestage.
 

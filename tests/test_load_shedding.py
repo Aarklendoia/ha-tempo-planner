@@ -1,6 +1,7 @@
 """Load shedding inside Home Assistant."""
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
@@ -14,7 +15,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.tempo_planner import const
-from custom_components.tempo_planner.shedding import Appliance
+from custom_components.tempo_planner.shedding import Appliance, early_return_step
 
 from .conftest import PARIS
 from .test_init import ENTITIES, SETTINGS
@@ -950,3 +951,75 @@ async def test_shared_meter_and_backup_told(
     await shedder.async_save_appliance({**water, "power_entity": "sensor.tank"})
     await hass.async_block_till_done()
     assert all(a["status"]["power_shared"] == [] for a in shedder.as_list())
+
+
+async def shared_pump(hass: HomeAssistant, client, **extra) -> list[str]:
+    """A heating and a hot water behind the one meter of their heat pump."""
+    hass.states.async_set("sensor.heat_pump", "2000", {"unit_of_measurement": "W"})
+    ids = []
+    for priority, name in ((3, "Heating"), (4, "Water")):
+        entity = f"input_select.{name.lower()}"
+        hass.states.async_set(entity, "Confort")
+        reply = await save(
+            client,
+            name=name,
+            entity_id=entity,
+            behaviour="reduced",
+            reduced_option="Eco",
+            priority=priority,
+            power_entity="sensor.heat_pump",
+            **extra,
+        )
+        assert reply["success"], reply
+        ids.append(reply["result"]["appliance"]["id"])
+    return ids
+
+
+async def test_hard_limit_measures_again_on_a_shared_meter(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    heating, water = await shared_pump(hass, client)
+    await power_house(hass, client)
+    for entity in ("light.tree", "switch.charger"):
+        hass.states.async_set(entity, "off")
+    hass.states.async_set("input_select.radiator", "Eco")
+    shedder = planner.runtime_data.shedder
+
+    # 1 kW too much: the heating goes, but the meter's 2 kW may be the water's.
+    hass.states.async_set(GRID, "10000", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 5)
+    assert shedder.is_shed(heating) and not shedder.is_shed(water)
+    # The most its return may add, so that it does not come back too soon.
+    assert shedder._state(heating).power_kw == 2.0
+    hass.states.async_set("input_select.heating", "Eco")
+    await hass.async_block_till_done()
+    # Still over: the water was drawing, and is now alone on the meter.
+    assert shedder._meter_told_apart(shedder.appliances[water])
+    await tick(hass, freezer, 5)
+    assert shedder.is_shed(water)
+
+
+async def test_early_return_counts_a_shared_meter_once(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    first = await early_house(hass, client)
+    shedder = planner.runtime_data.shedder
+    await shedder.async_delete_appliance(first)
+    ids = await shared_pump(hass, client, early_return=True, early_kw=1.0)
+    await red_day(hass)
+    for name in ("heating", "water"):
+        hass.states.async_set(f"input_select.{name}", "Confort")
+    await move_to(hass, freezer, datetime(2026, 11, 23, 20, 0, tzinfo=PARIS))
+    until = datetime(2026, 11, 23, 22, 0, tzinfo=PARIS)
+    shedder.early_back = dict.fromkeys(ids, until)
+    hass.states.async_set(HOUSE, "2500", {"unit_of_measurement": "W"})
+    with patch(
+        "custom_components.tempo_planner.load_shedding.early_return_step",
+        wraps=early_return_step,
+    ) as step:
+        await shedder.async_early_step()
+    # 2.5 kW less the pump's 2 kW, once.
+    assert step.call_args.args[3] == pytest.approx(0.5)
