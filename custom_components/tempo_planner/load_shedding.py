@@ -883,7 +883,7 @@ class LoadShedder:
                 ),
                 max(0.0, house - drawn),
                 house,
-                self._read_kw(self.power.power_entity),
+                self._early_grid_kw(),
                 self._settings.inverter_kw,
                 self.power,
                 candidates,
@@ -929,6 +929,15 @@ class LoadShedder:
         if _missing(state):
             return None
         return to_kw(state.state, state.attributes.get("unit_of_measurement"))
+
+    def _early_grid_kw(self) -> float | None:
+        """What the house really draws from the grid, for the early return.
+
+        The shedding may read the meter's apparent power (VA), which stays well above
+        zero while the battery covers the house: the chart's sensor comes first.
+        """
+        real = self._read_kw(self.power.chart_entity)
+        return real if real is not None else self._read_kw(self.power.power_entity)
 
     def _draws(self, appliance: Appliance) -> tuple[bool, float | None]:
         """Whether shedding the appliance frees something, and how much (None: unknown)."""

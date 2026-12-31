@@ -831,6 +831,39 @@ async def test_early_return_on_the_battery(
     assert shedder.early_back == shedder.early_done == {}
 
 
+CLAMP = "sensor.clamp_power"
+
+
+async def test_early_return_reads_the_real_grid_power(
+    hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    client = await hass_ws_client(hass)
+    heating = await early_house(hass, client)
+    shedder = planner.runtime_data.shedder
+    # The meter's apparent power, while the battery covers the house.
+    hass.states.async_set(GRID, "650", {"unit_of_measurement": "VA"})
+    hass.states.async_set(CLAMP, "0", {"unit_of_measurement": "W"})
+    await shedder.async_save_power({**shedder.power.to_dict(), "chart_entity": CLAMP})
+    await red_day(hass)
+    hass.states.async_set("input_select.heating", "Eco")
+    await move_to(hass, freezer, datetime(2026, 11, 23, 20, 0, tzinfo=PARIS))
+    await tick(hass, freezer, 660)
+    assert calls["select"][-1].data["option"] == "Confort"
+    hass.states.async_set("input_select.heating", "Confort")
+    await tick(hass, freezer, 900)
+    assert not shedder.is_shed(heating)
+
+    # The clamp is out: the meter stands in for it.
+    hass.states.async_set(CLAMP, "unavailable")
+    assert shedder._early_grid_kw() == pytest.approx(0.65)
+
+    # Really drawn from the grid: shed again after five minutes.
+    hass.states.async_set(CLAMP, "700", {"unit_of_measurement": "W"})
+    await tick(hass, freezer, 420)
+    assert calls["select"][-1].data == {"entity_id": "input_select.heating", "option": "Eco"}
+    assert shedder.is_shed(heating)
+
+
 async def test_early_return_observed_only(
     hass: HomeAssistant, planner, calls, hass_ws_client, freezer: FrozenDateTimeFactory
 ) -> None:
