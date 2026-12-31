@@ -988,11 +988,13 @@ async def test_hard_limit_measures_again_on_a_shared_meter(
 
     # 1 kW too much: the heating goes, but the meter's 2 kW may be the water's.
     hass.states.async_set(GRID, "10000", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
     await tick(hass, freezer, 5)
     assert shedder.is_shed(heating) and not shedder.is_shed(water)
     # The most its return may add, so that it does not come back too soon.
     assert shedder._state(heating).power_kw == 2.0
     hass.states.async_set("input_select.heating", "Eco")
+    await hass.async_block_till_done()
     # Still over: the water was drawing, and is now alone on the meter.
     assert shedder._meter_told_apart(shedder.appliances[water])
     await tick(hass, freezer, 5)
