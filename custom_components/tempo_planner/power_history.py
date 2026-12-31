@@ -88,22 +88,35 @@ async def async_power_history(
         periods.append(offpeak)
 
     slots = {appliance_id: index for index, appliance_id in enumerate(shedder.appliances)}
-    result = []
+    spells: dict[str, list[tuple[datetime, datetime, Any]]] = {}
+    # Shed in the same bucket on a shared meter: they split what it read before.
+    together: dict[tuple[str | None, int], set[str]] = {}
     for appliance in appliances:
-        power = series(appliance.power_entity)
         samples = [
             (state.last_changed, state.state == STATE_ON, state.attributes.get("reason"))
             for state in sheds.get(shed_entities[appliance.id] or "", [])
             if not _missing(state)
         ]
-        shed = []
         if appliance.behaviour is Behaviour.ALERT:
             # Watched, never shed: it avoided nothing.
             samples = []
-        for begin, finish, reason in on_intervals(samples, start, end):
+        spells[appliance.id] = list(on_intervals(samples, start, end))
+        for begin, _, _ in spells[appliance.id]:
+            key = (appliance.power_entity, (begin - start) // STEP)
+            together.setdefault(key, set()).add(appliance.id)
+
+    result = []
+    drawn: set[str] = set()
+    for appliance in appliances:
+        meter = appliance.power_entity
+        power = series(meter)
+        shed = []
+        for begin, finish, reason in spells[appliance.id]:
             avoided = value_before(power, start, begin, STEP) if power else None
             if avoided is None:
                 avoided = appliance.power_kw
+            else:
+                avoided /= len(together[meter, (begin - start) // STEP])
             shed.append(
                 {
                     "start": dt_util.as_local(begin).isoformat(),
@@ -112,6 +125,12 @@ async def async_power_history(
                     "avoided_kw": avoided,
                 }
             )
+        # A shared meter is drawn once, under the names of all its appliances.
+        sharing = [a.name for a in appliances if meter and a.power_entity == meter]
+        if meter in drawn:
+            power = None
+        elif meter:
+            drawn.add(meter)
         result.append(
             {
                 "id": appliance.id,
@@ -119,6 +138,7 @@ async def async_power_history(
                 # Its colour follows the appliance (the order it was added), not its priority.
                 "slot": slots[appliance.id],
                 "power": power,
+                "power_name": " + ".join(sharing) or appliance.name,
                 "shed": shed,
             }
         )

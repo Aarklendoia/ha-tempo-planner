@@ -255,3 +255,49 @@ async def test_power_history_devices(
     ]
     assert chart["devices"][0]["power"][-1] == 2.0
     assert [a["name"] for a in chart["appliances"]] == ["Radiator"]
+
+
+async def test_a_shared_meter_is_drawn_and_spared_once(
+    recorder_mock, hass: HomeAssistant, house, hass_ws_client, freezer: FrozenDateTimeFactory
+) -> None:
+    async_mock_service(hass, "input_select", "select_option")
+    hass.states.async_set("sensor.grid_power", "3000", W)
+    hass.states.async_set("sensor.heat_pump", "2000", W)
+    entry = MockConfigEntry(
+        domain=const.DOMAIN, data=ENTITIES, options=SETTINGS, unique_id=const.DOMAIN
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    for priority, name in enumerate(("Heating", "Water")):
+        entity = f"input_select.{name.lower()}"
+        hass.states.async_set(entity, "Confort")
+        await client.send_json_auto_id(
+            {
+                "type": "tempo_planner/appliances/save",
+                "appliance": {
+                    "name": name,
+                    "entity_id": entity,
+                    "behaviour": "reduced",
+                    "reduced_option": "Eco",
+                    "priority": priority,
+                    "power_entity": "sensor.heat_pump",
+                },
+            }
+        )
+        assert (await client.receive_json())["success"]
+    await async_wait_recording_done(hass)
+    freezer.move_to(datetime(2026, 11, 23, 17, 0, tzinfo=PARIS))
+    hass.states.async_set("sensor.rte_tempo_couleur_actuelle", "Rouge")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.heat_pump", "100", W)
+    await async_wait_recording_done(hass)
+    freezer.move_to(datetime(2026, 11, 23, 17, 32, tzinfo=PARIS))
+
+    chart = await async_power_history(hass, entry.runtime_data, 2)
+    heating, water = chart["appliances"]
+    assert heating["power"][-1] == 0.1
+    assert heating["power_name"] == "Heating + Water"
+    assert water["power"] is None
+    assert [a["shed"][0]["avoided_kw"] for a in (heating, water)] == [1.0, 1.0]
