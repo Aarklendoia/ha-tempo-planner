@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.50.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.49.0...v0.50.0) (2026-12-31)
+
+
+### Features
+
+* show what the house learnt and what shed appliances still draw ([#240](https://github.com/Aarklendoia/ha-tempo-planner/issues/240)) ([20e4883](https://github.com/Aarklendoia/ha-tempo-planner/commit/20e48833c8afba90238ba82e5ebf6a87d725872f))
+
+
+### Bug Fixes
+
+* read the real grid power for the early return ([#238](https://github.com/Aarklendoia/ha-tempo-planner/issues/238)) ([188ad44](https://github.com/Aarklendoia/ha-tempo-planner/commit/188ad446b4e122b0fc5634e6550a37d3a6ae669d))
+
 ## [0.49.0](https://github.com/Aarklendoia/ha-tempo-planner/compare/v0.48.1...v0.49.0) (2026-12-23)
 
 
